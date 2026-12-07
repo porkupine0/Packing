@@ -374,3 +374,152 @@ add a trigger.
 Gated entries need a profile test in `when(c)` such as `c.profile === 'her'` (a new context field, see G, decision 2).
 Seven gates (beard-trimmer, belt, casual-shoes, plane-layer, nail-clippers, power-strip, travel-steamer), four rewordings,
 three extensions, two count changes.
+
+## F. Beach and cruise (for anyone)
+
+These lists do not depend on the profile. Items marked **(exists)** are catalog keys today; the rest are new keys (checked
+against the catalog in G). Her profile adds nothing special beyond C's rows (for example `face-sunscreen`, `uv-shirt`,
+`cocktail-dress`). The existing quiz already asks `vacation: beach` / `cruise`, `outdoors: water`, `pool`, `health: motion`.
+
+### F1. Follow-up questions (shown like the ski ones, only after the parent answer)
+
+| key | text | kind | options | shown | unlocks |
+|---|---|---|---|---|---|
+| `beachdays` | Days at the beach? | one | `1`, `2`, `3`, `4`, `5` ("5 or more") | `vacation` has beach, or `outdoors` has water | scales the beach counts in F2; unanswered, one per night (at least 1), like `f_skiDays` |
+| `beachsetup` | How is the beach set up? | one | `resort`: Resort or hotel beach with towels and chairs · `public`: Public beach · `boat`: Boat or island day | after `beachdays` | resort → no `beach-towel`, `beach-chairs`, `beach-umbrella`; public → all three; boat → `dry-bag`, `water-shoes`, `sea-bands` |
+| `beachact` | What will you do in the water? | multi, `only: ['none']` | `swim`: Swim · `snorkel`: Snorkel · `paddle`: Paddleboard or kayak · `surf`: Surf or bodyboard · `games`: Beach games · `none`: Just sit and read | after `beachdays` | snorkel → `snorkel-set`, `water-shoes`, `reef-safe-sunscreen`; paddle or surf → `uv-shirt`, `water-shoes`, `dry-bag`; games → `beach-games`; none → `book` (exists) |
+| `embark` | When do you fly in? | one | `before`: The day before · `same`: The same day | `vacation` has cruise and the trip flies | before → `carryon-change`; same → `carryon-change`, `boarding-docs`, and `swimsuit` +1 in the carry-on |
+| `formal` | Formal nights? | one | `none`: None, or I'll skip them · `one`: One · `two`: Two or more | `vacation` has cruise | scales `formal-night` (him) or `cocktail-dress` (her); `none` unlocks nothing. Unanswered: `nights >= 6 ? 2 : 1` (Carnival gives two on six nights or longer, one on five or fewer; other lines are looser) |
+| `portdays` | Port days? | one | `1`, `2`, `3`, `4`, `5` ("5 or more") | `vacation` has cruise | scales day bags, shoes, sunscreen; unanswered, `max(1, nights - 2)` |
+| `excursions` | What will you do in port? | multi, `only: ['none']` | `snorkel`: Snorkel or swim · `beach`: A beach day · `hike`: Hike or zip line · `tour`: City or food tour · `boat`: Boat or whale watching · `none`: Just walk around | `vacation` has cruise | snorkel → `snorkel-set`, `water-shoes`, `dry-bag`; beach → beach items; hike → `hiking-shoes` (exists), `day-pack` (exists); tour → `crossbody-zip`, `walking-shoes` (exists); boat → `sea-bands`, `dry-bag`, `uv-shirt`; every answer except none → `excursion-tickets` |
+| `cabin` | Cabin? | one | `inside`: Inside, no window · `window`: Window or balcony | `vacation` has cruise | inside → `cabin-night-light`, `earplugs-eye-mask` (exists); window → nothing (neutral) |
+
+Key notes for the build: `beachdays` and `portdays` use digit option keys (like `skidays`). The new questions should be
+in the quiz pinned table (G2) after `vacation`. A trip with `beach` and `cruise` both answered gets both lists.
+
+### F2. Beach list
+
+Count rules: `beachDays` = `beachdays` answer (5 for "5 or more"), unanswered `max(1, nights)`.
+
+| key | name | cat | bag | trigger | count / why |
+|---|---|---|---|---|---|
+| swimsuit **(exists)** | Swimsuit | water | CLOTHES | `vacation: beach`, `outdoors: water`, `pool` | `min(4, ceil(beachDays / 2) + 1)`: one drying while one is worn |
+| cover-up **(exists)** | Cover-up or rash guard | water | CLOTHES | beach, cruise, `f_swim` | `min(2, ceil(beachDays / 3))` |
+| flip-flops **(exists)** | Flip-flops | water | CLOTHES | beach, cruise, `f_swim` | 1 |
+| water-shoes | Water shoes | water | CLOTHES | `beachact` snorkel, paddle or surf; `beachsetup: boat`; cruise `excursions` snorkel, beach or boat | 1: rocky shores, boats and reefs |
+| wide-brim-hat (D) | Sun hat | outdoors | CLOTHES | `f_sunny` | 1 |
+| sunglasses-sun | Sunglasses | outdoors | TECH | `f_sunny` (the rule `sunglasses` is hot-weather only; named the same, so it hides when live) | 1: polarized lenses cut glare |
+| beach-evening-layer | Light layer for the evening breeze | cold | CLOTHES | `vacation: beach` | 1 |
+| sunscreen **(exists)** | Sunscreen | outdoors | toiletry | `f_sunny` | `min(3, ceil(beachDays / 3))` bottles; broad spectrum, SPF 30 or higher, water resistant, reapply about every two hours and after swimming (dermatology guidance) |
+| reef-safe-sunscreen | Reef-safe sunscreen (mineral) | water | toiletry | `beachact` snorkel, or cruise `excursions` snorkel | 1; replaces `sunscreen` for the same trip; **claim to verify:** some places require it (not confirmed from an official page) |
+| sunscreen-stick | Sunscreen stick for face and ears | outdoors | toiletry | `beachDays >= 2`, or `beachact` paddle or surf | **Non-typical:** the places a bottle misses |
+| lip-spf (D) | Lip balm with SPF | toiletry | toiletry | `f_sunny` | 1 |
+| after-sun **(exists)** | Aloe after-sun gel | outdoors | toiletry | `f_sunny` | 1 |
+| uv-shirt (D) | Light UV shirt or rash guard | outdoors | CLOTHES | `beachact` paddle or surf, `me_sun: burns`, `fc.uv >= 8` | 1 |
+| beach-towel **(exists)** | Beach towel | water | CLOTHES | `beachsetup: public` or `boat` (0 at a resort) | 1 |
+| beach-chairs | Beach chairs | water | CLOTHES | `beachsetup: public` | 1 (check whether the rental place supplies them) |
+| beach-umbrella | Beach umbrella or pop-up shade | water | CLOTHES | `beachsetup: public` and `f_hot` or `fc.uv >= 6` | 1 |
+| beach-mat | Sand-proof beach mat | water | CLOTHES | `beachsetup: public` | **Non-typical:** a big sarong also works (`sarong`, D) |
+| cooler-bag | Cooler bag with ice packs | water | CLOTHES | `beachsetup: public` or `boat` | 1: drinks and fruit |
+| beach-bag | Beach bag (mesh or waterproof) | water | CLOTHES | `vacation: beach` or `f_swim` | 1; **(exists)** `tote-bag` also fits |
+| dry-bag | Dry bag | water | TECH | `beachact` paddle or surf, `beachsetup: boat`, cruise snorkel or boat | 1: keys, wallet and phone stay dry |
+| phone-pouch **(exists)** | Waterproof phone pouch | water | TECH | beach, cruise, `f_swim` | 1 |
+| snorkel-set | Snorkel mask and snorkel | water | CLOTHES | `beachact` snorkel, or cruise `excursions` snorkel | 1: rented sets are often mediocre (Lonely Planet), a mask that fits is worth the room |
+| goggles **(exists)** | Swim goggles and cap | water | CLOTHES | `fitness: swim` | 1 |
+| beach-games | Beach games (paddle ball, cards, flying disc) | downtime | CLOTHES | `beachact` games | 1 |
+| water-bottle **(exists)** | Water bottle | fitness | CLOTHES | outdoors, beach | 1 |
+| zip-bags | Zip bags (wet suits, sandy items) | forgot | TECH | beach or cruise | 1 |
+| swimsuit-bag (D) | Wet bag for swimsuits | water | CLOTHES | `f_swim` | 1 |
+| hair-towel-wrap (D) | Microfiber hair towel | water | CLOTHES | `f_swim` and `me_hair_care` long | 1 |
+| leave-in (C2) | Leave-in conditioner or oil | toiletry | toiletry | `me_hair_care` leavein, on a beach or cruise trip | 1: salt and sun dry hair out |
+| cash-tips **(exists)** | Small bills for tips | forgot | TECH | beach vendors, resort | 1 |
+| sea-bands | Acupressure wristbands | health | meds kit | `beachsetup: boat`, `excursions` boat, `health: motion` | 1 pair (OTC, no drug) |
+| anti-itch (D) | Anti-itch cream (over the counter) | health | meds kit | `bugs` or `f_bugs` | 1 |
+| carryon-change (D) | A change of clothes in your carry-on | forgot | CLOTHES | flying with a checked bag | 1 |
+
+34 beach rows (13 already in the catalog).
+
+### F3. Cruise list
+
+Count rules: `formalNights` = `formal` answer (none 0, one 1, two 2), unanswered `nights >= 6 ? 2 : 1`;
+`portDays` = `portdays` answer (5 for "5 or more"), unanswered `max(1, nights - 2)`; `seaDays` = `max(0, nights - portDays)`.
+
+**Embarkation day (carry-on or day bag)**
+
+| key | name | cat | bag | trigger | count / why |
+|---|---|---|---|---|---|
+| boarding-docs | Boarding documents and passport | forgot | TECH | cruise | 1: you hand them over before the bags are back |
+| passport **(exists)** | Passport | abroad | TECH | `c.abroad` or a cruise to another country | 1 (check your line's ID rules) |
+| passport-copies **(exists)** | Copies of passport and ID | abroad | TECH | cruise | 1 |
+| prescription-labels **(exists)** | Prescription labels | meds | meds kit | cruise embarkation (extension in E) | 1: meds stay in the carry-on in original packaging, not the checked bag |
+| carryon-change (D) | A change of clothes in your carry-on | forgot | CLOTHES | cruise and flying, or `embark` | 1: first-night dinner and the bag may arrive late |
+| swimsuit **(exists)** | Swimsuit | water | CLOTHES | cruise | in the carry-on on embarkation day (the pool opens before the cabin does) |
+| sunscreen **(exists)** | Sunscreen | outdoors | toiletry | cruise | in the carry-on on embarkation day |
+| usb-c-cable, charger, portable-charger | chargers | | TECH | shared base | one phone charger within reach |
+
+**Cabin helpers**
+
+| key | name | cat | bag | trigger | count / why |
+|---|---|---|---|---|---|
+| cruise-lanyard **(exists)** | Lanyard for the cruise card | trip | TECH | cruise | 1: the card is your key, ID and payment |
+| magnetic-hooks | Magnetic hooks | trip | TECH | cruise | 1 pack: cabin walls and doors are metal (hats, wet suits, bags) |
+| over-door-organizer | Over-the-door organizer | trip | CLOTHES | cruise, `nights >= 4` | 1: cabins are small |
+| cabin-power-strip | Power strip without surge protection (USB) | trip | TECH | cruise | 1: most lines ban surge protectors; extension cords are often banned too (**verify per line**) |
+| wrinkle-spray (D) | Wrinkle-release spray | clothes | CLOTHES | cruise | 1: irons and steamers are usually restricted (**verify**), so no iron in the cabin |
+| cabin-night-light | Night light | sleep | TECH | `cabin: inside` | **Non-typical:** an inside cabin is pitch dark |
+| earplugs-eye-mask **(exists)** | Earplugs and eye mask | sleep | TECH | `cabin: inside`, light sleeper | 1 |
+| laundry-bag **(exists)** | Laundry bag | clothes | CLOTHES | cruise, `nights >= 4` | 1 |
+| detergent-pods **(exists)** | Laundry detergent pods | clothes | CLOTHES | cruise and `nights >= 7` | ship laundry costs extra |
+
+**Formal or dressy nights**
+
+| key | name | cat | bag | trigger | count / why |
+|---|---|---|---|---|---|
+| formal-night **(exists)** | Formal night outfit | event | CLOTHES | him: cruise and `formal` one or two | `min(2, formalNights)`: a dark suit or jacket and dress shirt |
+| cocktail-dress (C2) | Cocktail dress or dressy jumpsuit | | CLOTHES | her: cruise and `formal` one or two | `min(2, formalNights)`: lines say cocktail dress or pantsuit; "cruise formal" is less formal than it sounds |
+| dressy-shoes (A2) | Dressy shoes | | CLOTHES | her | 1 |
+| evening-bag (C2) | Clutch or evening bag | | TECH | her | 1 |
+| smart-casual-dinner | One smart-casual dinner outfit | clothes | CLOTHES | cruise and `formal` none | 1: most mainline dining rooms ask for no swimwear or tank tops (lines vary) |
+| deck-layer | Light jacket or wrap for the deck at night | cold | CLOTHES | cruise | 1 |
+
+**Port days and excursions**
+
+| key | name | cat | bag | trigger | count / why |
+|---|---|---|---|---|---|
+| day-pack **(exists)** | Small day pack | trip | TECH | `portDays >= 1` | 1: a foldable backpack or tote; carries water, sunscreen, swimsuit |
+| crossbody-zip (D) | Zip crossbody bag | trip | TECH | `portDays >= 2`, `excursions` tour | 1 |
+| walking-shoes **(exists)** | Comfortable walking shoes | clothes | CLOTHES | `portDays >= 1` | 1 |
+| water-shoes | Water shoes | water | CLOTHES | `excursions` snorkel, beach, boat | 1 |
+| snorkel-set | Snorkel mask and snorkel | water | CLOTHES | `excursions` snorkel | 1 |
+| dry-bag | Dry bag | water | TECH | `excursions` snorkel or boat | 1 |
+| excursion-tickets | Excursion tickets (printed or saved offline) | trip | TECH | any `excursions` except none | 1: signal is poor in port |
+| local-cash **(exists)** | Some local cash | abroad | TECH | `c.abroad` and `portDays >= 1` | 1 |
+| ship-time-watch | A watch set to ship time | trip | TECH | cruise and `portDays >= 2` | **Non-typical:** a missed all-aboard time is not a joke; phone clocks follow the port |
+| hiking-shoes **(exists)** | Hiking shoes | outdoors | CLOTHES | `excursions` hike | 1 |
+| sunscreen **(exists)** | Sunscreen | outdoors | toiletry | cruise | `min(3, ceil(nights / 4))` bottles |
+| swimsuit **(exists)** | Swimsuit | water | CLOTHES | cruise | `min(4, ceil(nights / 3) + 1)` |
+
+**Sea days and the rest**
+
+| key | name | cat | bag | trigger | count / why |
+|---|---|---|---|---|---|
+| book **(exists)** | A book or e-reader | downtime | TECH | cruise and `seaDays >= 1` | 1 |
+| water-bottle **(exists)** | Water bottle | fitness | CLOTHES | cruise | 1: cruise cups are small (Lonely Planet) |
+| motion-sickness **(exists)** | Motion sickness tablets | health | meds kit | cruise (default), `health: motion` | 1 |
+| sea-bands | Acupressure wristbands | health | meds kit | cruise, `health: motion` | 1 pair |
+| ginger-chews | Ginger chews | health | TECH | cruise, `health: motion` | 1: start before any queasiness (sources) |
+| binoculars | Small binoculars | trip | TECH | `cabin: window`, or a scenic route (cold weather) | **Non-typical:** a balcony and a coast are worth it |
+| hand-sanitizer **(exists)** | Hand sanitizer | toiletry | toiletry | cruise | 1: dining rooms and railings |
+
+Cruise: 6 "exists" rows kept as-is, plus 17 new keys across the groups (`boarding-docs`, `magnetic-hooks`,
+`over-door-organizer`, `cabin-power-strip`, `cabin-night-light`, `smart-casual-dinner`, `deck-layer`, `water-shoes`,
+`snorkel-set`, `dry-bag`, `excursion-tickets`, `ship-time-watch`, `sea-bands`, `ginger-chews`, `binoculars`, plus the shared
+`carryon-change`, `wrinkle-spray`). About 50 cruise rows in all.
+
+### F4. Calendar and scaling summary
+
+- Beach, `beachDays` 3 on a public beach, snorkeling: swimsuits 3, cover-ups 1, sunscreen 1, `reef-safe-sunscreen` 1,
+  `beach-towel`, `beach-chairs`, `beach-umbrella`, `cooler-bag`, `snorkel-set`, `water-shoes`, `dry-bag`.
+- Cruise, 7 nights, 4 port days, two formal nights, flying the same day, inside cabin: formal outfits 2, swimsuits 4,
+  sunscreen 2, `boarding-docs`, `carryon-change`, `cabin-night-light`, `earplugs-eye-mask`, `magnetic-hooks`,
+  `cabin-power-strip`, `crossbody-zip`, `day-pack`, `walking-shoes`.

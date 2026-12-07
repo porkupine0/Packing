@@ -256,6 +256,26 @@ svg { display: block; }
 /*  */
 /*  */
 /* ==== D: weather styles ==== */
+.d-box { display: grid; gap: 8px; padding-bottom: 10px; }
+.d-box:empty { display: none; }
+.d-find { display: flex; gap: 8px; }
+.d-find .text-in { flex: 1; min-width: 0; }
+.d-find .btn { flex: none; padding: 0 12px; }
+.d-place { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.d-place b { font-weight: 600; font-size: 15px; }
+.d-results { list-style: none; margin: 0; padding: 0; background: var(--card2); border-radius: 12px; overflow: hidden; }
+.d-results li + li { border-top: 1px solid var(--line); }
+.d-results button { display: block; width: 100%; min-height: 44px; padding: 10px 14px; font-size: 15px; }
+.d-note { margin: 0; padding: 8px 12px; border-radius: 10px; font-size: 14px; background: var(--accent-soft); }
+.d-msg { margin: 0; }
+.d-credit { margin: 0; }
+.d-card .d-credit { margin-top: 10px; }
+.d-credit a, .d-card a { color: var(--muted); }
+.d-card { margin-bottom: 14px; padding: 12px 14px; }
+.d-line { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+.d-offer { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 14px; }
+.d-btns { display: flex; gap: 8px; margin-top: 8px; }
+.d-btns .btn { flex: 1; min-height: 40px; padding: 0 8px; }
 /*  */
 /*  */
 /*  */
@@ -1514,9 +1534,240 @@ ACTIONS.undoRemove = el => { state.standing.remove = state.standing.remove.filte
 //
 //
 // ==== D: weather ====
-// Stubs that D (Weather) replaces: the forecast at the top of the Weather question, and the checklist card.
-function weatherHtml(draft) { return ''; }
-function weatherCardHtml(trip) { return ''; }
+// Open-Meteo (CC BY 4.0, no key). Only the city text and coordinates are sent. A failed fetch blocks nothing.
+const D_GEO = 'https://geocoding-api.open-meteo.com/v1/search';
+const D_FC = 'https://api.open-meteo.com/v1/forecast';
+const D_AHEAD = 15;                      // the forecast reaches today + 15 days
+const D_STALE_MS = 6 * 3600 * 1000;      // a trip's forecast older than this is refreshed once per page load
+const D_OFFER = {
+  cold: ['Cold weather', 'Warm jacket and gloves'], rain: ['Rain', 'Umbrella'], hot: ['Hot weather', 'Sunglasses'],
+};
+// screen-only memory, never saved: search box, results, in-flight fetches and errors (key: 'draft' or a trip id)
+const dw = { draft: null, q: '', results: null, searching: false, searchMsg: '', busy: {}, err: {} };
+const d_autoTried = new Set();           // trip ids that have had their one automatic attempt this page load
+
+// the days a forecast is needed for: leave date (or today, if already left) to return date, capped at today + 15
+function dNeed(start, end) {
+  if (!isDate(start) || !isDate(end)) return null;
+  const today = todayStr(), s = start < today ? today : start, e = end > addDays(today, D_AHEAD) ? addDays(today, D_AHEAD) : end;
+  return s <= e ? { start: s, end: e } : null;
+}
+function dTooFar(start) { return isDate(start) && start > addDays(todayStr(), D_AHEAD); }
+function dCovers(fc, need) {
+  if (!fc || !need) return false;
+  for (let d = need.start; d <= need.end; d = addDays(d, 1)) if (!fc.days.some(x => x.date === d)) return false;
+  return true;
+}
+// cold: lo ≤ 40 or hi ≤ 50 on any day; hot: hi ≥ 85; rain: chance of rain ≥ 50%. Nulls are skipped.
+function dSuggests(days) {
+  const any = f => days.some(f), s = [];
+  if (any(x => (x.lo !== null && x.lo <= 40) || (x.hi !== null && x.hi <= 50))) s.push('cold');
+  if (any(x => x.pop !== null && x.pop >= 50)) s.push('rain');
+  if (any(x => x.hi !== null && x.hi >= 85)) s.push('hot');
+  return s;
+}
+function dSummary(fc) {
+  const his = fc.days.map(x => x.hi).filter(v => v !== null), los = fc.days.map(x => x.lo).filter(v => v !== null);
+  const pops = fc.days.map(x => x.pop).filter(v => v !== null);
+  const lo = Math.min.apply(null, los.concat(his)), hi = Math.max.apply(null, his.concat(los));
+  const parts = [];
+  if (los.length || his.length) parts.push(Math.round(lo) + '–' + Math.round(hi) + '°F');
+  if (pops.length) {
+    const p = Math.max.apply(null, pops);
+    parts.push(p >= 50 ? 'rain likely' : p <= 20 ? 'dry' : 'some chance of rain');
+  }
+  const base = parts.join(', ') || 'no data for these days';
+  const names = fc.suggests.map(w => WEATHER[w]);
+  return base + '. ' + (names.length ? names.join(', ') + ' suggested.' : 'Nothing extra suggested.');
+}
+function dCredit() {
+  return '<p class="hint d-credit"><a href="https://open-meteo.com/" target="_blank" rel="noopener">' +
+    'Weather data by Open-Meteo.com</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" ' +
+    'rel="noopener">CC BY 4.0</a></p>';
+}
+async function dGetJson(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  if (!isObj(j) || j.error === true) throw new Error('error response');
+  return j;
+}
+// resolves to a forecast object, or throws
+async function dFetchForecast(place, need) {
+  const url = D_FC + '?latitude=' + place.lat + '&longitude=' + place.lon +
+    '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&temperature_unit=fahrenheit' +
+    '&timezone=auto&start_date=' + need.start + '&end_date=' + need.end;
+  const j = await dGetJson(url), dl = j.daily;
+  if (!isObj(dl) || !Array.isArray(dl.time)) throw new Error('no daily data');
+  const days = dl.time.map((date, i) => ({
+    date, hi: num(arr(dl.temperature_2m_max)[i]), lo: num(arr(dl.temperature_2m_min)[i]),
+    pop: num(arr(dl.precipitation_probability_max)[i]),
+  }));
+  return migrateForecast({ fetchedAt: Date.now(), days, suggests: dSuggests(migrateForecast({ days }).days), declined: [] });
+}
+function dRerenderIf(view, id) {
+  if (view === 'draft' ? state.view.name === 'newTrip' : state.view.name === 'trip' && state.view.tripId === id) render();
+}
+
+// ---- new-trip screen
+function dPlaceLabel(p) { return [p.name, p.region, p.country].filter(Boolean).join(', '); }
+function weatherHtml(d) {
+  if (dw.draft !== d) Object.assign(dw, { draft: d, q: '', results: null, searchMsg: '' });
+  let h = '<div class="d-box">';
+  if (d.place) {
+    h += '<div class="d-place"><b>' + esc(dPlaceLabel(d.place)) + '</b>' +
+      '<button class="link" data-act="dClearPlace">Change</button></div>';
+  } else {
+    h += '<div class="d-find"><input class="text-in" type="text" data-input="dQuery" data-enter="dSearch" ' +
+      'maxlength="60" autocomplete="off" placeholder="City for the forecast" value="' + esc(dw.q) + '">' +
+      '<button class="btn" data-act="dSearch"' + (dw.searching ? ' disabled' : '') + '>' +
+      (dw.searching ? 'Searching…' : 'Find for forecast') + '</button></div>';
+    if (dw.searchMsg) h += '<p class="hint err d-msg">' + esc(dw.searchMsg) + '</p>';
+    if (dw.results) {
+      h += '<ul class="d-results">' + dw.results.map((p, i) => '<li><button data-act="dPick" data-arg="' + i + '">' +
+        esc(dPlaceLabel(p)) + '</button></li>').join('') + '</ul>';
+    }
+  }
+  if (d.place) {
+    const need = dNeed(d.start, d.end), fc = d.forecast;
+    if (dTooFar(d.start)) {
+      h += '<p class="hint d-msg">Forecast opens ' + esc(fmtDay(addDays(d.start, -D_AHEAD))) + '</p>';
+    } else if (need) {
+      const fresh = fc && dCovers(fc, need);
+      h += '<button class="btn" data-act="dCheck"' + (dw.busy.draft ? ' disabled' : '') + '>' +
+        (dw.busy.draft ? 'Checking…' : 'Check forecast') + '</button>';
+      if (fresh) h += '<p class="d-note">From the forecast: ' + esc(dSummary(fc)) + '</p>' + dCredit();
+      else if (fc) h += '<p class="hint err d-msg">Dates changed: check the forecast again</p>';
+      if (dw.err.draft) h += '<p class="hint err d-msg">Couldn\'t get the forecast. Try again</p>';
+    }
+  }
+  return h + '</div>';
+}
+INPUTS.dQuery = el => { dw.q = el.value; };
+ACTIONS.dSearch = async el => {
+  const d = state.draft, q = (dw.q || '').trim() || (d.name || '').trim();
+  if (!q) { dw.searchMsg = 'Type a city first'; render(); return; }
+  dw.searching = true; dw.searchMsg = ''; dw.results = null; render();
+  let msg = '', results = null;
+  try {
+    const j = await dGetJson(D_GEO + '?name=' + encodeURIComponent(q) + '&count=5&language=en&format=json');
+    results = arr(j.results).filter(isObj).map(r => migratePlace({
+      name: r.name, region: r.admin1, country: r.country, lat: r.latitude, lon: r.longitude,
+    })).filter(p => p && p.lat !== null && p.lon !== null);
+    if (!results.length) msg = 'No place found';
+  } catch (e) { msg = 'Couldn\'t search. Try again'; }
+  if (dw.draft !== state.draft) return;
+  dw.searching = false; dw.searchMsg = msg; dw.results = results && results.length ? results : null;
+  dRerenderIf('draft');
+};
+ACTIONS.dPick = el => {
+  const d = state.draft, p = dw.results && dw.results[Number(el.dataset.arg)];
+  if (!d || !p) return;
+  d.place = clone(p);
+  d.forecast = null;
+  if (!d.name.trim()) d.name = p.name;
+  dw.results = null; dw.searchMsg = ''; dw.err.draft = false;
+  update();
+};
+ACTIONS.dClearPlace = () => {
+  state.draft.place = null; state.draft.forecast = null; dw.err.draft = false;
+  update();
+};
+// the only fetch on the new-trip screen: it needs the final dates, so it waits for this tap
+ACTIONS.dCheck = async () => {
+  const d = state.draft, need = d && d.place && dNeed(d.start, d.end);
+  if (!need || dw.busy.draft) return;
+  const place = d.place;
+  dw.busy.draft = true; dw.err.draft = false; render();
+  let fc = null;
+  try { fc = await dFetchForecast(place, need); } catch (e) { /* shown below */ }
+  dw.busy.draft = false;
+  if (state.draft === d && d.place === place) {   // ignore a result for a place that has been changed meanwhile
+    if (fc) {
+      d.forecast = fc;
+      const on = d.answers.weather.concat(fc.suggests);   // adds to what is chosen, never removes
+      d.answers.weather = Object.keys(WEATHER).filter(w => on.includes(w));
+    } else dw.err.draft = true;
+    save();
+  }
+  dRerenderIf('draft');
+};
+
+// ---- checklist card
+function dTripState(trip) {
+  const fc = trip.forecast, need = trip.place && dNeed(trip.start, trip.end);
+  return { need, fc, fresh: !!(fc && need && dCovers(fc, need)) };
+}
+async function dFetchTrip(id) {
+  const t0 = findTrip(id), need = t0 && t0.place && dNeed(t0.start, t0.end);
+  if (!need || dw.busy[id]) return;
+  const place = t0.place, key = JSON.stringify([place.lat, place.lon, need]);
+  dw.busy[id] = true; dw.err[id] = false;
+  dRerenderIf('trip', id);
+  let fc = null;
+  try { fc = await dFetchForecast(place, need); } catch (e) { /* shown on the card */ }
+  dw.busy[id] = false;
+  const t = findTrip(id);
+  if (t && t.place && JSON.stringify([t.place.lat, t.place.lon, dNeed(t.start, t.end)]) === key) {
+    if (fc) {
+      // declined offers stay declined while the place is the same
+      fc.declined = t.forecast ? t.forecast.declined : [];
+      t.forecast = fc;
+    } else dw.err[id] = true;
+    save();
+  }
+  dRerenderIf('trip', id);
+}
+function weatherCardHtml(trip) {
+  const p = trip.place;
+  if (!p) return '';
+  const st = dTripState(trip), id = trip.id;
+  let h = '<section class="card d-card"><div class="d-place"><b>' + esc(dPlaceLabel(p)) + '</b>';
+  if (dTooFar(trip.start)) {
+    return h + '</div><p class="d-line">Forecast opens ' + esc(fmtDay(addDays(trip.start, -D_AHEAD))) + '</p></section>';
+  }
+  if (st.need) {
+    h += '<button class="link" data-act="dRefresh" data-id="' + esc(id) + '"' + (dw.busy[id] ? ' disabled' : '') + '>' +
+      (dw.busy[id] ? 'Checking…' : 'Refresh') + '</button>';
+    // one automatic attempt per trip per page load, so an offline phone doesn't retry forever
+    const old = !st.fc || st.fc.fetchedAt === null || Date.now() - st.fc.fetchedAt > D_STALE_MS;
+    if (!d_autoTried.has(id) && (!st.fresh || old)) {
+      d_autoTried.add(id);
+      dw.busy[id] = true;
+      setTimeout(() => { dw.busy[id] = false; dFetchTrip(id); }, 0);
+    }
+  }
+  h += '</div>';
+  if (st.fresh) {
+    h += '<p class="d-line">' + esc(dSummary(st.fc)) + '</p>';
+    st.fc.suggests.forEach(w => {
+      if (trip.answers.weather.includes(w) || st.fc.declined.includes(w)) return;
+      h += '<div class="d-offer" data-offer="' + w + '"><span>' + esc(D_OFFER[w][0]) + ' is now in the forecast. Add ' +
+        esc(D_OFFER[w][1]) + '?</span><span class="d-btns"><button class="btn primary" data-act="dOfferAdd" data-id="' +
+        esc(id) + '" data-arg="' + w + '">Add</button><button class="btn ghost" data-act="dOfferNo" data-id="' +
+        esc(id) + '" data-arg="' + w + '">No thanks</button></span></div>';
+    });
+    h += dCredit();
+  } else if (st.fc && st.need) {
+    h += '<p class="hint err d-msg">Dates changed: check the forecast again</p>';
+  }
+  if (dw.err[id]) h += '<p class="hint err d-msg">Couldn\'t get the forecast. Try again</p>';
+  return h + '</section>';
+}
+ACTIONS.dRefresh = el => { dFetchTrip(el.dataset.id); };
+ACTIONS.dOfferAdd = el => {
+  const t = findTrip(el.dataset.id), w = el.dataset.arg;
+  if (!t || !has(WEATHER, w)) return;
+  const on = t.answers.weather.concat(w);
+  t.answers.weather = Object.keys(WEATHER).filter(k => on.includes(k));
+  update();
+};
+ACTIONS.dOfferNo = el => {
+  const t = findTrip(el.dataset.id), w = el.dataset.arg;
+  if (!t || !t.forecast || !has(WEATHER, w)) return;
+  if (!t.forecast.declined.includes(w)) t.forecast.declined.push(w);
+  update();
+};
 //
 //
 //

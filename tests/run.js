@@ -771,6 +771,259 @@ test('notes: every-trip items from the add form are listed and undo affects futu
 //
 //
 // ==== D tests ====
+const d_fs = require('fs');
+const d_fx = n => d_fs.readFileSync(path.resolve(__dirname, 'fixtures', n), 'utf8');
+const d_DENVER = { name: 'Denver', region: 'Colorado', country: 'United States', lat: 39.73915, lon: -104.9847 };
+const d_TODAY = '2026-12-07', d_LEAVE = '2026-12-15', d_BACK = '2026-12-18';
+// Stubs both Open-Meteo hosts. fc: a fixture name, a function (body) => body, or 'abort'. Returns the recorded calls.
+async function d_stub(page, o) {
+  o = o || {};
+  const calls = { geo: [], fc: [] };
+  await page.route('https://geocoding-api.open-meteo.com/**', r => {
+    calls.geo.push(r.request().url());
+    r.fulfill({ status: 200, contentType: 'application/json', body: d_fx(o.geo || 'geo-denver.json') });
+  });
+  await page.route('https://api.open-meteo.com/**', r => {
+    calls.fc.push(r.request().url());
+    if (o.fc === 'abort') return r.abort();
+    const f = o.fc || 'fc-denver.json';
+    const status = f === 'fc-out-of-range.json' ? 400 : 200;
+    let body = d_fx(f);
+    if (o.edit) body = JSON.stringify(o.edit(JSON.parse(body)));
+    r.fulfill({ status, contentType: 'application/json', body });
+  });
+  return calls;
+}
+const d_failed = errors => errors.splice(0, errors.length, ...errors.filter(e => !/Failed to load resource/.test(e)));
+const d_wait = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 4000 });
+async function d_draft(page, partial) {
+  await page.evaluate(([t, p]) => { __today(t); openNewTrip(p); }, [d_TODAY, Object.assign({ start: d_LEAVE, end: d_BACK }, partial)]);
+}
+// a trip in Denver whose forecast was fetched just now (so the card makes no automatic attempt)
+function d_tripWith(page, answers, fc, place) {
+  return page.evaluate(([a, f, p, t, s, e]) => {
+    __today(t);
+    return __trip(Object.assign({ start: s, end: e }, a), { name: 'Denver', place: p === undefined ? null : p,
+      forecast: f && Object.assign({ fetchedAt: Date.now() }, f) }).id;
+  }, [answers || {}, fc || null, place === undefined ? d_DENVER : place, d_TODAY, d_LEAVE, d_BACK]);
+}
+const d_DAYS = [['2026-12-15', 40.5, 24.5, 9], ['2026-12-16', 39.5, 23.0, 3], ['2026-12-17', 40.2, 29.3, 3], ['2026-12-18', 46.6, 34.4, 3]]
+  .map(([date, hi, lo, pop]) => ({ date, hi, lo, pop }));
+const d_cardText = page => page.locator('.d-card').first().textContent();
+
+test('weather: city search lists matches and picking one sets the place and name', async ({ page }) => {
+  const calls = await d_stub(page);
+  await d_draft(page);
+  await page.fill('.d-find input', 'Denv');
+  eq(calls.geo.length, 0, 'typing searches nothing');
+  await page.click('text=Find for forecast');
+  await page.waitForSelector('.d-results li');
+  eq(await page.locator('.d-results li').allTextContents(), ['Denver, Colorado, United States', 'Denver, Pennsylvania, United States']);
+  const u = new URL(calls.geo[0]);
+  eq([u.searchParams.get('name'), u.searchParams.get('count'), u.searchParams.get('language'), u.searchParams.get('format')],
+    ['Denv', '5', 'en', 'json']);
+  await page.click('.d-results li:first-child button');
+  eq(await page.evaluate(() => [state.draft.place, state.draft.name, state.draft.forecast]), [d_DENVER, 'Denver', null]);
+});
+
+test('weather: a search with no results says so, and the Where-to text is used when the box is empty', async ({ page }) => {
+  const calls = await d_stub(page, { geo: 'geo-none.json' });
+  await d_draft(page, { name: 'Nowhereville' });
+  await page.click('text=Find for forecast');
+  await page.waitForSelector('text=No place found');
+  eq(new URL(calls.geo[0]).searchParams.get('name'), 'Nowhereville');
+  eq(await page.evaluate(() => state.draft.place), null);
+});
+
+test('weather: Check forecast sends only coordinates and dates, and Denver suggests cold', async ({ page }) => {
+  const calls = await d_stub(page);
+  await d_draft(page, { place: d_DENVER });
+  eq(calls.fc.length, 0, 'no automatic fetch on the new-trip screen');
+  await page.click('text=Check forecast');
+  await page.waitForSelector('.d-note');
+  eq(calls.fc.length, 1);
+  const u = new URL(calls.fc[0]).searchParams;
+  eq([u.get('latitude'), u.get('longitude'), u.get('start_date'), u.get('end_date'), u.get('temperature_unit'), u.get('timezone')],
+    ['39.73915', '-104.9847', d_LEAVE, d_BACK, 'fahrenheit', 'auto']);
+  eq([...u.keys()].sort(), ['daily', 'end_date', 'latitude', 'longitude', 'start_date', 'temperature_unit', 'timezone']);
+  const f = await page.evaluate(() => state.draft.forecast);
+  eq(f.suggests, ['cold']);
+  eq(f.days, d_DAYS);
+  eq(f.declined, []);
+  eq((await textOf(page, '.d-note')).trim(), 'From the forecast: 23–47°F, dry. Cold suggested.');
+  eq(await page.evaluate(() => state.draft.answers.weather), ['cold']);
+});
+
+test('weather: hot and rainy forecasts suggest hot and rain', async ({ page }) => {
+  await d_stub(page, { edit: j => { j.daily.temperature_2m_max = [90, 88, 86, 91]; j.daily.temperature_2m_min = [60, 61, 62, 63];
+    j.daily.precipitation_probability_max = [10, 20, 30, 20]; return j; } });
+  await d_draft(page, { place: d_DENVER });
+  await page.click('text=Check forecast');
+  await page.waitForSelector('.d-note');
+  eq(await page.evaluate(() => state.draft.forecast.suggests), ['hot']);
+  await page.unroute('https://api.open-meteo.com/**');
+  await d_stub(page, { edit: j => { j.daily.temperature_2m_max = [60, 61, 62, 63]; j.daily.temperature_2m_min = [45, 46, 47, 48];
+    j.daily.precipitation_probability_max = [10, 55, null, 20]; return j; } });
+  await page.click('text=Check forecast');
+  await d_wait(page, () => state.draft.forecast.suggests[0] === 'rain');
+  eq(await page.evaluate(() => state.draft.forecast.suggests), ['rain']);
+  eq(await page.evaluate(() => state.draft.answers.weather), ['rain', 'hot'].sort((a, b) => ['cold', 'rain', 'hot'].indexOf(a) - ['cold', 'rain', 'hot'].indexOf(b)),
+    'chips added, the earlier hot is kept');
+});
+
+test('weather: thresholds are exact and nulls are skipped', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const day = (hi, lo, pop) => [{ date: '2026-12-15', hi, lo, pop }];
+    return [dSuggests(day(51, 41, 49)), dSuggests(day(50, 60, 0)), dSuggests(day(60, 40, 0)), dSuggests(day(85, 70, 50)),
+      dSuggests(day(null, null, null)), dSuggests(day(84.9, null, 49.9))];
+  });
+  eq(r, [[], ['cold'], ['cold'], ['rain', 'hot'], [], []]);
+});
+
+test('weather: draft pre-select adds to chosen chips and never removes one', async ({ page }) => {
+  await d_stub(page);
+  await d_draft(page, { place: d_DENVER, answers: { weather: ['hot'] } });
+  await page.click('text=Check forecast');
+  await page.waitForSelector('.d-note');
+  eq(await page.evaluate(() => state.draft.answers.weather), ['cold', 'hot']);
+  await page.click('.seg button:text-is("Cold")');   // the user can untick
+  eq(await page.evaluate(() => state.draft.answers.weather), ['hot']);
+});
+
+test('weather: a 400 out-of-range reply shows the failure and blocks nothing', async ({ page, errors }) => {
+  await d_stub(page, { fc: 'fc-out-of-range.json' });
+  await d_draft(page, { place: d_DENVER });
+  await page.click('text=Check forecast');
+  await page.waitForSelector("text=Couldn't get the forecast. Try again");
+  eq(await page.evaluate(() => [state.draft.forecast, state.draft.answers.weather]), [null, []]);
+  assert(!(await page.locator('.make').isDisabled()), 'Make my list still works');
+  d_failed(errors);
+});
+
+test('weather: offline, the draft works and says it could not get the forecast', async ({ page, errors }) => {
+  await d_stub(page, { fc: 'abort' });
+  await d_draft(page, { place: d_DENVER });
+  await page.click('text=Check forecast');
+  await page.waitForSelector("text=Couldn't get the forecast. Try again");
+  await page.click('.make');
+  eq(await page.evaluate(() => [state.view.name, state.trips.length]), ['trip', 1]);
+  d_failed(errors);
+});
+
+test('weather: changing the dates makes the forecast stale and it is ignored', async ({ page }) => {
+  await d_stub(page);
+  await d_draft(page, { place: d_DENVER });
+  await page.click('text=Check forecast');
+  await page.waitForSelector('.d-note');
+  await page.fill('input[data-change="draftStart"]', '2026-12-20');
+  await page.dispatchEvent('input[data-change="draftStart"]', 'change');
+  await page.waitForSelector('text=Dates changed: check the forecast again');
+  assert(await page.locator('.d-note').count() === 0, 'no forecast note while stale');
+  // picking another place clears the forecast
+  await page.evaluate(() => { dw.results = [{ name: 'Reno', region: 'Nevada', country: 'United States', lat: 39.5, lon: -119.8 }]; render(); });
+  await page.click('text=Change');
+  await page.evaluate(() => { dw.results = [{ name: 'Reno', region: 'Nevada', country: 'United States', lat: 39.5, lon: -119.8 }]; render(); });
+  await page.click('.d-results button');
+  eq(await page.evaluate(() => [state.draft.place.name, state.draft.forecast]), ['Reno', null]);
+});
+
+test('weather: too far out shows when the forecast opens, and the chips still work', async ({ page }) => {
+  const calls = await d_stub(page);
+  await d_draft(page, { place: d_DENVER, start: '2027-01-30', end: '2027-02-02' });
+  eq((await textOf(page, '.d-msg')).trim(), 'Forecast opens ' + 'Fri Jan 15');
+  assert(await page.locator('text=Check forecast').count() === 0, 'no check button');
+  await page.click('.seg button:text-is("Rain")');
+  eq(await page.evaluate(() => state.draft.answers.weather), ['rain']);
+  await page.click('.make');
+  assert((await d_cardText(page)).includes('Forecast opens Fri Jan 15'), 'card message');
+  await page.waitForTimeout(100);
+  eq(calls.fc.length, 0, 'no fetch');
+});
+
+test('weather: the trip card fetches once, shows the summary, credit and an offer', async ({ page }) => {
+  const calls = await d_stub(page);
+  await d_tripWith(page, {}, null);
+  await page.waitForSelector('.d-offer');
+  eq(calls.fc.length, 1);
+  const t = await d_cardText(page);
+  for (const s of ['Denver, Colorado, United States', '23–47°F, dry. Cold suggested.', 'Cold weather is now in the forecast. Add Warm jacket and gloves?']) {
+    assert(t.includes(s), 'card shows "' + s + '": ' + t);
+  }
+  eq(await page.evaluate(() => curTrip().answers.weather), [], 'nothing changed without a tap');
+});
+
+test('weather: the credit and licence links show wherever forecast data shows', async ({ page }) => {
+  await d_stub(page);
+  await d_draft(page, { place: d_DENVER });
+  assert(await page.locator('a[href="https://open-meteo.com/"]').count() === 0, 'no data, no credit');
+  await page.click('text=Check forecast');
+  await page.waitForSelector('.d-note');
+  for (const h of ['https://open-meteo.com/', 'https://creativecommons.org/licenses/by/4.0/']) {
+    assert(await page.locator('.d-box a[href="' + h + '"]').count() === 1, 'draft link ' + h);
+  }
+  assert((await textOf(page, '.d-box a')).includes('Weather data by Open-Meteo.com'));
+  await page.click('.make');
+  await page.waitForSelector('.d-card .d-offer, .d-card .d-credit');
+  for (const h of ['https://open-meteo.com/', 'https://creativecommons.org/licenses/by/4.0/']) {
+    assert(await page.locator('.d-card a[href="' + h + '"]').count() === 1, 'card link ' + h);
+  }
+});
+
+test('weather: an offer\'s Add changes the answers, and No thanks is remembered', async ({ page }) => {
+  await d_stub(page);
+  await d_tripWith(page, {}, { days: d_DAYS, suggests: ['cold', 'rain'], declined: [] });
+  eq(await page.locator('.d-offer').count(), 2);
+  await page.click('[data-act="dOfferAdd"][data-arg="cold"]');
+  eq(await page.evaluate(() => curTrip().answers.weather), ['cold']);
+  assert((await page.locator('main').textContent()).includes('Warm jacket'), 'the list gained the jacket');
+  await page.click('[data-act="dOfferNo"][data-arg="rain"]');
+  eq(await page.evaluate(() => [curTrip().answers.weather, curTrip().forecast.declined]), [['cold'], ['rain']]);
+  eq(await page.locator('.d-offer').count(), 0);
+  await page.reload();
+  eq(await page.locator('.d-offer').count(), 0, 'a declined offer is not shown again');
+});
+
+test('weather: Refresh never changes the answers without a tap, and keeps declined offers', async ({ page }) => {
+  const calls = await d_stub(page);
+  await d_tripWith(page, { weather: ['hot'] }, { days: d_DAYS, suggests: ['rain'], declined: ['cold'] });
+  eq(calls.fc.length, 0, 'a fresh forecast needs no automatic fetch');
+  await page.click('text=Refresh');
+  await d_wait(page, () => curTrip().forecast.suggests[0] === 'cold');
+  eq(await page.evaluate(() => [curTrip().answers.weather, curTrip().forecast.declined]), [['hot'], ['cold']]);
+  eq(await page.locator('.d-offer').count(), 0, 'cold is declined, hot is already chosen');
+});
+
+test('weather: offline, the card makes exactly one automatic attempt', async ({ page, errors }) => {
+  const calls = await d_stub(page, { fc: 'abort' });
+  await d_tripWith(page, {}, null);
+  await page.waitForSelector("text=Couldn't get the forecast. Try again");
+  for (let i = 0; i < 3; i++) { await page.evaluate(() => render()); await page.waitForTimeout(50); }
+  eq(calls.fc.length, 1, 'one attempt after several renders');
+  await page.click('text=Refresh');
+  await d_wait(page, () => !dw.busy[curTrip().id]);
+  eq(calls.fc.length, 2, 'Refresh fetches by hand');
+  assert(await page.locator('.row').count() > 5, 'the list is still there');
+  d_failed(errors);
+});
+
+test('weather: a forecast that no longer covers the dates is stale: ignored and refetched once', async ({ page, errors }) => {
+  const calls = await d_stub(page, { fc: 'abort' });
+  await d_tripWith(page, {}, { days: d_DAYS.slice(0, 2), suggests: ['rain'], declined: [] });
+  await page.waitForSelector('text=Dates changed: check the forecast again');
+  eq(await page.locator('.d-offer').count(), 0, 'stale suggestions are ignored');
+  eq(calls.fc.length, 1);
+  d_failed(errors);
+});
+
+test('weather: trips with no place or that have ended show no card and fetch nothing', async ({ page }) => {
+  const calls = await d_stub(page);
+  await d_tripWith(page, {}, null, null);
+  eq(await page.locator('.d-card').count(), 0);
+  await page.evaluate(() => { __today('2026-12-30'); });
+  await page.evaluate(() => { curTrip().place = { name: 'Denver', region: '', country: '', lat: 1, lon: 2 }; render(); });
+  await page.waitForTimeout(150);
+  eq(calls.fc.length, 0);
+});
 //
 //
 //

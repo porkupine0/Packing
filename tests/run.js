@@ -17,7 +17,7 @@ function eq(actual, expected, msg) {
 // through the same path as Make my list, __today('YYYY-MM-DD') fixes the clock.
 const CALIBRATION = {
   start: '2027-01-30', end: '2027-02-02', workDays: 3, workoutsThere: 3, leaveDayWorkout: true,
-  dressNights: ['business'], transport: 'drive', weather: [],
+  dressNights: ['business'], transport: 'drive', weather: [], bags: ['carryon', 'backpack'],
 };
 // a built list as { groupKey: [[id, count], ...] }, plus group titles and removed items
 async function listOf(page, answers, extra) {
@@ -45,15 +45,15 @@ test('golden: calibration trip builds exactly the owner\'s list', async ({ page 
   }, CALIBRATION);
   eq(r, [
     { key: 'last', title: 'Pack after the gym', items: [
-      ['toiletries', 1, 'Toiletries', 'suitcase'], ['ipad', 1, 'iPad', 'backpack'],
+      ['toiletries', 1, 'Toiletries', 'carryon'], ['ipad', 1, 'iPad', 'backpack'],
       ['charging-station', 1, 'Charging station', 'backpack'], ['airpods', 1, 'AirPods', 'backpack']] },
-    { key: 'suitcase', title: 'Suitcase', items: [
-      ['gym-shirts', 3, '3 Gym shirts', 'suitcase'], ['gym-shorts', 3, '3 Gym shorts', 'suitcase'],
-      ['gym-shoes', 1, 'Gym shoes', 'suitcase'], ['socks', 6, '6 Socks', 'suitcase'],
-      ['underwear', 6, '6 Underwear', 'suitcase'], ['work-shirts', 3, '3 Merrill shirts', 'suitcase'],
-      ['casual-shirts', 3, '3 Casual shirts', 'suitcase'], ['dress-pants', 1, 'Dress pants', 'suitcase'],
-      ['dress-jacket', 1, 'Dress jacket', 'suitcase'], ['dress-shoes', 1, 'Dress shoes', 'suitcase'],
-      ['belt', 1, 'Belt', 'suitcase'], ['jeans', 1, 'Jeans', 'suitcase'], ['hat', 1, 'Hat', 'suitcase']] },
+    { key: 'carryon', title: 'Carry-on', items: [
+      ['gym-shirts', 3, '3 Gym shirts', 'carryon'], ['gym-shorts', 3, '3 Gym shorts', 'carryon'],
+      ['gym-shoes', 1, 'Gym shoes', 'carryon'], ['socks', 6, '6 Socks', 'carryon'],
+      ['underwear', 6, '6 Underwear', 'carryon'], ['work-shirts', 3, '3 Merrill shirts', 'carryon'],
+      ['casual-shirts', 3, '3 Casual shirts', 'carryon'], ['dress-pants', 1, 'Dress pants', 'carryon'],
+      ['dress-jacket', 1, 'Dress jacket', 'carryon'], ['dress-shoes', 1, 'Dress shoes', 'carryon'],
+      ['belt', 1, 'Belt', 'carryon'], ['jeans', 1, 'Jeans', 'carryon'], ['hat', 1, 'Hat', 'carryon']] },
     { key: 'backpack', title: 'Backpack', items: [
       ['computer', 1, 'Computer', 'backpack'], ['mouse', 1, 'Mouse', 'backpack'], ['charger', 1, 'Charger', 'backpack'],
       ['portable-charger', 1, 'Portable charger', 'backpack'], ['devotional', 1, 'Devotional book', 'backpack'],
@@ -74,20 +74,19 @@ test('golden: calibration trip builds exactly the owner\'s list', async ({ page 
 
 test('conditional: fly adds the liquids bag to the suitcase', async ({ page }) => {
   const l = await listOf(page, Object.assign({}, CALIBRATION, { transport: 'fly' }));
-  assert(ids(l.suitcase).includes('liquids-bag'), 'liquids bag');
-  assert(!ids(l.suitcase).includes('liquids-bag') || ids(l.suitcase).length === 14);
+  assert(ids(l.carryon).includes('liquids-bag'), 'liquids bag');
 });
 
 test('conditional: cold adds a warm jacket and gloves', async ({ page }) => {
   const l = await listOf(page, Object.assign({}, CALIBRATION, { weather: ['cold'] }));
-  eq(ids(l.suitcase).slice(-2), ['warm-jacket', 'gloves']);
+  eq(ids(l.carryon).slice(-2), ['warm-jacket', 'gloves']);
   assert(!ids(l.backpack).includes('umbrella') && !ids(l.backpack).includes('sunglasses'));
 });
 
 test('conditional: rain adds an umbrella, hot adds sunglasses (backpack)', async ({ page }) => {
   let l = await listOf(page, Object.assign({}, CALIBRATION, { weather: ['rain'] }));
   eq(ids(l.backpack).slice(-1), ['umbrella']);
-  assert(!ids(l.suitcase).includes('warm-jacket'));
+  assert(!ids(l.carryon).includes('warm-jacket'));
   l = await listOf(page, Object.assign({}, CALIBRATION, { weather: ['hot'] }));
   eq(ids(l.backpack).slice(-1), ['sunglasses']);
   l = await listOf(page, Object.assign({}, CALIBRATION, { weather: ['cold', 'rain', 'hot'] }));
@@ -96,30 +95,30 @@ test('conditional: rain adds an umbrella, hot adds sunglasses (backpack)', async
 
 test('conditional: Business casual only adds dress pants', async ({ page }) => {
   const l = await listOf(page, Object.assign({}, CALIBRATION, { dressNights: ['bizcasual', 'casual'] }));
-  const s = ids(l.suitcase);
+  const s = ids(l.carryon);
   assert(s.includes('dress-pants'), 'dress pants');
   for (const id of ['dress-jacket', 'dress-shoes', 'belt']) assert(!s.includes(id), id + ' left out');
   const c = await listOf(page, Object.assign({}, CALIBRATION, { dressNights: ['casual'] }));
-  for (const id of ['dress-pants', 'dress-jacket', 'dress-shoes', 'belt']) assert(!ids(c.suitcase).includes(id), id);
+  for (const id of ['dress-pants', 'dress-jacket', 'dress-shoes', 'belt']) assert(!ids(c.carryon).includes(id), id);
   const b = await listOf(page, Object.assign({}, CALIBRATION, { dressNights: ['business', 'business'] }));
-  eq(b.suitcase.filter(r => r[0].startsWith('dress') || r[0] === 'belt'),
+  eq(b.carryon.filter(r => r[0].startsWith('dress') || r[0] === 'belt'),
     [['dress-pants', 1], ['dress-jacket', 1], ['dress-shoes', 1], ['belt', 1]], 'one each however many nights');
 });
 
 test('conditional: no workouts leaves out gym clothes and their socks', async ({ page }) => {
   const l = await listOf(page, Object.assign({}, CALIBRATION, { workoutsThere: 0 }));
-  const s = ids(l.suitcase);
+  const s = ids(l.carryon);
   for (const id of ['gym-shirts', 'gym-shorts', 'gym-shoes']) assert(!s.includes(id), id);
-  eq(l.suitcase.filter(r => r[0] === 'socks' || r[0] === 'underwear'), [['socks', 3], ['underwear', 3]]);
+  eq(l.carryon.filter(r => r[0] === 'socks' || r[0] === 'underwear'), [['socks', 3], ['underwear', 3]]);
   eq(l.removed, [], 'zero counts are not "removed"');
 });
 
 test('conditional: 0 nights (a day trip)', async ({ page }) => {
   const l = await listOf(page, { start: '2027-03-10', end: '2027-03-10', workDays: 1, workoutsThere: 0,
     leaveDayWorkout: false, dressNights: ['business'], transport: 'drive', weather: [] });
-  const s = ids(l.suitcase);
+  const s = ids(l.carryon);
   for (const id of ['socks', 'underwear', 'casual-shirts', 'gym-shirts', 'dress-pants']) assert(!s.includes(id), id);
-  eq(l.suitcase.find(r => r[0] === 'work-shirts'), ['work-shirts', 1]);
+  eq(l.carryon.find(r => r[0] === 'work-shirts'), ['work-shirts', 1]);
   eq(await page.evaluate(() => state.trips[0].answers.dressNights), [], 'no dress nights on 0 nights');
 });
 
@@ -129,7 +128,7 @@ test('pack-last group title both ways', async ({ page }) => {
   l = await listOf(page, Object.assign({}, CALIBRATION, { leaveDayWorkout: false }));
   eq(l.titles.last, 'Pack the morning you leave');
   eq(ids(l.last), ['toiletries', 'ipad', 'charging-station', 'airpods']);
-  assert(!ids(l.suitcase).includes('toiletries') && !ids(l.backpack).includes('ipad'), 'last items leave their bag');
+  assert(!ids(l.carryon).includes('toiletries') && !ids(l.backpack).includes('ipad'), 'last items leave their bag');
 });
 
 test('standing changes: applied from the trip\'s snapshot, never to existing trips', async ({ page }) => {
@@ -214,9 +213,11 @@ test('migrate fills defaults; cleanState drops empty and unknown fields; round t
     view: { name: 'trip', tripId: 't1' }, extra: true });
     const clean = cleanState(m), again = migrate(JSON.parse(JSON.stringify(clean)));
     __trip({ start: '2027-01-30', end: '2027-02-02', leaveDayWorkout: false }, { name: 'Denver',
-      overlay: { counts: { socks: 4 }, removed: ['hat'],
+      overlay: { counts: { socks: 4 }, removed: ['hat'], bags: { mouse: 'carryon' },
         extras: [{ id: 'x-a', name: 'Tripod', bag: 'backpack', count: 1 }] },
-      packed: { socks: 4 },
+      packed: { socks: 4 }, place: { name: 'Denver', region: 'Colorado', country: 'US', lat: 39.74, lon: -104.99 },
+      forecast: { fetchedAt: 9, days: [{ date: '2027-01-30', hi: 41.5, lo: 20, pop: 60 }], suggests: ['cold', 'rain'],
+        declined: ['rain'] },
       notes: { forgot: [{ id: 'f1', text: 'Razor', bag: 'suitcase' }], unneeded: [], doneAt: 5 } });
     const full = clone(state), round = migrate(JSON.parse(JSON.stringify(cleanState(full))));
     return { m, clean, same: JSON.stringify(again) === JSON.stringify(m),
@@ -224,14 +225,14 @@ test('migrate fills defaults; cleanState drops empty and unknown fields; round t
   });
   eq(r.m.trips[0], { id: 't1', created: 0, name: '', start: '2027-01-30', end: '2027-02-02',
     answers: { workDays: 2, workoutsThere: 3, leaveDayWorkout: true, dressNights: ['business'], transport: 'drive',
-      weather: ['cold', 'hot'] },
-    overlay: { counts: {}, removed: [], extras: [] }, packed: {}, repacked: {},
+      weather: ['cold', 'hot'], bags: ['carryon', 'backpack'] },
+    overlay: { counts: {}, removed: [], extras: [], bags: {} }, packed: {}, repacked: {},
     notes: { forgot: [], unneeded: [], doneAt: null }, copiedFrom: null,
-    standing: { add: [], remove: [], delta: {} } });
+    standing: { add: [], remove: [], delta: {} }, place: null, forecast: null });
   eq(r.m.view, { name: 'trip', tripId: 't1' });
   eq(r.clean, { v: 1, trips: [{ id: 't1', created: 0, start: '2027-01-30', end: '2027-02-02',
     answers: { workDays: 2, workoutsThere: 3, leaveDayWorkout: true, dressNights: ['business'], transport: 'drive',
-      weather: ['cold', 'hot'] } }], view: { name: 'trip', tripId: 't1' } });
+      weather: ['cold', 'hot'], bags: ['carryon', 'backpack'] } }], view: { name: 'trip', tripId: 't1' } });
   assert(r.same, 'migrate(cleanState(s)) equals s');
   assert(r.fullSame, 'round trip of a trip with every field');
   eq(r.empty, { v: 1, trips: [], standing: { add: [], remove: [], delta: {} }, draft: null,
@@ -265,7 +266,7 @@ test('new trip: first-trip defaults, the questions, Make my list', async ({ page
   await page.locator('[data-act="newTrip"]').click();
   eq(await page.evaluate(() => [state.view.name, state.draft.start, state.draft.end, state.draft.answers]),
     ['newTrip', '2027-01-28', '2027-01-31', { workDays: 3, workoutsThere: 3, leaveDayWorkout: true, dressNights: [],
-      transport: 'drive', weather: [] }]);
+      transport: 'drive', weather: [], bags: ['carryon', 'backpack'] }]);
   await page.fill('[data-input="draftName"]', 'Denver');
   await page.fill('[data-change="draftStart"]', '2027-01-30');
   eq(await page.evaluate(() => state.draft.end), '2027-02-02', 'moving the leave date keeps the nights');
@@ -282,8 +283,13 @@ test('new trip: first-trip defaults, the questions, Make my list', async ({ page
   await page.locator('[data-act="draftWeather"][data-arg="rain"]').click();
   await page.locator('[data-act="draftWeather"][data-arg="cold"]').click();
   await page.fill('[data-change="draftEnd"]', '2027-02-02');
+  await page.locator('[data-act="draftBags"][data-arg="checked"]').click();
+  await page.locator('[data-act="draftBags"][data-arg="carryon"]').click();
+  await page.locator('[data-act="draftBags"][data-arg="backpack"]').click();
+  await page.locator('[data-act="draftBags"][data-arg="checked"]').click();   // the last bag can't be turned off
   eq(await page.evaluate(() => state.draft.answers), { workDays: 3, workoutsThere: 3, leaveDayWorkout: false,
-    dressNights: ['business', 'bizcasual'], transport: 'fly', weather: ['cold', 'rain'] });
+    dressNights: ['business', 'bizcasual'], transport: 'fly', weather: ['cold', 'rain'], bags: ['checked'] });
+  await page.locator('[data-act="draftBags"][data-arg="backpack"]').click();
   await page.fill('[data-change="draftEnd"]', '2027-01-29');
   assert(await page.locator('[data-act="makeList"]').isDisabled(), 'no list while return is before leave');
   await page.fill('[data-change="draftEnd"]', '2027-02-02');
@@ -292,6 +298,7 @@ test('new trip: first-trip defaults, the questions, Make my list', async ({ page
   const t = await page.evaluate(() => [state.view.name, state.draft, state.trips.length, state.trips[0].name,
     state.trips[0].start, state.trips[0].end, state.trips[0].standing.remove]);
   eq(t, ['trip', null, 1, 'Denver', '2027-01-30', '2027-02-02', ['hat']], 'trip made, standing snapshotted');
+  eq(await page.evaluate(() => buildList(state.trips[0]).groups.map(g => g.key)), ['last', 'checked', 'backpack']);
   assert((await textOf(page, '.top h1')).includes('Denver'));
   assert((await textOf(page, '[data-group="last"] h2')).includes('Pack the morning you leave'));
 });
@@ -301,8 +308,8 @@ test('new trip: defaults to the most recent trip\'s answers without its dates; c
     { name: 'Denver' }); }, CALIBRATION);
   await page.evaluate(() => openNewTrip({}));
   eq(await page.evaluate(() => [state.draft.name, state.draft.start, state.draft.end, state.draft.answers.transport,
-    state.draft.answers.dressNights, state.draft.editingTripId]),
-  ['', '2027-03-01', '2027-03-04', 'fly', ['business'], null]);
+    state.draft.answers.dressNights, state.draft.editingTripId, state.draft.place]),
+  ['', '2027-03-01', '2027-03-04', 'fly', ['business'], null, null]);
   await page.locator('[data-act="cancelDraft"]').click();
   eq(await page.evaluate(() => [state.view.name, state.draft, state.trips.length]), ['home', null, 1]);
 });
@@ -339,7 +346,7 @@ test('checklist tweaks: count stepper, reset, remove, put back, add an item', as
   await page.locator('[data-group="backpack"] [data-act="addOpen"]').click();
   await page.keyboard.type('Tripod');
   await page.locator('[data-act="addStep"][data-arg="1"]').click();
-  await page.locator('[data-act="addSave"]').click();
+  await page.locator('[data-act="addSave"][data-arg="trip"]').click();
   const x = await page.evaluate(() => state.trips[0].overlay.extras[0]);
   eq([x.name, x.bag, x.count, x.last, x.id.startsWith('x-')], ['Tripod', 'backpack', 2, false, true]);
   assert((await page.locator('[data-group="backpack"]').innerText()).includes('2 Tripod'));
@@ -381,6 +388,88 @@ test('settings: restore asks first and keeps the old state', async ({ page }) =>
   await page.waitForSelector('.msg.bad');
   assert((await textOf(page, '.msg')).includes('not a Pack List backup'));
 });
+test('bags: all three — clothes go to Checked, Carry-on is empty', async ({ page }) => {
+  const l = await listOf(page, Object.assign({}, CALIBRATION, { bags: ['checked', 'carryon', 'backpack'] }));
+  eq(Object.keys(l.titles), ['last', 'checked', 'carryon', 'backpack']);
+  eq([l.titles.checked, l.titles.carryon], ['Checked suitcase', 'Carry-on']);
+  eq(ids(l.checked), ['gym-shirts', 'gym-shorts', 'gym-shoes', 'socks', 'underwear', 'work-shirts', 'casual-shirts',
+    'dress-pants', 'dress-jacket', 'dress-shoes', 'belt', 'jeans', 'hat']);
+  eq(l.carryon, []);
+  eq(ids(l.backpack).length, 8);
+  eq(await page.evaluate(() => buildList(state.trips[0]).groups[0].items.map(i => i.bag)),
+    ['checked', 'backpack', 'backpack', 'backpack']);
+  eq(await page.locator('[data-group="carryon"] [data-act="addOpen"]').count(), 1, 'empty group keeps + Add item');
+});
+
+test('bags: backpack only — everything goes to the backpack', async ({ page }) => {
+  const l = await listOf(page, Object.assign({}, CALIBRATION, { bags: ['backpack'], transport: 'fly' }));
+  eq(Object.keys(l.titles), ['last', 'backpack']);
+  eq(ids(l.backpack).slice(0, 3), ['gym-shirts', 'gym-shorts', 'gym-shoes']);
+  assert(ids(l.backpack).includes('liquids-bag') && ids(l.backpack).includes('computer'));
+  eq(ids(l.backpack).length, 22);
+});
+
+test('bags: checked + backpack while flying has no quart bag', async ({ page }) => {
+  const l = await listOf(page, Object.assign({}, CALIBRATION, { bags: ['checked', 'backpack'], transport: 'fly' }));
+  assert(!ids(l.checked).includes('liquids-bag') && !ids(l.backpack).includes('liquids-bag'), 'no quart bag');
+  eq(l.checked.find(r => r[0] === 'socks'), ['socks', 6]);
+  const c = await listOf(page, Object.assign({}, CALIBRATION, { transport: 'fly' }));
+  assert(ids(c.carryon).includes('liquids-bag'), 'carry-on only flights keep it');
+});
+
+test('bags: move tweak, and its fallback when the bag is untaken', async ({ page }) => {
+  await page.evaluate(cal => __trip(cal), CALIBRATION);
+  await page.locator('[data-act="editItem"][data-id="hat"]').click();
+  eq(await page.locator('[data-panel="hat"] [data-act="moveItem"]').evaluateAll(b => b.map(x => x.textContent)),
+    ['Carry-on', 'Backpack'], 'only bags the trip takes');
+  await page.locator('[data-act="moveItem"][data-id="hat"][data-arg="backpack"]').click();
+  eq(await page.evaluate(() => state.trips[0].overlay.bags), { hat: 'backpack' });
+  assert((await textOf(page, '[data-group="backpack"]')).includes('Hat'), 'hat now in the backpack');
+  await page.evaluate(() => { state.trips[0].overlay.bags.mouse = 'carryon'; state.trips[0].answers.bags = ['checked'];
+    update(); });
+  let bags = await page.evaluate(() => Object.fromEntries(buildList(state.trips[0]).groups.flatMap(g => g.items)
+    .map(i => [i.id, i.bag])));
+  eq([bags.hat, bags.mouse, bags.computer], ['checked', 'checked', 'checked'], 'falls back when the bag is untaken');
+  await page.evaluate(() => { state.trips[0].answers.bags = ['carryon', 'backpack']; update(); });
+  bags = await page.evaluate(() => Object.fromEntries(buildList(state.trips[0]).groups.flatMap(g => g.items)
+    .map(i => [i.id, i.bag])));
+  eq([bags.hat, bags.mouse], ['backpack', 'carryon'], 'the move returns when the bag is taken again');
+  await page.locator('[data-act="moveItem"][data-id="hat"][data-arg="carryon"]').click();   // panel is still open
+  eq(await page.evaluate(() => state.trips[0].overlay.bags), { mouse: 'carryon' }, 'moving home clears the tweak');
+});
+
+test('bags: an extra whose bag is not taken falls back by its class', async ({ page }) => {
+  const r = await page.evaluate(cal => {
+    const t = __trip(Object.assign({}, cal, { bags: ['carryon'] }), { overlay: { extras: [
+      { id: 'x-a', name: 'Suit bag', bag: 'checked', count: 1 },
+      { id: 'x-b', name: 'Tripod', bag: 'backpack', count: 1 }] } });
+    const t2 = __trip(Object.assign({}, cal, { bags: ['checked', 'backpack'] }), { overlay: { extras: [
+      { id: 'x-c', name: 'Shoe bag', bag: 'carryon', count: 1 }, { id: 'x-d', name: 'Old', bag: 'suitcase' }] } });
+    const bagOf = (t, id) => buildList(t).groups.flatMap(g => g.items).find(i => i.id === id).bag;
+    return [bagOf(t, 'x-a'), bagOf(t, 'x-b'), bagOf(t2, 'x-c'), t2.overlay.extras[1].bag, bagOf(t2, 'x-d')];
+  }, CALIBRATION);
+  eq(r, ['carryon', 'carryon', 'checked', 'carryon', 'checked']);
+});
+
+test('add item: Just this trip vs Every trip', async ({ page }) => {
+  await page.evaluate(cal => __trip(cal), CALIBRATION);
+  await page.locator('[data-group="carryon"] [data-act="addOpen"]').click();
+  await page.keyboard.type('Razor');
+  await page.locator('[data-act="addSave"][data-arg="every"]').click();
+  const r = await page.evaluate(() => [state.standing.add, state.trips[0].standing.add, state.trips[0].overlay.extras]);
+  eq(r[0].map(x => [x.name, x.bag, x.count]), [['Razor', 'carryon', 1]]);
+  eq(r[1], r[0], 'the same Extra, same id, in this trip\'s snapshot');
+  eq(r[2], []);
+  assert((await textOf(page, '[data-group="carryon"]')).includes('Razor'), 'shows on this trip now');
+  await page.evaluate(cal => __trip(cal), CALIBRATION);
+  eq(await page.evaluate(() => buildList(state.trips[0]).groups.flatMap(g => g.items).some(i => i.name === 'Razor')),
+    true, 'and on the next trip');
+  await page.locator('[data-group="backpack"] [data-act="addOpen"]').click();
+  await page.keyboard.type('Tripod');
+  await page.locator('[data-act="addSave"][data-arg="trip"]').click();
+  eq(await page.evaluate(() => [state.trips[0].overlay.extras.map(x => x.name), state.standing.add.length]),
+    [['Tripod'], 1]);
+});
 //
 //
 //
@@ -389,6 +478,10 @@ test('settings: restore asks first and keeps the old state', async ({ page }) =>
 //
 //
 // ==== C tests ====
+//
+//
+//
+// ==== D tests ====
 //
 //
 //

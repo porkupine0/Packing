@@ -1181,13 +1181,7 @@ test('her list: ids unique, shared ids are the same item, none of the owner\'s o
 });
 
 // rows the her-rules chat still has to count (SPEC H3). It empties this list; empty at merge.
-const a_HER_TODO = ['contacts', 'glasses', 'contact-solution', 'lens-case', 'spare-glasses', 'hair-dryer', 'flat-iron',
-  'curling-iron', 'heat-protectant', 'shampoo-conditioner', 'hair-styling', 'leave-in', 'wide-tooth-comb', 'claw-clips',
-  'makeup-bag', 'makeup-remover', 'makeup-brushes', 'touch-up-kit', 'skin-serum', 'eye-cream', 'night-moisturizer',
-  'hand-cream', 'spot-patches', 'gentle-wipes', 'face-sunscreen', 'nail-kit', 'press-on-kit', 'jewelry-pouch',
-  'dressy-jewelry', 'breast-pump', 'pump-parts', 'milk-bags', 'pump-power', 'nursing-pads', 'nursing-cover',
-  'uniform-tops', 'foldable-shoes', 'heel-grips', 'cocktail-dress', 'formal-gown', 'evening-bag', 'garment-bag',
-  'strapless-bra', 'shapewear-slip', 'period-products', 'period-underwear', 'period-purse-kit', 'heat-patch'];
+const a_HER_TODO = [];
 test('her list: every row has its count', async ({ page }) => {
   eq(await page.evaluate(() => HER_RULES.filter(x => x.count === H_TODO).map(x => x.id)), a_HER_TODO);
 });
@@ -1990,8 +1984,7 @@ test('catalog: quiz lists exactly the questions each when reads, and every optio
 });
 
 // questions nothing reads yet. Amendment 6: one line per chat; each chat empties only its own line. Empty at merge.
-const f_PENDING_HR = ['workwear', 'occasion', 'heels', 'underlayers', 'period', 'me_vision', 'me_hair_tools',
-  'me_hair_care', 'me_makeup', 'me_skin', 'me_skin_needs', 'me_sun', 'me_nails', 'me_jewelry', 'me_nursing'];
+const f_PENDING_HR = [];
 const f_PENDING_BC = ['beachdays', 'beachsetup', 'beachact', 'portdays', 'excursions', 'cabin', 'embark'];
 const f_PENDING = f_PENDING_HR.concat(f_PENDING_BC);
 // an answer unlocks a suggestion, changes its count, or (Amendment 6) changes a row of the built list on either profile

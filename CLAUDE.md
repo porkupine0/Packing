@@ -3,7 +3,8 @@
 A phone-first packing checklist for 3–4 day work trips. `SPEC.md` is the full brief; read it before changing rules or data.
 Its Amendment 1 (at the end) overrides anything above it: bags are a question, adding asks "just this trip or every
 trip?", and chat D owns destination and weather.
-Served by GitHub Pages from `main` at porkupine0.github.io/Packing/. No build step, no external requests.
+Served by GitHub Pages from `main` at porkupine0.github.io/Packing/. No build step. The only network calls are D's
+Open-Meteo city search and forecast (no key; the CC BY 4.0 credit must show wherever forecast data shows).
 
 ## Files
 - `index.html`: the whole app (inline CSS and JS).
@@ -45,7 +46,7 @@ under the header). Boot loads state and does the first `render()` after B, C and
   Restore keeps the old state in `pack-list-v1-before-restore`. Never change the save format in a way that could lose trips.
 - Every data field is already defined in `migrate()`. Don't add fields.
 - **Never store the built list.** `buildList(trip)`: rules → `trip.standing` (remove, delta, add) → `trip.overlay`
-  (counts, removed, extras) → drop zero counts → groups (pack-last, Suitcase, Backpack) plus `removed`.
+  (counts, removed, extras) → drop zero counts → groups (pack-last, then one per bag taken) plus `removed`.
 - Item ids are stable forever. Never rename one; add a new id.
 - Bags: `answers.bags` is a non-empty subset of `checked`, `carryon`, `backpack`. A rule's `order` is a bag preference
   (`CLOTHES` or `TECH`); an item goes to the first bag the trip takes. Extras prefer their own `bag`, then fall back
@@ -60,6 +61,38 @@ under the header). Boot loads state and does the first `render()` after B, C and
 - A tick records how many were packed (`packed[id] = count`). If the count rises, the row shows "pack N more".
 - Removed items are never hidden silently: they sit in the collapsed Removed section with "put back".
 - The golden test (calibration trip) must never break.
+
+## B: trips (home, copy, repack)
+- B owns `SCREENS.home`, `SCREENS.repack`, the `b_` helpers (`b_split`, `b_isPast`, `b_repackGroups`), the
+  module-level `b_menu` / `b_confirm`, and actions `tripMenu`, `deleteAsk`, `deleteGo`, `deleteCancel`, `openRepack`,
+  `repackTick`.
+- A trip whose return date is today or later is "coming up and now"; upcoming sorts soonest first, past most recent first.
+- Copy goes through `openNewTrip`: it carries name, answers (bags too), overlay (counts, removed, extras, bags), place and
+  `copiedFrom`; never dates, ticks, notes or forecast.
+- Repack ticks live in `trip.repacked`. Groups follow the trip's bags (empty ones left out), consumables are skipped, and
+  the last-things group comes at the end.
+
+## C: notes (after-trip notes, suggestions, standing list)
+- C owns `SCREENS.notes`, `SCREENS.standing`, `notesUi` (screen-only), and actions prefixed `note*`, `sug*`, `undo*`.
+- The "How did packing go?" card shows on or after the return date. Done sets `notes.doneAt`.
+- Suggestions show on new trips only (`draft.editingTripId` null), newest notes first. A "didn't need" note is offered
+  only when the item is on the draft's built list; otherwise it stays unhandled for later. Matching notes from several
+  trips show once, and any choice marks them all handled.
+- Skip / Add write to `state.draft`; Always skip / Always add write to `state.standing` only. Never to an existing trip.
+- The Standing changes list (Settings) undoes `state.standing` entries; existing trips keep their snapshot.
+
+## D: weather (Open-Meteo)
+- D owns `weatherHtml`, `weatherCardHtml`, the screen-only `dw` object, the once-per-page-load `d_autoTried` Set, and
+  actions `dSearch`, `dPick`, `dClearPlace`, `dCheck`, `dRefresh`, `dOfferAdd`, `dOfferNo`.
+- City search runs on a button or Enter only. A draft fetches only on "Check forecast"; the checklist card makes at
+  most one automatic attempt per trip per page load, then only Refresh fetches.
+- Fetch range: `max(start, today)` to `min(end, today + 15)`. A forecast whose days don't match is stale, and its
+  suggestions are ignored. A result is dropped if the place or dates changed while it ran.
+- Thresholds: cold = any low ≤ 40°F or high ≤ 50°F; hot = any high ≥ 85°F; rain = any precipitation chance ≥ 50%.
+- A draft's forecast adds suggested chips (never removes one). An existing trip only gets offers; `declined` persists
+  across refreshes, and a draft's "Check forecast" resets it.
+- Tests stub both hosts with the real responses in `tests/fixtures/`; expected `Failed to load resource` console lines
+  are filtered by `d_failed(errors)` in the tests that expect a failed request.
 
 ## Tests
 Shared helpers at the top of `tests/run.js`; in-page helpers `__reset()`, `__trip(partialAnswers, extra)` and

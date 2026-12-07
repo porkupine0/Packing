@@ -2969,7 +2969,7 @@ const SUGGESTIONS = [
   // cruise: port days
   { key: 'crossbody-zip', name: 'Zip crossbody bag', cat: 'trip', order: TECH,
     when: c => qIs(c, 'around', 'transit') || f_vac(c, 'city', 'theme') || f_event(c, 'show') ||
-      (f_cruise(c) && (f_portDays(c) >= 2 || qIs(c, 'excursions', 'tour'))),
+      (f_cruise(c) && (f_portDays(c) >= 2 || qIs(c, 'excursions', 'tour') || qIs(c, 'excursions', 'none'))),
     why: 'Hands free, and it closes', hideIf: ['purse'],
     quiz: ['around', 'vacation', 'event', 'sea', 'portdays', 'excursions'] },
   { key: 'excursion-tickets', name: 'Excursion tickets (printed or saved offline)', cat: 'trip', order: TECH,

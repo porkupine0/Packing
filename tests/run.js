@@ -2327,6 +2327,196 @@ test('catalog: every count(c) is 1 to 30 for every skidays answer', async ({ pag
 // ==== Amendment 6 test block: her catalog (chat HC). Its tests go between these two lines. ====
 // ==== end her catalog tests ====
 // ==== Amendment 6 test block: beach and cruise (chat BC). Its tests go between these two lines. ====
+// keys and counts for a trip of n nights (leisure, drive unless told otherwise) with these quiz answers
+const bc_end = n => '2027-03-' + String(2 + n).padStart(2, '0');
+const bc_keys = (page, n, quiz, ans) => f_snowKeys(page, Object.assign({ tripType: 'leisure', end: bc_end(n) }, ans || {}), quiz);
+const bc_has = (k, keys, msg) => keys.forEach(x => assert(f_has(k, x), msg + ': missing ' + x));
+const bc_not = (k, keys, msg) => keys.forEach(x => assert(!f_has(k, x), msg + ': unexpected ' + x));
+
+test('beach and cruise: counts follow the days, the nights and their unanswered guesses', async ({ page }) => {
+  // beach: swimsuits min(4, ceil(days / 2) + 1), sunscreen min(3, ceil(days / 3)), cover-ups min(2, ceil(days / 3))
+  const row = k => [k['swimsuit'], k['sunscreen'], k['cover-up']];
+  eq(row(await bc_keys(page, 5, { sea: 'beach', beachdays: '4' })), [3, 2, 2], '4 beach days');
+  eq(row(await bc_keys(page, 5, { sea: 'beach', beachdays: '1' })), [2, 1, 1], '1 beach day');
+  eq(row(await bc_keys(page, 9, { sea: 'beach', beachdays: '5' })), [4, 2, 2], '5+ beach days');
+  eq(row(await bc_keys(page, 5, { sea: 'beach' })), [4, 2, 2], 'unanswered: a day a night (5)');
+  eq(row(await bc_keys(page, 3, { sea: 'beach' })), [3, 1, 1], 'unanswered, 3 nights');
+  eq(row(await bc_keys(page, 1, { sea: 'beach' })), [2, 1, 1], 'unanswered, a one-night trip is one day');
+  // cruise: swimsuits min(4, ceil(nights / 3) + 1), sunscreen min(3, ceil(nights / 4)); formal nights his only
+  const cr = await bc_keys(page, 7, { sea: 'cruise', portdays: '4', formal: 'two', cabin: 'inside',
+    excursions: ['snorkel', 'tour'], embark: 'same' }, { transport: 'fly', bags: ['checked', 'carryon'] });
+  eq([cr['swimsuit'], cr['sunscreen'], cr['formal-night']], [5, 2, 2], 'a 7-night cruise, same-day boarding adds one suit');
+  const cb = await bc_keys(page, 7, { sea: 'cruise', embark: 'before' }, { transport: 'fly' });
+  eq([cb['swimsuit'], cb['formal-night']], [4, 2], 'day before: no extra suit; unanswered formal on 7 nights is 2');
+  eq((await bc_keys(page, 3, { sea: 'cruise' }))['formal-night'], 1, 'unanswered formal on 3 nights is 1');
+  eq((await bc_keys(page, 4, { sea: 'cruise', formal: 'one' }))['formal-night'], 1);
+  const none = await bc_keys(page, 4, { sea: 'cruise', formal: 'none' });
+  bc_not(none, ['formal-night'], 'formal none');
+  bc_has(none, ['smart-casual-dinner'], 'formal none');
+  // both: the larger of the two
+  const both = await bc_keys(page, 7, { sea: 'both', beachdays: '1' });
+  eq([both['swimsuit'], both['sunscreen']], [4, 2], 'both: the cruise nights win');
+  // ports: unanswered days = max(1, nights - 2) decide the watch and the crossbody bag
+  bc_has(await bc_keys(page, 7, { sea: 'cruise' }), ['ship-time-watch', 'crossbody-zip'], '7 nights, 5 port days');
+  bc_not(await bc_keys(page, 3, { sea: 'cruise' }), ['ship-time-watch', 'crossbody-zip'], '3 nights, 1 port day');
+  bc_has(await bc_keys(page, 3, { sea: 'cruise', portdays: '2' }), ['ship-time-watch', 'crossbody-zip'], '2 port days');
+  bc_not(await bc_keys(page, 7, { sea: 'cruise', portdays: '1' }), ['ship-time-watch'], '1 port day');
+  const sea = k => 'book' in k;
+  assert(sea(await bc_keys(page, 7, { sea: 'cruise', portdays: '4' })), 'sea days: a book');
+  assert(!sea(await bc_keys(page, 3, { sea: 'cruise', portdays: '3' })), 'no sea days at all: no book');
+});
+
+test('beach and cruise: resort or public beach, and what you do there', async ({ page }) => {
+  const resort = await bc_keys(page, 4, { sea: 'beach', beachsetup: 'resort' });
+  bc_not(resort, ['beach-towel', 'beach-chairs', 'beach-umbrella', 'beach-mat', 'cooler-bag'], 'resort');
+  const pub = await bc_keys(page, 4, { sea: 'beach', beachsetup: 'public' });
+  bc_has(pub, ['beach-towel', 'beach-chairs', 'beach-umbrella', 'beach-mat', 'cooler-bag'], 'public');
+  const act = (o, setup) => bc_keys(page, 4, { sea: 'beach', beachsetup: setup || 'resort', beachact: o });
+  const sn = await act(['snorkel']);
+  bc_has(sn, ['snorkel-set', 'water-shoes', 'reef-safe-sunscreen', 'uv-shirt'], 'snorkel');
+  bc_not(sn, ['beach-games', 'dry-bag'], 'snorkel');
+  for (const o of ['paddle', 'surf']) {
+    const k = await act([o]);
+    bc_has(k, ['uv-shirt', 'water-shoes', 'dry-bag', 'sunscreen-stick'], o);
+    bc_not(k, ['snorkel-set'], o);
+  }
+  const boat = await act(['boat']);
+  bc_has(boat, ['water-shoes', 'dry-bag', 'cooler-bag', 'acupressure-bands', 'beach-towel'], 'a boat day');
+  bc_not(boat, ['beach-chairs'], 'a boat day on a resort beach');
+  bc_has(await act(['games']), ['beach-games'], 'games');
+  assert(f_has(await act(['none']), 'book'), 'just relax: a book');
+  bc_not(await act(['games']), ['book', 'water-shoes'], 'games alone');
+  bc_has(await bc_keys(page, 4, { sea: 'beach' }), ['wide-brim-hat', 'sunglasses-sun', 'sarong', 'zip-bags', 'beach-evening-layer',
+    'swimsuit-bag', 'lip-balm', 'water-bottle'], 'every beach trip');
+  // unanswered setup: the towel stays (it could be a public beach); reef-safe replaces the plain bottle once added
+  bc_has(await bc_keys(page, 4, { sea: 'beach' }), ['beach-towel', 'sunscreen'], 'setup unanswered');
+});
+
+test('beach and cruise: ports, excursions, cabin and boarding day', async ({ page }) => {
+  const ex = o => bc_keys(page, 5, { sea: 'cruise', excursions: o });
+  const sn = await ex(['snorkel']);
+  bc_has(sn, ['snorkel-set', 'water-shoes', 'dry-bag', 'reef-safe-sunscreen', 'uv-shirt', 'excursion-tickets', 'beach-towel'], 'snorkel');
+  const beach = await ex(['beach']);
+  bc_has(beach, ['beach-towel', 'water-shoes', 'excursion-tickets'], 'a beach day');
+  bc_not(beach, ['snorkel-set', 'dry-bag'], 'a beach day');
+  const hike = await ex(['hike']);
+  bc_has(hike, ['hiking-shoes', 'day-pack', 'excursion-tickets'], 'hike');
+  const tour = await ex(['tour']);
+  bc_has(tour, ['crossbody-zip', 'walking-shoes', 'excursion-tickets'], 'tour');
+  const boat = await ex(['boat']);
+  bc_has(boat, ['acupressure-bands', 'dry-bag', 'uv-shirt', 'water-shoes', 'excursion-tickets'], 'boat');
+  const none = await ex(['none']);
+  bc_not(none, ['excursion-tickets', 'hiking-shoes', 'snorkel-set', 'dry-bag'], 'just walk around');
+  bc_has(none, ['crossbody-zip'], 'just walk around: hands free');
+  bc_has(none, ['day-pack', 'walking-shoes', 'cabin-power-strip', 'boarding-docs', 'magnetic-hooks', 'deck-layer'], 'any cruise');
+  // cabin
+  const inside = await bc_keys(page, 5, { sea: 'cruise', cabin: 'inside' });
+  bc_has(inside, ['night-light', 'earplugs-eye-mask'], 'inside cabin');
+  bc_not(inside, ['binoculars'], 'inside cabin');
+  const win = await bc_keys(page, 5, { sea: 'cruise', cabin: 'window' });
+  bc_has(win, ['binoculars'], 'window');
+  bc_not(win, ['night-light', 'earplugs-eye-mask'], 'window');
+  // boarding day (flying only)
+  const fly = { transport: 'fly' };
+  const same = await bc_keys(page, 5, { sea: 'cruise', embark: 'same' }, fly);
+  const before = await bc_keys(page, 5, { sea: 'cruise', embark: 'before' }, fly);
+  const unk = await bc_keys(page, 5, { sea: 'cruise' }, fly);
+  bc_has(same, ['carryon-change', 'boarding-docs'], 'same day');
+  bc_has(before, ['carryon-change'], 'the day before');
+  bc_not(unk, ['carryon-change'], 'unanswered');
+  assert(same['swimsuit'] === before['swimsuit'] + 1, 'same day: one more suit for the carry-on');
+  // a made-up item in the kit makes the prescription labels row show on a cruise, flying or not
+  const t = await page.evaluate(() => {
+    const t = __trip({ start: '2027-03-02', end: '2027-03-07', transport: 'drive', tripType: 'leisure' },
+      { quiz: { sea: 'cruise' }, overlay: { counts: {}, removed: [], extras: [{ id: 'x-kit', name: 'Allergy spray', bag: 'backpack',
+        count: 1, kit: 'meds' }] } });
+    return f_list(t, buildList(t)).map(s => s.key);
+  });
+  assert(t.includes('prescription-labels'), 'labels on a cruise');
+});
+
+test('beach and cruise: ships hide the power strip and steamer; beach items show on any trip type', async ({ page }) => {
+  const conf = { work: ['conference'] }, biz = { dressNights: ['business'] };
+  const land = await f_snowKeys(page, Object.assign({}, f_BASE, biz), conf);
+  bc_has(land, ['power-strip', 'travel-steamer'], 'no ship');
+  bc_not(land, ['cabin-power-strip'], 'no ship');
+  const ship = await f_snowKeys(page, Object.assign({}, f_BASE, biz), Object.assign({ sea: 'cruise' }, conf));
+  bc_not(ship, ['power-strip', 'travel-steamer'], 'on a ship');
+  bc_has(ship, ['cabin-power-strip', 'wrinkle-spray'], 'on a ship');
+  // a Business trip that answers only "beach": the beach items still show
+  const b = await f_snowKeys(page, Object.assign({}, f_BASE), { sea: 'beach' });
+  bc_has(b, ['swimsuit', 'sunscreen', 'cover-up', 'wide-brim-hat', 'sunglasses-sun', 'sarong', 'flip-flops', 'phone-pouch'],
+    'Business beach trip');
+  eq([b['swimsuit'], b['sunscreen']], [3, 1], 'three nights');
+  // "no" and unanswered change nothing
+  const base = await f_snowKeys(page, f_BASE, {});
+  eq(await f_snowKeys(page, f_BASE, { sea: 'no' }), base, 'sea: no');
+  // her base rows hide the hat, sunglasses, layers and crossbody bag
+  const her = await page.evaluate(() => {
+    state.profile = 'her';
+    const t = __trip({ start: '2027-03-02', end: '2027-03-09', transport: 'drive', tripType: 'leisure' },
+      { quiz: { sea: 'cruise', formal: 'none' } });
+    const keys = f_list(t, buildList(t)).map(s => s.key);
+    state.profile = null;
+    return keys;
+  });
+  bc_not(Object.fromEntries(her.map(k => [k, 1])), ['crossbody-zip', 'deck-layer', 'formal-night'], 'her profile');
+});
+
+test('beach and cruise: calibration trip is unchanged and stays short', async ({ page }) => {
+  const r = await page.evaluate(cal => {
+    const out = {};
+    [['work', cal], ['both', Object.assign({}, cal, { tripType: 'both', transport: 'fly', bags: ['checked', 'backpack'] })]]
+      .forEach(([k, a]) => { const t = __trip(a); out[k] = f_list(t, buildList(t)).map(s => s.key); });
+    return out;
+  }, CALIBRATION);
+  const sea = ['sarong', 'zip-bags', 'wide-brim-hat', 'sunglasses-sun', 'carryon-change', 'boarding-docs', 'water-shoes',
+    'beach-evening-layer', 'deck-layer', 'magnetic-hooks', 'wrinkle-spray', 'cabin-power-strip', 'swimsuit-bag', 'anti-itch'];
+  eq(r.work.filter(k => sea.includes(k)), [], 'nothing from the sea answers on the calibration trip');
+  eq(r.both.filter(k => sea.includes(k)), [], 'nor on Both');
+  assert(r.work.length === 17, 'calibration still shows 17, got ' + r.work.length);
+  assert(r.both.length <= 25, 'Both shows at most 25, got ' + r.both.length);
+});
+
+test('beach and cruise: every option of every follow-up unlocks something, and every count stays 1 to 30', async ({ page }) => {
+  const FOLLOW = { beachdays: 'beach', beachsetup: 'beach', beachact: 'beach', portdays: 'cruise', excursions: 'cruise',
+    cabin: 'cruise', formal: 'cruise', embark: 'cruise' };
+  // neutral on its own: a window cabin only opens binoculars (checked below); the rest must change keys or counts
+  const r = await page.evaluate(FOLLOW => {
+    const out = { dead: [], bad: [] };
+    const snap = (nights, quiz, fly) => {
+      const t = __trip({ start: '2027-03-02', end: '2027-03-' + String(2 + nights).padStart(2, '0'), transport: fly ? 'fly' : 'drive',
+        tripType: 'leisure', dressNights: [], weather: [], workoutsThere: 0, bags: ['carryon', 'backpack'] }, { quiz });
+      const list = buildList(t), c = f_ctx(t, list);
+      return JSON.stringify(f_list(t, list).map(s => [s.key, f_count(s, c)]));
+    };
+    for (const [key, sea] of Object.entries(FOLLOW)) {
+      const x = QUIZ.find(y => y.key === key);
+      for (const o of Object.keys(x.options)) for (const fly of [false, true]) {
+        const val = x.kind === 'one' ? o : [o];
+        // against two trip lengths, so a digit equal to the unanswered guess still shows its other effects
+        const differs = [3, 7].some(n => snap(n, { sea, [key]: val }, fly) !== snap(n, { sea }, fly));
+        if (!differs && (key !== 'embark' || fly)) out.dead.push(key + ':' + o + (fly ? ' fly' : ''));
+      }
+    }
+    // every count(c) is 1 to 30 for every answer and trip length
+    const counted = SUGGESTIONS.filter(s => s.count);
+    for (const n of [1, 2, 3, 6, 7, 10, 14]) for (const sea of ['beach', 'cruise', 'both', 'no']) for (const d of [undefined, '1', '5'])
+      for (const f of [undefined, 'none', 'one', 'two']) for (const e of [undefined, 'same']) {
+        const q = { sea, beachdays: d, portdays: d, formal: f, embark: e };
+        Object.keys(q).forEach(k => q[k] === undefined && delete q[k]);
+        const t = migrateTrip({ id: 'bc', start: '2027-03-02', end: '2027-03-' + String(2 + n).padStart(2, '0'), quiz: q,
+          answers: { transport: 'fly', tripType: 'leisure' } });
+        const c = f_ctx(t, buildList(t));
+        counted.forEach(s => { if (!s.when(c)) return; const v = s.count(c);   // a hidden entry's count is never used
+          if (!(Number.isInteger(v) && v >= 1 && v <= 30)) out.bad.push([s.key, n, JSON.stringify(q), v].join(' ')); });
+      }
+    return out;
+  }, FOLLOW);
+  // resort and a window cabin are the neutral options the brief allows; they still change the list
+  eq(r.dead, [], 'options that change no suggestion and no count');
+  eq(r.bad, [], 'counts outside 1 to 30');
+});
 // ==== end beach and cruise tests ====
 //
 //

@@ -2852,6 +2852,8 @@ test('about you: Settings switches the list, keeps About-you answers, survives a
   assert((await textOf(page, '.q-prof .q-me')).includes('0 of 9 answered'), await textOf(page, '.q-prof .q-me'));
   eq(await textOf(page, '.q-prof .q-me .btn'), 'Start');
   await page.evaluate(() => { state.me = { me_vision: 'glasses', me_makeup: 'light' }; update(); });
+  const herMe = await built();
+  assert(['glasses', 'makeup-bag'].every(id => herMe.includes(id) && !her.includes(id)), 'About-you answers add rows');
   assert((await textOf(page, '.q-prof .q-me')).includes('2 of 9 answered'), 'counts');
   eq(await textOf(page, '.q-prof .q-me .btn'), 'Continue');
   // Men's keeps state.me (counting for nothing); Women's brings it back
@@ -2863,7 +2865,7 @@ test('about you: Settings switches the list, keeps About-you answers, survives a
   await page.locator('.q-prof [data-act="qProfile"][data-arg="her"]').click();
   await page.reload();
   eq(await page.evaluate(() => [state.profile, q_me()]), ['her', { me_vision: 'glasses', me_makeup: 'light' }]);
-  eq(await built(), her, 'her list again after a reload');
+  eq(await built(), herMe, 'her list, with the About-you rows, again after a reload');
   assert((await textOf(page, '.q-prof .q-me')).includes('2 of 9 answered'), 'still counted');
 });
 

@@ -1992,7 +1992,7 @@ test('catalog: quiz lists exactly the questions each when reads, and every optio
 // questions nothing reads yet. Amendment 6: one line per chat; each chat empties only its own line. Empty at merge.
 const f_PENDING_HR = ['workwear', 'occasion', 'heels', 'underlayers', 'period', 'me_vision', 'me_hair_tools',
   'me_hair_care', 'me_makeup', 'me_skin', 'me_skin_needs', 'me_sun', 'me_nails', 'me_jewelry', 'me_nursing'];
-const f_PENDING_BC = ['beachdays', 'beachsetup', 'beachact', 'portdays', 'excursions', 'cabin', 'embark'];
+const f_PENDING_BC = [];
 const f_PENDING = f_PENDING_HR.concat(f_PENDING_BC);
 // an answer unlocks a suggestion, changes its count, or (Amendment 6) changes a row of the built list on either profile
 test('catalog: every quiz question unlocks at least one entry or list row for some answer', async ({ page }) => {
@@ -2060,7 +2060,7 @@ test('catalog: every when is safe with nothing known, for each trip type', async
 test('catalog: nothing known keeps it short; no quiz-gated entry shows without an answer', async ({ page }) => {
   const r = await page.evaluate(cal => {
     // entries that also show on a trip answer alone (flying, driving, workouts, dress nights, the place's country)
-    const tripGated = ['passport', 'pen', 'water-bottle', 'car-charger', 'phone-mount', 'neck-pillow', 'gum', 'stain-pen'];
+    const tripGated = ['passport', 'pen', 'water-bottle', 'car-charger', 'phone-mount', 'neck-pillow', 'gum', 'stain-pen', 'travel-steamer'];
     const quizGated = SUGGESTIONS.filter(s => s.quiz && !tripGated.includes(s.key)).map(s => s.key);
     const out = {};
     [['work', cal], ['leisure', Object.assign({}, cal, { tripType: 'leisure', transport: 'fly' })],

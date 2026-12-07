@@ -3998,9 +3998,13 @@ function f_list(trip, list) {
   const c = f_ctx(trip, list), others = f_tabLists(trip), otherItems = others.reduce((a, o) => a.concat(listItems(o.list)), []);
   const onTrip = c.items.concat(list.removed, otherItems, others.reduce((a, o) => a.concat(o.list.removed), [])).map(i => i.id);
   const sharedList = others.find(o => o.tab === 'shared'), live = c.items.concat(otherItems).map(i => i.id);
+  // hideIf: a shared entry looks at every tab; anything else goes on the owner's tab, so it looks at his, Shared and
+  // the kids' (whose rows the parents carry), not another adult's own (her sleepwear never hides his)
+  const adult = partyOf(trip).filter(m => m.kind !== 'kid').map(m => m.id);
+  const mine = c.items.concat(...others.filter(o => !adult.includes(o.tab)).map(o => listItems(o.list))).map(i => i.id);
   const names = c.items.concat(sharedList ? listItems(sharedList.list) : []).map(i => f_name(i.name));
   return SUGGESTIONS.filter(s => !onTrip.includes('r-' + s.key) && !names.includes(f_name(s.name)) &&
-    !(s.hideIf || []).some(id => live.includes(id)) &&
+    !(s.hideIf || []).some(id => (s.shared ? live : mine).includes(id)) &&
     !trip.suggestSkipped.includes(s.key) && !f_never().includes(s.key) && s.when(c));
 }
 const f_cat = s => has(CATS, s.cat) ? s.cat : 'forgot';

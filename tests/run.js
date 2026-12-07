@@ -1999,6 +1999,34 @@ test('shared first aid: its own "First aid" group on Shared, never the owner\'s 
   eq(r.where, ['Shared · First aid', 'Medicine & supplements'], 'the suggestion says where Add puts it');
   eq(r.alone, 'Medicine & supplements', 'with no party, as before');
 });
+test('family suggestions: another adult\'s own rows never hide the owner\'s; kids\' and Shared rows do', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    __reset(); __today('2027-01-20'); state.askReady = false;
+    const mk = kinds => {
+      const t = __trip({ start: '2027-02-06', end: '2027-02-11', tripType: 'leisure', transport: 'fly', workoutsThere: 0,
+        weather: ['hot'], bags: ['checked', 'carryon', 'backpack'] }, { name: 'Family', quiz: { sea: 'beach' } });
+      kinds.forEach((k, i) => partyJoin(t, personAdd(Object.assign({ name: 'Test ' + i }, k)).id));
+      return t;
+    };
+    const keys = t => f_list(t, buildList(t)).map(s => s.key);
+    const solo = mk([]), withHer = mk([{ kind: 'her' }]), withBaby = mk([{ kind: 'kid', age: 'baby' }]);
+    const herRows = listItems(buildList(withHer, withHer.party[0].id)).map(i => i.id);
+    // a shared entry still looks at every tab: give her tab a row a shared entry hides behind
+    const sh = SUGGESTIONS.find(s => s.shared && s.when(f_ctx(withHer, buildList(withHer))) && keys(withHer).includes(s.key));
+    const keep = sh.hideIf; sh.hideIf = [herRows[0]];
+    const sharedHidden = !keys(withHer).includes(sh.key); sh.hideIf = keep;
+    // what drops for the owner when she joins: only shared entries or ones that read who (now derived from the party)
+    const dropped = keys(solo).filter(k => !keys(withHer).includes(k)).filter(k => {
+      const s = SUGGESTIONS.find(x => x.key === k); return !(s.shared || (s.quiz || []).includes('who')); });
+    return { solo: keys(solo), her: keys(withHer), baby: keys(withBaby), herHas: ['sleepwear'].filter(id => herRows.includes(id)),
+      sharedHidden, dropped };
+  });
+  eq(r.herHas, ['sleepwear'], 'her tab has her own sleepwear');
+  assert(r.solo.includes('sleepwear') && r.her.includes('sleepwear'), 'the owner is still offered his sleepwear');
+  eq(r.dropped, [], 'nothing personal drops for the owner');
+  assert(r.sharedHidden, 'a shared entry hides behind a row on another adult\'s tab');
+  assert(r.solo.includes('band-aids') && !r.baby.includes('band-aids'), 'the kids\' first-aid pouch on Shared hides band-aids');
+});
 //
 //
 //
@@ -3964,7 +3992,8 @@ test('cq: calibration is unchanged and a family trip with nothing answered stays
   const live = ['k-sh-firstaid', 'k-td-underwear', 'k-ch-entertain'];
   for (const type of ['work', 'leisure', 'both']) {
     const n = r[type].filter(key => !(r.hide[key] || []).some(id => live.includes(id))).length;
-    assert(n <= 25, type + ' family trip shows ' + n + ': ' + r[type].join(', '));
+    // 26: the owner's own 17 or so, his sleepwear (another adult's rows no longer hide his), and the family's few
+    assert(n <= 26, type + ' family trip shows ' + n + ': ' + r[type].join(', '));
   }
 });
 // ==== end family catalog tests ====

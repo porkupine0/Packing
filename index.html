@@ -290,6 +290,19 @@ svg { display: block; }
 /*  */
 /*  */
 /* ==== F: suggestions styles ==== */
+.suggested { margin-top: 22px; }
+.f-toggle { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 15px; padding: 8px 4px; }
+.f-toggle svg { width: 16px; height: 16px; transition: transform .15s; }
+.f-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.f-row { padding: 8px 6px 4px 14px; border-top: 1px solid var(--line); }
+.f-top { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.f-top .name { flex: 1; font-size: 16px; }
+.f-top .why { display: block; font-size: 12px; color: var(--faint); }
+.f-add { color: var(--accent); font-weight: 600; font-size: 15px; padding: 10px 12px; }
+.f-choose { display: flex; gap: 8px; padding: 4px 8px 6px 0; }
+.f-choose .btn { flex: 1; min-height: 42px; padding: 0 8px; }
+.f-more { display: flex; gap: 4px; margin-left: -8px; }
+.f-more button { color: var(--muted); font-size: 13px; padding: 8px; }
 /*  */
 /*  */
 /*  */
@@ -1725,7 +1738,7 @@ ACTIONS.sugAlwaysAdd = el => {
 ACTIONS.sugNo = el => { handleForgotC(el.dataset.id); update(); };
 
 // ---- standing changes (Settings). Undo changes future trips only: trips keep their own snapshot.
-function standingCountC() { return state.standing.add.length + state.standing.remove.length; }
+function standingCountC() { return state.standing.add.length + state.standing.remove.length + f_never().length; }
 function settingsExtrasC() {
   const n = standingCountC();
   return '<h2>Standing changes</h2><div class="card"><p>Items you always add or always skip on new trips.</p>' +
@@ -1745,7 +1758,8 @@ SCREENS.standing = function () {
     '<p class="hint" style="margin:0 4px">Undo applies to your next trips. Trips you already made keep their list.</p>' +
     (adds ? '<h2>Always add</h2><ul class="rows">' + adds + '</ul>' : '') +
     (rems ? '<h2>Always skip</h2><ul class="rows">' + rems + '</ul>' : '') +
-    (adds || rems ? '' : '<div class="empty"><b>Nothing here yet</b>Choose “Always skip” or “Always add” on a new trip, ' +
+    f_neverHtml() +   // F: the "Never suggest" block
+    (adds || rems || f_never().length ? '' : '<div class="empty"><b>Nothing here yet</b>Choose “Always skip” or “Always add” on a new trip, ' +
       'or add an item to every trip.</div>') + '</main>';
 };
 ACTIONS.undoAdd = el => { state.standing.add = state.standing.add.filter(x => x.id !== el.dataset.id); update(); };
@@ -1996,7 +2010,115 @@ ACTIONS.dOfferNo = el => {
 // "Suggested for this trip (N)" section. Data it uses (defined in A's migrate): trip.suggestSkipped (keys skipped on
 // this trip) and state.standing.never (keys never to suggest again). An added suggestion is an Extra with id
 // 'r-' + key. A renders suggestedHtml(trip, list) on the checklist, above the Removed section.
-function suggestedHtml(trip, list) { return ''; }
+function suggestedHtml(trip, list) { return f_html(trip, list); }
+// Catalog (B5). { key, name, kit? | order, when(ctx), why }. ctx = { a: answers, nights, list, items, meds }.
+// An added suggestion is an Extra with id 'r-' + key; its bag is the first of its order (or its kit's order).
+const f_always = () => true;
+const f_dress = c => c.a.dressNights.some(l => l === 'bizcasual' || l === 'business');
+const SUGGESTIONS = [
+  { key: 'sleepwear', name: 'Sleepwear', order: CLOTHES, when: f_always, why: 'Something to sleep in' },
+  { key: 'laundry-bag', name: 'Laundry bag', order: CLOTHES, when: f_always, why: 'Keeps worn clothes apart' },
+  { key: 'swimsuit', name: 'Swimsuit', order: CLOTHES, when: f_always, why: 'In case the hotel has a pool' },
+  { key: 'casual-shoes', name: 'Casual shoes', order: CLOTHES, when: f_always, why: 'A comfortable pair for off hours' },
+  { key: 'belt', name: 'Belt', order: CLOTHES, when: c => !c.a.dressNights.includes('business'),
+    why: 'No Business night, so the Belt isn\'t on your list' },
+  { key: 'lint-roller', name: 'Lint roller', order: CLOTHES, when: f_dress, why: 'For the dress-up nights' },
+  { key: 'travel-steamer', name: 'Travel steamer', order: CLOTHES, when: f_dress, why: 'For the dress-up nights' },
+  { key: 'work-badge', name: 'Work badge', order: TECH, when: f_always, why: 'Easy to forget' },
+  { key: 'wallet-id', name: 'Wallet and ID', order: TECH, when: c => c.a.transport === 'fly', why: 'You are flying' },
+  { key: 'laptop-adapters', name: 'Laptop adapters', order: TECH, when: f_always, why: 'Display or network dongles' },
+  { key: 'pen-notebook', name: 'Pen and notebook', order: TECH, when: f_always, why: 'For notes in meetings' },
+  { key: 'water-bottle', name: 'Water bottle', order: CLOTHES, when: c => c.a.workoutsThere > 0,
+    why: 'You have workouts planned' },
+  { key: 'earplugs-eye-mask', name: 'Earplugs and eye mask', order: TECH, when: f_always, why: 'For sleeping away from home' },
+  { key: 'car-charger', name: 'Car charger', order: TECH, when: c => c.a.transport === 'drive', why: 'You are driving' },
+  { key: 'phone-mount', name: 'Phone mount', order: TECH, when: c => c.a.transport === 'drive', why: 'You are driving' },
+  { key: 'neck-pillow', name: 'Neck pillow', order: TECH, when: c => c.a.transport === 'fly', why: 'You are flying' },
+  { key: 'rain-jacket', name: 'Rain jacket', order: CLOTHES, when: c => c.a.weather.includes('rain'), why: 'Rain is expected' },
+  { key: 'lip-balm', name: 'Lip balm', kit: 'toiletry', when: c => c.a.weather.includes('cold'), why: 'Cold weather dries lips' },
+  { key: 'sunscreen', name: 'Sunscreen', kit: 'toiletry', when: c => c.a.weather.includes('hot'), why: 'Hot weather' },
+  { key: 'hand-sanitizer', name: 'Hand sanitizer', kit: 'toiletry', when: f_always, why: 'Handy on the road' },
+  { key: 'floss', name: 'Floss', kit: 'toiletry', when: f_always, why: 'Not in the toiletry kit yet' },
+  { key: 'razor', name: 'Razor', kit: 'toiletry', when: f_always, why: 'Not in the toiletry kit yet' },
+  { key: 'nail-clippers', name: 'Nail clippers', kit: 'toiletry', when: c => c.nights >= 4, why: 'A longer trip (4+ nights)' },
+  { key: 'beard-trimmer', name: 'Beard trimmer', kit: 'toiletry', when: f_always, why: 'Optional' },
+  { key: 'band-aids', name: 'Band-aids', kit: 'meds', when: f_always, why: 'A few for blisters and cuts' },
+  { key: 'sharps-container', name: 'Travel sharps container', kit: 'meds', when: c => c.meds.some(i => i.scheduleLabel),
+    why: 'You have a scheduled item in the kit' },
+  { key: 'prescription-labels', name: 'Prescription labels', kit: 'meds',
+    when: c => c.a.transport === 'fly' && c.meds.length > 0, why: 'You are flying with items in the kit' },
+];
+const f_never = () => state.standing.never || [];   // tolerant of a bare standing object
+const f_ui = { open: false, choosing: null };   // screen-only memory, never saved
+function f_extra(s) {
+  const kit = s.kit || null;
+  return { id: 'r-' + s.key, name: s.name, bag: kit ? KIT_ORDER[kit][0] : s.order[0], count: 1, last: false,
+    consumable: false, kit, schedule: null, spare: 0 };
+}
+// the suggestions that apply to this trip and aren't hidden (on the trip, skipped, or never)
+function f_list(trip, list) {
+  const items = listItems(list), onTrip = items.concat(list.removed).map(i => i.id);
+  const c = { a: trip.answers, nights: tripNights(trip), list, items, meds: items.filter(i => i.kit === 'meds') };
+  return SUGGESTIONS.filter(s => !onTrip.includes('r-' + s.key) && !trip.suggestSkipped.includes(s.key) &&
+    !f_never().includes(s.key) && s.when(c));
+}
+function f_row(s) {
+  const choosing = f_ui.choosing === s.key;
+  return '<li class="f-row" data-sug="' + s.key + '"><div class="f-top"><span class="name">' + esc(s.name) +
+    '<span class="why">' + esc(s.kit ? KITS[s.kit] + ' · ' + s.why : s.why) + '</span></span>' +
+    (choosing ? '' : '<button class="f-add" data-act="fAdd" data-id="' + s.key + '">Add</button>') + '</div>' +
+    (choosing ? '<div class="f-choose"><button class="btn primary" data-act="fAddSave" data-id="' + s.key +
+      '" data-arg="trip">Just this trip</button><button class="btn" data-act="fAddSave" data-id="' + s.key +
+      '" data-arg="every">Every trip</button></div>' : '') +
+    '<div class="f-more"><button data-act="fSkip" data-id="' + s.key + '">Skip</button>' +
+    '<button data-act="fNever" data-id="' + s.key + '">Don\'t suggest again</button></div></li>';
+}
+function f_html(trip, list) {
+  const sugs = f_list(trip, list);
+  if (!sugs.length) return '';
+  return '<section class="suggested"><button class="f-toggle" data-act="fToggle" aria-expanded="' + f_ui.open +
+    '">' + ICONS.chevron + 'Suggested for this trip (' + sugs.length + ')</button>' +
+    (f_ui.open ? '<ul class="rows">' + sugs.map(f_row).join('') + '</ul>' : '') + '</section>';
+}
+ACTIONS.fToggle = () => { f_ui.open = !f_ui.open; f_ui.choosing = null; render(); };
+ACTIONS.fAdd = el => { f_ui.choosing = f_ui.choosing === el.dataset.id ? null : el.dataset.id; render(); };
+// the same Extra goes where "+ Add item" puts it: this trip's extras, or both standing copies
+ACTIONS.fAddSave = el => {
+  const s = SUGGESTIONS.find(x => x.key === el.dataset.id), trip = curTrip();
+  if (!s) return;
+  const x = f_extra(s);
+  if (el.dataset.arg === 'every') {
+    if (!state.standing.add.some(o => o.id === x.id)) state.standing.add.push(clone(x));
+    if (!trip.standing.add.some(o => o.id === x.id)) trip.standing.add.push(clone(x));
+  } else if (!trip.overlay.extras.some(o => o.id === x.id)) {
+    trip.overlay.extras.push(x);
+  }
+  f_ui.choosing = null;
+  update();
+};
+ACTIONS.fSkip = el => {
+  const t = curTrip();
+  if (!t.suggestSkipped.includes(el.dataset.id)) t.suggestSkipped.push(el.dataset.id);
+  f_ui.choosing = null;
+  update();
+};
+ACTIONS.fNever = el => {
+  const n = f_never();
+  if (!n.includes(el.dataset.id)) state.standing.never = n.concat(el.dataset.id);
+  f_ui.choosing = null;
+  update();
+};
+// F's block in C's Standing changes list: "Don't suggest again" entries, with undo. Existing trips are unaffected.
+function f_neverHtml() {
+  const rows = f_never().map(key => {
+    const s = SUGGESTIONS.find(x => x.key === key);
+    return '<li class="row" data-standing="never-' + esc(key) + '"><span class="name">' + esc(s ? s.name : key) +
+      '<span class="why">Never suggested on new trips</span></span><button class="undo" data-act="fUndoNever" ' +
+      'data-id="' + esc(key) + '">undo</button></li>';
+  }).join('');
+  return rows ? '<h2>Never suggest</h2><ul class="rows">' + rows + '</ul>' : '';
+}
+ACTIONS.fUndoNever = el => { state.standing.never = f_never().filter(k => k !== el.dataset.id); update(); };
 //
 //
 //

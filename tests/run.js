@@ -1331,6 +1331,148 @@ test('weather: trips with no place or that have ended show no card and fetch not
 //
 //
 // ==== F tests ====
+const f_BASE = { start: '2027-03-02', end: '2027-03-05', dressNights: [], transport: 'drive', weather: [],
+  workoutsThere: 0, bags: ['carryon', 'backpack'] };
+// keys suggested for a trip with these answers (and optional extras on the trip)
+const f_keys = (page, ans, extra) => page.evaluate(([a, x]) => {
+  const t = __trip(a, x); return f_list(t, buildList(t)).map(s => s.key);
+}, [Object.assign({}, f_BASE, ans), extra || {}]);
+const f_open = async (page, ans, extra) => {
+  const id = await page.evaluate(([a, x]) => __trip(a, x).id, [Object.assign({}, f_BASE, ans), extra || {}]);
+  await page.evaluate(id => go('trip', id), id);
+  return id;
+};
+const f_ALWAYS = ['sleepwear', 'laundry-bag', 'swimsuit', 'casual-shoes', 'belt', 'work-badge', 'laptop-adapters',
+  'pen-notebook', 'earplugs-eye-mask', 'car-charger', 'phone-mount', 'hand-sanitizer', 'floss', 'razor',
+  'beard-trimmer', 'band-aids'];
+
+test('suggestions: each condition shows and hides', async ({ page }) => {
+  const k = await f_keys(page, {});
+  eq(k, f_ALWAYS, 'plain drive trip');
+  const has = (list, key) => list.includes(key);
+  const biz = await f_keys(page, { dressNights: ['business'] });
+  assert(has(biz, 'lint-roller') && has(biz, 'travel-steamer') && !has(biz, 'belt'), 'business night');
+  const bc = await f_keys(page, { dressNights: ['bizcasual'] });
+  assert(has(bc, 'lint-roller') && has(bc, 'belt'), 'biz casual night keeps belt suggestion');
+  assert(!has(k, 'lint-roller') && !has(k, 'travel-steamer'), 'no dress nights');
+  const fly = await f_keys(page, { transport: 'fly' });
+  assert(has(fly, 'wallet-id') && has(fly, 'neck-pillow') && !has(fly, 'car-charger') && !has(fly, 'phone-mount'), 'fly');
+  assert(!has(fly, 'prescription-labels'), 'flying with no meds-kit item');
+  assert(has(k, 'car-charger') && has(k, 'phone-mount') && !has(k, 'wallet-id') && !has(k, 'neck-pillow'), 'drive');
+  const rain = await f_keys(page, { weather: ['rain'] });
+  assert(has(rain, 'rain-jacket') && !has(k, 'rain-jacket'), 'rain');
+  const cold = await f_keys(page, { weather: ['cold'] });
+  assert(has(cold, 'lip-balm') && !has(cold, 'sunscreen') && !has(k, 'lip-balm'), 'cold');
+  const hot = await f_keys(page, { weather: ['hot'] });
+  assert(has(hot, 'sunscreen') && !has(hot, 'lip-balm') && !has(k, 'sunscreen'), 'hot');
+  const long = await f_keys(page, { end: '2027-03-06' }), short = await f_keys(page, { end: '2027-03-05' });
+  assert(has(long, 'nail-clippers') && !has(short, 'nail-clippers'), '4+ nights');
+  const gym = await f_keys(page, { workoutsThere: 2 });
+  assert(has(gym, 'water-bottle') && !has(k, 'water-bottle'), 'workouts');
+});
+
+test('suggestions: meds-kit conditions', async ({ page }) => {
+  const dose = { id: 'x-dose', name: 'Weekly dose', bag: 'backpack', count: 1, kit: 'meds', consumable: true,
+    schedule: [{ at: 'evening', days: [3] }] }; // Wed evening: 2027-03-03 is a Wednesday
+  const plain = { id: 'x-pack', name: 'Daily packs', bag: 'backpack', count: 1, kit: 'meds' };
+  const ov = x => ({ overlay: { counts: {}, removed: [], extras: [x] } });
+  const noMeds = await f_keys(page, { transport: 'fly' });
+  assert(!noMeds.includes('prescription-labels') && !noMeds.includes('sharps-container'));
+  const withPlain = await f_keys(page, { transport: 'fly' }, ov(plain));
+  assert(withPlain.includes('prescription-labels') && !withPlain.includes('sharps-container'), 'unscheduled item');
+  const driving = await f_keys(page, {}, ov(plain));
+  assert(!driving.includes('prescription-labels'), 'labels only when flying');
+  const sched = await f_keys(page, {}, ov(dose));
+  assert(sched.includes('sharps-container'), 'scheduled meds-kit item');
+  const offDay = await f_keys(page, { start: '2027-03-05', end: '2027-03-08' }, ov(dose));
+  assert(!offDay.includes('sharps-container'), 'a schedule that counts nothing leaves the item out');
+});
+
+test('suggestions: collapsed section, count, and nothing changes without a tap', async ({ page }) => {
+  await f_open(page, {});
+  const before = await page.evaluate(() => JSON.stringify(cleanState(state)));
+  const n = f_ALWAYS.length;
+  eq((await textOf(page, '.suggested .f-toggle')).trim(), 'Suggested for this trip (' + n + ')');
+  eq(await page.locator('.suggested .f-row').count(), 0, 'collapsed by default');
+  assert(await page.evaluate(() => document.querySelector('.suggested').nextElementSibling === null ||
+    !document.querySelector('.suggested').previousElementSibling.matches('.removed')));
+  await page.locator('[data-act="fToggle"]').click();
+  eq(await page.locator('.suggested .f-row').count(), n);
+  await page.locator('[data-sug="sleepwear"] [data-act="fAdd"]').click();
+  eq(await page.locator('[data-sug="sleepwear"] [data-act="fAddSave"]').count(), 2, 'asks just this trip or every trip');
+  eq(await page.evaluate(() => JSON.stringify(cleanState(state))), before, 'opening and choosing change nothing');
+});
+
+test('suggestions: Add for this trip only', async ({ page }) => {
+  await f_open(page, {});
+  await page.locator('[data-act="fToggle"]').click();
+  await page.locator('[data-sug="floss"] [data-act="fAdd"]').click();
+  await page.locator('[data-sug="floss"] [data-arg="trip"]').click();
+  const r = await page.evaluate(() => ({ x: curTrip().overlay.extras, st: state.standing.add, ts: curTrip().standing.add,
+    g: buildList(curTrip()).groups.find(g => g.key === 'toiletry').items.map(i => i.id) }));
+  eq(r.x.map(x => [x.id, x.kit, x.bag, x.count]), [['r-floss', 'toiletry', 'checked', 1]]);
+  eq([r.st, r.ts], [[], []]);
+  assert(r.g.includes('r-floss'), 'shows in the toiletry group');
+  eq(await page.locator('[data-sug="floss"]').count(), 0, 'no longer suggested');
+  eq((await textOf(page, '.suggested .f-toggle')).trim(), 'Suggested for this trip (' + (f_ALWAYS.length - 1) + ')');
+  assert(await page.locator('.suggested .rows').count() === 1, 'section stays open');
+});
+
+test('suggestions: Add for every trip writes both standing copies', async ({ page }) => {
+  await f_open(page, {});
+  await page.locator('[data-act="fToggle"]').click();
+  await page.locator('[data-sug="band-aids"] [data-act="fAdd"]').click();
+  await page.locator('[data-sug="band-aids"] [data-arg="every"]').click();
+  const r = await page.evaluate(() => ({ st: state.standing.add, ts: curTrip().standing.add, ov: curTrip().overlay.extras,
+    meds: buildList(curTrip()).groups.find(g => g.key === 'meds').items.map(i => [i.id, i.bag]) }));
+  eq(r.st.map(x => [x.id, x.kit, x.bag]), [['r-band-aids', 'meds', 'backpack']]);
+  eq(r.ts, r.st);
+  eq(r.ov, []);
+  eq(r.meds, [['r-band-aids', 'backpack']]);
+  // a new trip gets it from standing and doesn't suggest it
+  const k = await f_keys(page, {});
+  assert(!k.includes('band-aids'), 'not suggested again');
+  eq(await page.evaluate(() => state.trips[state.trips.length - 1].standing.add.map(x => x.id)), ['r-band-aids']);
+});
+
+test('suggestions: Skip only affects this trip', async ({ page }) => {
+  await f_open(page, {});
+  await page.locator('[data-act="fToggle"]').click();
+  await page.locator('[data-sug="razor"] [data-act="fSkip"]').click();
+  eq(await page.evaluate(() => curTrip().suggestSkipped), ['razor']);
+  eq(await page.locator('[data-sug="razor"]').count(), 0);
+  eq(await page.evaluate(() => state.standing.never), []);
+  assert((await f_keys(page, {})).includes('razor'), 'a new trip still suggests it');
+});
+
+test('suggestions: Don\'t suggest again hides on new trips and undo restores it', async ({ page }) => {
+  const id = await f_open(page, {});
+  await page.locator('[data-act="fToggle"]').click();
+  await page.locator('[data-sug="swimsuit"] [data-act="fNever"]').click();
+  eq(await page.evaluate(() => state.standing.never), ['swimsuit']);
+  eq(await page.locator('[data-sug="swimsuit"]').count(), 0);
+  assert(!(await f_keys(page, {})).includes('swimsuit'), 'hidden on a new trip');
+  await page.evaluate(() => go('settings'));
+  assert((await textOf(page, 'main')).includes('1 standing change'));
+  await page.locator('[data-act="openStanding"]').click();
+  const t = await textOf(page, 'main');
+  assert(t.includes('Never suggest') && t.includes('Swimsuit') && !t.includes('Nothing here yet'), t);
+  await page.locator('[data-act="fUndoNever"]').click();
+  eq(await page.evaluate(() => state.standing.never), []);
+  assert((await f_keys(page, {})).includes('swimsuit'), 'suggested again');
+  await page.evaluate(id => go('trip', id), id);
+});
+
+test('suggestions: an added suggestion is not suggested again, even after removal', async ({ page }) => {
+  await f_open(page, {});
+  await page.locator('[data-act="fToggle"]').click();
+  await page.locator('[data-sug="sleepwear"] [data-act="fAdd"]').click();
+  await page.locator('[data-sug="sleepwear"] [data-arg="trip"]').click();
+  await page.evaluate(() => { curTrip().overlay.removed.push('r-sleepwear'); update(); });
+  eq(await page.evaluate(() => buildList(curTrip()).removed.map(i => i.id)), ['r-sleepwear']);
+  eq(await page.locator('[data-sug="sleepwear"]').count(), 0, 'in Removed, so not suggested');
+  eq(await page.evaluate(() => f_list(curTrip(), buildList(curTrip())).length), f_ALWAYS.length - 1);
+});
 //
 //
 //

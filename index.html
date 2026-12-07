@@ -1847,12 +1847,23 @@ SCREENS.trip = function () {
     '<main class="wrap"><section class="trip-head">' +
     '<div class="when"><b>' + esc(fmtRange(trip.start, trip.end)) + '</b>' +
     '<button class="link" data-act="editAnswers" data-id="' + esc(trip.id) + '">Edit answers</button></div>' +
-    '<div class="sum">' + esc(answersSummary(trip.answers)) + '</div>' +
+    '<div class="sum">' + esc(tabSummary(trip, tab)) + '</div>' +
     progressBar(p) + '<div class="bar-label"><b>' + p.done + '</b> of <b>' + p.total + '</b> packed</div></section>' +
     weatherCardHtml(trip) + (me ? quizCardHtml(trip) + tripActionsC(trip) : '') + tripActionsB(trip) +
     list.groups.map(g => groupHtml(trip, g, tab)).join('') + (me ? suggestedHtml(trip, list) : '') +
     removedHtml(trip, list.removed) + '</main>';
 };
+// the summary line under the dates: the trip's answers on You; whose list it is on another tab
+function tabSummary(trip, tab) {
+  if (tab === 'shared') return 'Shared · packed once for everyone';
+  const m = partyMember(trip, tab);
+  if (!m) return answersSummary(trip.answers);
+  const a = tabAnswers(trip, tab), name = m.name || 'Someone';
+  if (m.kind === 'kid') return name + ' · ' + AGE_BANDS[m.age];
+  const n = (k, one) => k + ' ' + one + (k === 1 ? '' : 's');
+  return [name].concat(hasWork(a) ? [n(a.workDays, 'work day')] : [], [n(a.workoutsThere, 'workout')],
+    a.dressNights.length ? [n(a.dressNights.length, 'dress-up night')] : []).join(' · ');
+}
 // the open tab is someone else's (a person or Shared): no standing changes there, so nothing asks "every trip?"
 const tabOthers = tab => !!tab && tab !== 'me';
 // the open trip, its open tab and that tab's records, for the actions

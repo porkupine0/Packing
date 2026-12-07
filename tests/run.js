@@ -1509,6 +1509,7 @@ test('pe: a party trip saves, reloads and round-trips; Shared stays saved when t
   });
   eq([r2.tab, r2.dress, r2.tabs], [r.ids[1], [], 4], 'reloaded: the open tab, the person\'s own answers');
   assert(r2.text.includes('Diapers'), 'the trip screen shows the open tab\'s list');
+  assert(r2.text.includes('Person 2 · Toddler (1–3)'), 'and says whose it is');
   eq(r2.shared, { overlay: { counts: { snacks: 3 } } }, 'Shared stays saved once the party empties');
   eq(r2.party, undefined);
   eq([r2.view.tab, r2.after], [undefined, 'me'], 'the removed person\'s tab closes');

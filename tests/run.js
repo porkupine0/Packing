@@ -974,6 +974,21 @@ test('trip type: personal and vacation trips leave out the work items; work is t
   assert((await textOf(page, '.sum')).startsWith('Personal'), await textOf(page, '.sum'));
 });
 
+test('trip type: a brand-new trip after a vacation is a work trip; copy and edit keep the type', async ({ page }) => {
+  const r = await page.evaluate(cal => {
+    const v = __trip(Object.assign({}, cal, { tripType: 'vacation' }));
+    openNewTrip();
+    const fresh = [state.draft.answers.tripType, state.draft.answers.workoutsThere];
+    copyTrip(v.id);
+    const copied = state.draft.answers.tripType;
+    openNewTrip({ editingTripId: v.id });
+    const edited = state.draft.answers.tripType;
+    state.draft = null;
+    return { fresh, copied, edited };
+  }, CALIBRATION);
+  eq(r, { fresh: ['work', 3], copied: 'vacation', edited: 'vacation' });
+});
+
 test('quiz: answers kept on the trip, cleaned, carried by copy; a new trip starts blank', async ({ page }) => {
   const r = await page.evaluate(cal => {
     const t = __trip(cal, { quiz: { drinks: 'most', outdoors: ['hike', 'hike', 'water'], bad_key: 'x', 'Up': 'y',

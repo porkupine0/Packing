@@ -901,8 +901,11 @@ function makeDraft(p) {
   let answers;
   if (isObj(p.answers)) answers = migrateAnswers(p.answers, nights);
   else if (editing) answers = clone(editing.answers);
-  else if (like) answers = clone(like.answers);
-  else answers = firstAnswers(nights);
+  else if (like) {
+    answers = clone(like.answers);
+    // a brand-new trip starts as a work trip, whatever the last one was; Copy and Edit answers keep the trip type
+    if (!p.copiedFrom) answers.tripType = 'work';
+  } else answers = firstAnswers(nights);
   return {
     name: str(p.name) || str(src.name), start, end, answers: fitAnswers(answers, nights),
     overlay: migrateOverlay(p.overlay), copiedFrom: str(p.copiedFrom) || null, quiz: migrateQuiz(p.quiz),

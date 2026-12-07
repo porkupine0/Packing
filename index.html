@@ -2323,7 +2323,7 @@ const SUGGESTIONS = [
     why: 'A longer trip (4+ nights)' },
   { key: 'band-aids', name: 'Band-aids', cat: 'meds', kit: 'meds', when: f_always, why: 'A few for blisters and cuts' },
   { key: 'sharps-container', name: 'Travel sharps container', cat: 'meds', kit: 'meds',
-    when: c => c.meds.some(i => i.scheduleLabel), why: 'If a scheduled kit item is an injection' },
+    when: c => c.meds.some(i => i.scheduleLabel), why: 'For anything in the kit that needs one' },
   { key: 'prescription-labels', name: 'Prescription labels', cat: 'meds', kit: 'meds',
     when: c => f_fly(c) && c.meds.length > 0, why: 'You are flying with items in the kit' },
   // ---- seeds for the quiz (Amendment 4)

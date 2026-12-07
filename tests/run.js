@@ -1123,8 +1123,9 @@ test('quiz: answers to questions the trip no longer sees count for nothing', asy
 
 test('quiz: keys and options are well formed; show(c) is safe for every purpose with nothing known', async ({ page }) => {
   const r = await page.evaluate(() => {
-    const shape = QUIZ.every(x => (x.part === 'me' ? /^me_[a-z_]+$/ : /^[a-z]+$/).test(x.key) &&
-      [undefined, 'me'].includes(x.part) && ['one', 'multi'].includes(x.kind) &&
+    const shape = QUIZ.every(x => (x.part === 'me' ? /^me_[a-z_]+$/ : x.part === 'kid' ? /^kd_[a-z_]+$/ : /^[a-z]+$/).test(x.key) &&
+      [undefined, 'me', 'kid'].includes(x.part) &&
+      (x.part !== 'kid' || (Array.isArray(x.bands) && x.bands.length > 0 && x.bands.every(b => has(AGE_BANDS, b)))) && ['one', 'multi'].includes(x.kind) &&
       Object.keys(x.options).length >= 2 && Object.keys(x.options).every(o => /^[a-z0-9]+$/.test(o)) &&
       (x.only || []).every(o => has(x.options, o)) && typeof x.show === 'function');
     const seen = Object.keys(TRIP_TYPES).map(type => q_visible({ start: '2027-01-30', end: '2027-02-02',
@@ -1765,6 +1766,37 @@ test('pe: Edit answers adds and drops people; the tab stays open across the trip
   eq(r.repacked, [{}, { 'kid-outfits': 6 }], 'repack ticks are per tab');
   eq(r.party, [['Person 1', 2], ['Person 3', 0]]);
   eq(r.tab, [undefined, 'me'], 'the dropped person\'s tab is gone');
+});
+
+// ---- Amendment 7 seams (coordinator): questions about a kid
+test('kid questions: saved per kid, count only for their age band, never on another kind or the owner', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    __reset(); __today('2027-01-20');
+    const ans = { kd_diapers: 'yes', kd_feeding: 'no', kd_naps: 'yes', kd_carseat: 'unsure', kd_bogus: 'x', me_vision: 'glasses' };
+    const tod = personAdd({ name: 'Kid One', kind: 'kid', age: 'toddler', me: ans });
+    const big = personAdd({ name: 'Kid Two', kind: 'kid', age: 'child', me: ans });
+    const her = personAdd({ name: 'Adult One', kind: 'her', me: ans });
+    state.me = Object.assign({}, ans);
+    const t = __trip({ start: '2027-02-06', end: '2027-02-09', tripType: 'leisure' });
+    [tod, big, her].forEach(p => partyJoin(t, p.id));
+    save(); const back = migrate(JSON.parse(JSON.stringify(cleanState(state))));
+    const bt = back.trips.find(x => x.id === t.id);
+    return {
+      saved: back.people.map(p => p.me),
+      snap: bt.party.map(p => p.me),
+      who: [tod, big, her].map(p => whoOf(t, p.id).me),
+      owner: Object.keys(migrate({ me: ans }).me),
+      quiz: q_visible(t).filter(x => x.part === 'kid').length,
+    };
+  });
+  const kd = { kd_diapers: 'yes', kd_feeding: 'no', kd_naps: 'yes', kd_carseat: 'unsure', kd_bogus: 'x' };
+  eq(r.saved, [kd, kd, { me_vision: 'glasses' }], 'kids keep kd_ answers (shape only), her keeps me_ answers');
+  eq(r.snap, r.saved, 'the trip snapshot keeps them too');
+  eq(r.who[0], { kd_diapers: 'yes', kd_feeding: 'no', kd_naps: 'yes', kd_carseat: 'unsure' }, 'a toddler: all four');
+  eq(r.who[1], { kd_carseat: 'unsure' }, 'a child: only the car seat question counts');
+  eq(r.who[2], { me_vision: 'glasses' }, 'an adult never reads kid answers');
+  eq(r.owner, ['me_vision'], 'the owner\'s About-you never keeps kid answers');
+  eq(r.quiz, 0, 'never in a trip\'s quiz');
 });
 //
 //
@@ -2534,7 +2566,9 @@ test('catalog: quiz lists exactly the questions each when reads, and every optio
 // questions nothing reads yet. Amendment 6: one line per chat; each chat empties only its own line. Empty at merge.
 const f_PENDING_HR = [];
 const f_PENDING_BC = [];
-const f_PENDING = f_PENDING_HR.concat(f_PENDING_BC);
+// Amendment 7: the kid questions count on a kid's tab (chat K2 writes the rows that read them and empties this line)
+const f_PENDING_K2 = ['kd_diapers', 'kd_feeding', 'kd_naps', 'kd_carseat'];
+const f_PENDING = f_PENDING_HR.concat(f_PENDING_BC, f_PENDING_K2);
 // an answer unlocks a suggestion, changes its count, or (Amendment 6) changes a row of the built list on either profile
 test('catalog: every quiz question unlocks at least one entry or list row for some answer', async ({ page }) => {
   const r = await page.evaluate(f_PENDING => {

@@ -717,7 +717,7 @@ function whoOf(trip, tab) {
   if (tab === 'shared') return { her: false, kid: false, age: null, me: {} };
   const p = trip && tab && tab !== 'me' ? partyMember(trip, tab) : null;
   if (p) return { her: p.kind === 'her', kid: p.kind === 'kid', age: p.kind === 'kid' ? p.age : null,
-    me: p.kind === 'her' ? meCounted(p.me, true) : {} };
+    me: p.kind === 'her' ? meCounted(p.me, true) : p.kind === 'kid' ? kidCounted(p.me, p.age) : {} };
   const her = state.profile === 'her';
   return { her, me: her ? q_me() : {} };
 }
@@ -727,6 +727,20 @@ function meCounted(saved, person) {
   if (!isObj(saved)) return out;
   QUIZ.forEach(x => {
     if (x.part !== 'me' || !has(saved, x.key) || (person && x.key === 'me_nursing')) return;
+    const v = saved[x.key];
+    if (x.kind === 'one') { if (typeof v === 'string' && has(x.options, v)) out[x.key] = v; return; }
+    const ok = arr(v).filter(o => has(x.options, o));
+    if (ok.length) out[x.key] = ok;
+  });
+  return out;
+}
+
+// Amendment 7 (I6): a kid's answers that count: known kd_ questions asked for the kid's age band, known options only
+function kidCounted(saved, age) {
+  const out = {};
+  if (!isObj(saved)) return out;
+  QUIZ.forEach(x => {
+    if (x.part !== 'kid' || !x.bands.includes(age) || !has(saved, x.key)) return;
     const v = saved[x.key];
     if (x.kind === 'one') { if (typeof v === 'string' && has(x.options, v)) out[x.key] = v; return; }
     const ok = arr(v).filter(o => has(x.options, o));
@@ -1007,11 +1021,11 @@ function migrate(raw) {
 }
 // Amendment 6 (H4): About-you answers, { me_key: optionKey | [optionKey, ...] }, checked for shape only (like the quiz),
 // so an answer is never lost to a later change of the questions. q_me() reads only the ones that count.
-function migrateMe(x) {
-  const out = {};
+function migrateMe(x, prefix) {   // Amendment 7: prefix 'kd' for a kid's answers (SPEC I6); otherwise me_
+  const out = {}, re = prefix === 'kd' ? /^kd_[a-z0-9_]{1,30}$/ : /^me_[a-z0-9_]{1,30}$/;
   if (!isObj(x)) return out;
   Object.keys(x).forEach(k => {
-    if (!/^me_[a-z0-9_]{1,30}$/.test(k)) return;
+    if (!re.test(k)) return;
     const v = x[k];
     if (typeof v === 'string' && v) out[k] = v;
     else if (Array.isArray(v)) {
@@ -1026,7 +1040,7 @@ function migrateMe(x) {
 // age band, kids only (never a birth date); me holds About-them answers, her only, never nursing. In memory age is
 // null and me is {} when they don't apply, and cleanState leaves them out.
 function migratePerson(x) {
-  const kind = oneOf(x.kind, PEOPLE_KINDS, 'him'), me = kind === 'her' ? migrateMe(x.me) : {};
+  const kind = oneOf(x.kind, PEOPLE_KINDS, 'him'), me = kind === 'her' ? migrateMe(x.me) : kind === 'kid' ? migrateMe(x.me, 'kd') : {};
   delete me.me_nursing;
   return { id: str(x.id) || newId('p-'), name: str(x.name).trim().slice(0, 30), kind,
     age: kind === 'kid' ? oneOf(x.age, AGE_BANDS, 'child') : null, me };
@@ -1109,7 +1123,8 @@ function cleanTrip(t) {
   return out;
 }
 function cleanPerson(p) {
-  return compact({ id: p.id, name: p.name, kind: p.kind, age: p.age, me: compact(migrateMe(p.me)) });
+  return compact({ id: p.id, name: p.name, kind: p.kind, age: p.age,
+    me: compact(migrateMe(p.me, p.kind === 'kid' ? 'kd' : undefined)) });
 }
 function cleanTabRec(r) {
   return compact({ overlay: cleanOverlay(r.overlay), packed: compact(r.packed), repacked: compact(r.repacked) }) || {};
@@ -3759,6 +3774,16 @@ const QUIZ = [
     options: { none: 'None', everyday: 'A few everyday pieces', dressy: 'Everyday and dressy' }, show: q_her },
   { key: 'me_nursing', part: 'me', text: 'Nursing or pumping?', kind: 'one',
     options: { none: 'No', pump: 'Pumping', nurse: 'Nursing' }, show: q_her, optional: true },
+  // Amendment 7 (I6): questions about a kid, asked once per saved kid in the person form (chat P2), never in a trip's
+  // quiz (show is always false). bands: the age bands that see the question; answers count through kidCounted().
+  { key: 'kd_diapers', part: 'kid', bands: ['toddler'], text: 'In diapers or pull-ups?', kind: 'one',
+    options: { yes: 'Yes', no: 'No' }, show: () => false },
+  { key: 'kd_feeding', part: 'kid', bands: ['toddler'], text: 'Still on bottles or formula?', kind: 'one',
+    options: { yes: 'Yes', no: 'No' }, show: () => false },
+  { key: 'kd_naps', part: 'kid', bands: ['baby', 'toddler'], text: 'Naps during the day?', kind: 'one',
+    options: { yes: 'Yes', no: 'No' }, show: () => false },
+  { key: 'kd_carseat', part: 'kid', bands: ['baby', 'toddler', 'child'], text: 'Needs a car seat or booster?',
+    kind: 'one', options: { yes: 'Yes', no: 'No', unsure: 'Not sure' }, show: () => false },
 ];
 // the calendar months (1-12) a trip's dates touch, in order; none without dates
 function tripMonths(trip) {

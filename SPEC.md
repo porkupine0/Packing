@@ -874,3 +874,31 @@ Shared tab; people saved once and picked per trip.
 - Shared counts each tab's rule count with that tab's own `c`; bag order follows the owner. `newShared` seeds packed and
   repacked from the owner's records for shared ids. A new trip starts with nobody (no default from the last trip).
 - Known, for P2: the new-trip screen's "From your last trips" list builds without the party.
+
+### I11. As built: P2, K2, C7 and the coordinator, merged on `claude/pack-v7`
+- **People screens (P2).** Settings "People" (`peopleSettingsHtml`) and the person form (`SCREENS.person`, fields in the
+  screen-only `ui.person`; a first name is required, at most 30 characters). About them for a Women's person is the
+  About-you flow with view `{ name: 'aboutYou', tripId: <person id> }` (`ay_person`, `ay_ui.ret`), nine questions
+  (no `me_nursing`), written through `personEdit`. A kid's questions sit on the form, one row per question for their
+  band; tapping the picked answer clears it. "Who's coming?" chips on the new-trip screen and Edit answers
+  (`partyHtml`, `draftParty`, "+ Add someone" returns to the draft with them picked). `draftTrip(d)` is the draft as a
+  trip with its party, used by "From your last trips" (P1's gap closed). Trip screen: pill tabs (`partyTabsHtml`, not
+  sticky, scroll sideways), an adult card (work days on Business or Both, workouts, leave-day workout), and "Remove
+  X from this trip" (asks first). Known: after a reload a selected tab past the edge isn't scrolled into view.
+- **Kids' rows (K2).** `KID_RULES` holds the I6 ids; helpers `kidDays` (packed days, at least 1), `kidN` (in band:
+  1 to 60; another band: 0), `kidIf`, `kidBottoms`, `kidSleep`, `kidSun`, `kidDressy`, `kidDiapers`. Changes from the
+  research: baby outfits `min(2d, d+4)`; child and teen bottoms never more than tops. `kd_diapers` no = training pants
+  (d+2), no rash cream, no diaper bag; `kd_feeding` yes = 3 cups or bottles. A Business trip gives a kid no nicer
+  outfit (its dress nights are the owner's). `SHARED_IDS`: toothpaste, snacks and the five `k-sh-*` rows.
+- **Family catalog (C7).** With a party, `who` is derived (`q_partyWho`: adult → partner, baby or toddler → baby,
+  child or teen → kids) on every trip type, and its question is hidden; a saved `who` answer is kept but ignored.
+  `f_ctx` adds `c.party = [{ kind, age, q }]` (no names). Band gates: `f_band`, `f_little`, `f_child`, `f_anyKid`;
+  kid answers: `f_kd`, with the entry's `kid: [kd keys]` list. `shared: true` entries Add to Shared with a party
+  (`f_tab`, `f_rec`; "Every trip" saves the standing copy but not this trip's snapshot). 32 kid entries from research
+  C; "Period products, if needed" (`k-tn-period`) shows with a teen, no question, nothing saved.
+- **Coordinator.** Shared titles its meds kit "First aid" (`SHARED_KITS`); the kids' first-aid pouch and ointment
+  (`SHARED_FIRST_AID`) and any shared first-aid Add sit there, never in the owner's meds kit. A suggestion says where
+  Add puts it (`f_where`: "Shared · First aid"). `hideIf` on a shared entry looks at every tab; on any other entry it
+  looks at the owner's tab, Shared and the kids' tabs, never another adult's own rows. `baby-food` waits behind the
+  kid's bottles row.
+- Tests: 183. The owner's lists match `7bef0ec` on 2,304 trips for both profiles (`tests/snap.js`).

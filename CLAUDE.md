@@ -221,8 +221,8 @@ Amendment 6 sub-blocks: seams (end of A and of Q), her rules `h_` (end of A), he
 `bc_` (marked blocks in F), About you `ay_` (end of Q). Her golden trip is `h_`'s first test.
 Check layout changes with Playwright screenshots at 390×844; don't commit screenshots.
 
-## Amendment 7 (in progress)
-Family members on a trip: SPEC Amendment 7 (I1–I9). The owner's records and lists stay exactly as they are; each person
+## Amendment 7
+Family members on a trip: SPEC Amendment 7 (I1–I11; I10 and I11 say what was built). The owner's records and lists stay exactly as they are; each person
 on a trip has their own snapshot, overlay and packed counts, and the Shared tab has its own.
 - `buildList(trip, tab)`: no tab is the owner, exactly as before. `tabRec(trip, tab)` is the only way to a tab's
   `overlay`, `packed` and `repacked` (the owner's is the trip itself). `whoOf(trip, tab)` is the only reader of profile,
@@ -230,3 +230,8 @@ on a trip has their own snapshot, overlay and packed counts, and the Shared tab 
 - Kid questions are `QUIZ` rows with `part: 'kid'` and `bands`, never in a trip's quiz; `kidCounted(saved, age)`.
 - Owner-only, never on another tab: `OWNER_ONLY` rows, the meds kit, setup-code items, standing changes, notes,
   `period`, `me_nursing`. Check the owner's lists with `tests/snap.js` (header says how): 0 differ on both profiles.
+- Screens: `SCREENS.person` + `ui.person`; About them = `aboutYou` with the person's id as `tripId`; `draftTrip(d)`;
+  `ps_` helpers and actions. Kids' rows read `c.age` through `kidN`/`kidIf`. Suggestions read the party through
+  `c.party` (`f_band`, `f_kd`, an entry's `kid` list); `shared: true` Adds go to Shared (`f_tab`, `f_rec`).
+- Shared's meds kit is titled "First aid" (`SHARED_KITS`, `SHARED_FIRST_AID`). Another adult's own rows never hide
+  the owner's suggestions; only a shared entry looks at every tab.

@@ -1,0 +1,232 @@
+# Pack List: build spec
+
+A phone-first packing checklist for 3–4 day work trips. You enter the travel dates and answer a few questions, and the app produces a checklist to tick off. One `index.html` and one `sw.js`, data saved on the phone, served by GitHub Pages from `main`, the same as the owner's other apps (porkupine0/Golf-Score, porkupine0/Workout-).
+
+Three chats build it. **A (Core)** goes first. **B (Trips)** and **C (Notes)** start from A's pushed branch and run in parallel. Each touches only its own marked sections.
+
+---
+
+## 1. The owner's list (source of truth, verbatim from their phone note)
+
+Bag 1 (name cut off in the screenshot; called **Suitcase** here, see Assumptions):
+3 gym shirts · 3 gym shirts *(listed twice; treated as 3 gym shorts)* · Gym shoes · 6 socks · 6 underwear · 3 Merrill shirts · 3 casual shirts · 1 dress pants · 1 dress jacket · 1 jeans · 1 hat · Toiletries (after gym tomorrow)
+
+**Backpack:**
+iPad (after gym) · Charging station (after gym) · AirPods (after gym) · Computer · Mouse · Charger · Portable charger · Devotional book · Business cards · Snacks · Charging cable usb-c
+
+That list was for a **calibration trip** of 3 nights, 3 work days and 3 workouts there. They worked out at home the morning they left and had 1 dress-up night at Business level. They drove (assumed; driving adds nothing). The real dates are not recorded here because the repo is public. Tests use 2027-01-30 → 2027-02-02, which crosses a month end.
+
+## 2. Accepted defaults (the owner replied "defaults" to all ten questions)
+
+- Merrill shirts are the daytime work shirt, one per work day. The travel-day outfit is worn, not packed.
+- Socks and underwear: 1 per packed day plus 1 per workout. No spares. One pair of jeans per trip.
+- Dress-up levels: **Casual** adds nothing (jeans + casual shirt are already packed). **Business casual** adds dress pants. **Business** adds dress pants, dress jacket, dress shoes and a belt. Pants, jacket, shoes and belt are 1 per trip however many nights, and the shirt that night is that day's Merrill shirt.
+- Other questions asked each trip: getting there (Drive / Fly) and weather (any of Cold, Rain, Hot; none means mild).
+- Workouts away: hotel gym only.
+- Editing: fixed rules plus per-trip tweaks (change a count, remove an item, add a one-off item). No master-list editor; the standing changes in §6 C are the only lasting edits.
+- Phone only, saved on the phone, with backup export and restore.
+- Name: **Pack List**. Repo: `porkupine0/Packing` (served at porkupine0.github.io/Packing/).
+- All five extras are in scope now: the pack-after-gym group, a repack pass before checkout, copying a past trip, after-trip notes that adjust the next trip, and weather as a question.
+
+### Assumptions to confirm with the owner (no default was given)
+1. The first bag is called **Suitcase**.
+2. The second "3 gym shirts" was meant to be **3 gym shorts**.
+3. The list ends at "Charging cable usb-c".
+
+## 3. Rules (A implements; this table is the master list)
+
+`nights` = return date − leave date, in days. `packedDays` = `nights` (the leave-day outfit is worn). `a` = the trip's answers.
+
+| id | Name shown | Bag | Count | Flags |
+|---|---|---|---|---|
+| gym-shirts | Gym shirts | suitcase | a.workoutsThere | |
+| gym-shorts | Gym shorts | suitcase | a.workoutsThere | |
+| gym-shoes | Gym shoes | suitcase | workoutsThere > 0 ? 1 : 0 | |
+| socks | Socks | suitcase | packedDays + workoutsThere | |
+| underwear | Underwear | suitcase | packedDays + workoutsThere | |
+| work-shirts | Merrill shirts | suitcase | a.workDays | |
+| casual-shirts | Casual shirts | suitcase | nights | |
+| dress-pants | Dress pants | suitcase | any night at Business casual or Business ? 1 : 0 | |
+| dress-jacket | Dress jacket | suitcase | any night at Business ? 1 : 0 | |
+| dress-shoes | Dress shoes | suitcase | any night at Business ? 1 : 0 | beyond screenshot |
+| belt | Belt | suitcase | any night at Business ? 1 : 0 | beyond screenshot |
+| jeans | Jeans | suitcase | 1 | |
+| hat | Hat | suitcase | 1 | |
+| toiletries | Toiletries | suitcase | 1 | last |
+| ipad | iPad | backpack | 1 | last |
+| charging-station | Charging station | backpack | 1 | last |
+| airpods | AirPods | backpack | 1 | last |
+| computer | Computer | backpack | 1 | |
+| mouse | Mouse | backpack | 1 | |
+| charger | Charger | backpack | 1 | |
+| portable-charger | Portable charger | backpack | 1 | |
+| devotional | Devotional book | backpack | 1 | |
+| business-cards | Business cards | backpack | 1 | |
+| snacks | Snacks | backpack | 1 | consumable |
+| usb-c-cable | Charging cable (USB-C) | backpack | 1 | |
+| liquids-bag | Quart bag for liquids | suitcase | transport = fly ? 1 : 0 | |
+| warm-jacket | Warm jacket | suitcase | weather has cold ? 1 : 0 | |
+| gloves | Gloves | suitcase | weather has cold ? 1 : 0 | |
+| umbrella | Umbrella | backpack | weather has rain ? 1 : 0 | |
+| sunglasses | Sunglasses | backpack | weather has hot ? 1 : 0 | |
+
+- Items with a count of 0 are left out of the list (they are not "removed").
+- Item ids are stable forever. Ticks, overlays, notes and standing changes are keyed by id. Never rename an id. Add new ids instead.
+- Rows show the count before the name when the item can be more than 1 (for example "6 Socks"), and the name alone otherwise.
+- **Pack-last group:** items flagged `last` leave their bag section and appear in a group at the top of the list, each labelled with its bag. The group is titled **"Pack after the gym"** when `a.leaveDayWorkout` is true, and **"Pack the morning you leave"** otherwise.
+- `consumable` items are skipped by the repack pass.
+
+### Golden test (A writes it; nothing may break it)
+With the calibration answers (`start:'2027-01-30', end:'2027-02-02', workDays:3, workoutsThere:3, leaveDayWorkout:true, dressNights:['business'], transport:'drive', weather:[]`) the built list must be exactly:
+- **Pack after the gym:** Toiletries (Suitcase), iPad, Charging station, AirPods (Backpack)
+- **Suitcase:** 3 Gym shirts, 3 Gym shorts, Gym shoes, 6 Socks, 6 Underwear, 3 Merrill shirts, 3 Casual shirts, Dress pants, Dress jacket, Dress shoes, Belt, Jeans, Hat
+- **Backpack:** Computer, Mouse, Charger, Portable charger, Devotional book, Business cards, Snacks, Charging cable (USB-C)
+
+The test asserts every id, count and group, and that the only items beyond the screenshot are `dress-shoes` and `belt`. Add tests for each conditional row as well: fly, cold, rain, hot, Business casual only, no workouts, 0 nights, and the leave-day group title both ways.
+
+## 4. Data (A defines every field below, including those only B and C use; B and C add none)
+
+One localStorage key: **`pack-list-v1`**. Every storage key and cache name starts with `pack-list-`, because the owner's other apps share the same GitHub Pages origin.
+
+```js
+state = {
+  v: 1,
+  trips: [Trip],                      // newest first
+  standing: { add: [Extra], remove: [itemId], delta: { [itemId]: int } },  // template for NEW trips (C builds the UI)
+  draft: Draft|null,                  // the new-trip / edit-answers screen being filled in
+  view: { name: 'home', tripId: null } // not essential; may be reset on load
+}
+Draft = { name, start, end, answers, overlay, copiedFrom, editingTripId /* null = new trip */ }
+Trip = {
+  id, created /* ms */, name /* optional, e.g. "Denver" */,
+  start: 'YYYY-MM-DD', end: 'YYYY-MM-DD',
+  answers: { workDays, workoutsThere, leaveDayWorkout, dressNights: ['casual'|'bizcasual'|'business', ...], transport: 'drive'|'fly', weather: ['cold'|'rain'|'hot', ...] },
+  overlay: { counts: { [itemId]: int }, removed: [itemId], extras: [Extra] },   // per-trip tweaks
+  packed:   { [itemId]: countPacked },   // ticked when packed[id] >= current count
+  repacked: { [itemId]: countPacked },   // B: repack pass
+  notes: { forgot: [{ id, text, bag, handled }], unneeded: [{ itemId, handled }], doneAt: ms|null },  // C
+  copiedFrom: tripId|null,               // B
+  standing: { add, remove, delta }       // snapshot of state.standing taken when the trip is created
+}
+Extra = { id /* 'x-' + random */, name, bag: 'suitcase'|'backpack', count, last: false, consumable: false }
+```
+
+- **Never store the built list.** `buildList(trip)` derives it every time: rules → `trip.standing` (remove, delta, add) → trip overlay (counts, removed, extras) → drop zero counts → group. It returns `{ groups: [{ key, title, items }], removed: [{ ...item, removedBy: 'trip'|'standing' }] }`.
+- **Standing changes apply to future trips only.** When a trip is created from a draft, `state.standing` is deep-copied onto `trip.standing`, and `buildList` reads only that copy. So "Always skip" never changes a past trip, or one being packed or repacked. The UI says "applies to your next trips".
+- **`standing.delta` is reserved.** No UI writes it in this version. `buildList` applies it, and A tests it once. C must not invent a UI for it.
+- **Count overrides are absolute** (`overlay.counts[id] = 4`, not +1). An overridden row shows a small "edited" mark with **reset**, which deletes the override.
+- **Ticks survive answer changes.** A tick records how many were packed. If a count rises after ticking, the row shows "pack 1 more" instead of a tick.
+- **Removed items are never hidden silently.** They sit in a collapsed "Removed" section with "put back". A standing removal says "always skipped".
+- **Saving and loading:**
+  - `migrate(raw)` fills every optional field with its default, for each trip.
+  - `cleanState()` drops empty or unknown fields before saving.
+  - A save that fails to parse on load is copied to `pack-list-v1-corrupt`, and the app starts fresh with a banner.
+  - Never change the save format in a way that could lose trips.
+- **Dates:** parse `YYYY-MM-DD` by its parts (`new Date(y, m-1, d)`). Never use `new Date('2027-01-30')`, which reads it as UTC and can shift by a day. Display dates like "Tue Dec 8 – Fri Dec 11 · 3 nights".
+
+## 5. Screens
+
+### A (Core)
+- **New trip / questions**, one screen and phone-sized, in this order:
+  1. Where to? (optional)
+  2. Leave date and return date (shows "3 nights")
+  3. Work days there (stepper, defaults to nights)
+  4. "Working out the morning you leave?" (yes/no)
+  5. Workouts there (stepper)
+  6. Dress-up nights (stepper, 0 to nights), with an attire picker for each night (Casual / Business casual / Business)
+  7. Getting there (Drive / Fly)
+  8. Weather (Cold / Rain / Hot, any or none)
+
+  The screen edits `state.draft`. `openNewTrip(draft)` is the only way in: A's New trip button, A's Edit answers, B's Copy. It shows `suggestionsHtml(draft)` (C) above the button, only when `draft.editingTripId` is null. Then a **Make my list** button. On a new trip it creates the trip from the draft (snapshotting standing). On an edit it writes the answers back to that trip, keeping its ticks, overlay and standing snapshot. For a new trip, answers default to the most recent trip's answers, without its dates. For the very first trip the defaults are workouts = nights, leave-day workout yes, 0 dress nights, Drive, mild. An **Edit answers** link on the checklist reopens this screen for that trip.
+- **Checklist:**
+  - Header: trip name, dates and a progress bar ("18 of 27 packed").
+  - Groups: pack-last first, then Suitcase, then Backpack. Each group header shows how many items are still unticked.
+  - Rows are large tap targets. Tap toggles the tick. A small "edit" control opens the per-trip tweaks: count stepper, remove, and "add an item" (name, bag, count) at the end of each group.
+  - A collapsed "Removed" section at the bottom.
+- **Settings** (small gear): Back up (`navigator.share` with a file when available, else a download of `pack-list-backup-YYYY-MM-DD.json`) and Restore (file picker → parse → `migrate` → confirm → keep the old state in `pack-list-v1-before-restore`). Plus "about" with the app version.
+- A minimal **home** screen (newest trip + "New trip"). B replaces it.
+
+### B (Trips)
+- **Home / trips list:** "Coming up and now" and "Past" sections. Each card shows name, dates, nights and "12 of 27 packed". Tap opens the trip. Swipe or a ⋯ menu gives Copy and Delete (with confirm).
+- **Copy a trip:** calls `openNewTrip({ answers, overlay (counts, removed, extras), copiedFrom })` with no dates, ticks or notes.
+- **Repack pass** (button on the checklist: "Repack before checkout"): the same built list with a separate tick map (`trip.repacked`). It skips `consumable` items, puts `last` items in "Last things before you leave the room", and has its own progress bar.
+
+### C (Notes)
+- **After-trip notes:** on or after the return date the checklist shows a "How did packing go?" card. Its screen lists the trip's items, each with a "didn't need" toggle, plus "Forgot something?" (text + bag). Saved in `trip.notes`, with `doneAt` set.
+- **Suggestions on the next new-trip screen:** from unhandled notes of past trips, newest first.
+  - Didn't need X → "Skip X this time?" with **Skip** (`draft.overlay.removed`), **Always skip** (`state.standing.remove`, so the draft picks it up at creation) and **Keep**.
+  - Forgot Y → "Add Y?" with **Add** (`draft.overlay.extras`), **Always add** (`state.standing.add`) and **No**.
+  - Shown only on new trips (`draft.editingTripId` null), never on Edit answers.
+  - Every choice marks the note `handled`. Nothing is ever dropped without a tap.
+- **Standing changes** list in Settings, each with "undo".
+
+## 6. File layout and seams (so B and C merge cleanly)
+
+- `index.html`: inline CSS and JS, normal-length lines (wrap at ~120 chars), no build step, no external requests (system font stack). Dark theme with one accent colour, matching the feel of the owner's other apps.
+- Section markers that B and C keep exactly:
+  - In CSS: `/* ==== A: core styles ==== */`, `/* ==== B: trips styles ==== */`, `/* ==== C: notes styles ==== */`
+  - In JS: `// ==== A: core ====`, `// ==== B: trips ====`, `// ==== C: notes ====`
+- **Router:** `state.view = { name, tripId }`, and a `SCREENS` object mapping names to render functions. A registers `home`, `newTrip`, `trip`, `settings`. B registers `repack` and replaces `home`. C registers `notes` and `standing`.
+- **Clicks:** one delegated listener on `document` reads `data-act` (and `data-id`, `data-arg`) and calls `ACTIONS[name](el, event)`. Each section registers its own `ACTIONS.*`. There are no inline `onclick` handlers and no per-render listeners.
+- **Boot:** loading state and the first `render()` happen in a final `// ==== boot ====` section placed after the C section, so B's and C's registrations exist before the first render.
+- **Clock:** `todayStr()` returns the local `YYYY-MM-DD`, unless `window.__TODAY` is set (tests set it). Everything date-relative uses it: upcoming vs past, the notes card, defaults.
+- **Padding:** leave 3 blank comment lines (`//`) between sections, so edits at the end of one section don't touch the next.
+- **Hooks A creates as stubs in the B and C sections** (B and C fill them in; A calls them):
+  - B: `SCREENS.home` (minimal), `tripActionsB(trip)` → `''`, `copyTrip(id)` → no-op.
+  - C: `tripActionsC(trip)` → `''`, `suggestionsHtml(draft)` → `''`, `settingsExtrasC()` → `''`.
+  - Standing changes are *applied* in A's `buildList` and tested in A. C only creates and undoes them.
+- `tests/run.js`: one Playwright/Chromium file. A's tests call `buildList`, `migrate` and the like directly, and assert nothing about B's or C's stubs (B replaces home). A puts shared helpers at the top, available in-page: `__reset()` (empty state), `__trip(partialAnswers, extra)` (creates a trip through the same path as Make my list) and `__today('YYYY-MM-DD')`. It loads `index.html` over `file://` at 390×844, fails on any `pageerror`, and prints `N passed, M failed`, exiting non-zero on failure. It has sections `// ==== A tests ====`, `// ==== B tests ====` and `// ==== C tests ====`. It is all one scope, so prefix your constants (`b_`, `c_`).
+- Run tests with `NODE_PATH=$(npm root -g) node tests/run.js`. Playwright and Chromium are pre-installed. Never run `playwright install`.
+- `sw.js`: copy the offline pattern of the owner's other apps, with `PREFIX = "pack-list-"`.
+- Also `manifest.webmanifest` (name "Pack List", `start_url ./`, standalone), `icon-192.png` and `icon-512.png` (A draws a simple suitcase-check icon on a canvas in Playwright and saves the PNGs), and `CLAUDE.md` (commands, the rules in §4, the section map).
+- The service worker registers only on http(s), so tests over `file://` skip it.
+
+## 7. Done means
+- All tests pass, with no console errors at 390 px.
+- You took screenshots of each screen you built at 390×844 with Playwright, looked at them and fixed what looked wrong. Don't commit the screenshots.
+- You pushed only to your branch. Open no pull request and never touch `main`.
+
+## Appendix: sw.js pattern (from porkupine0/Golf-Score; swap the prefix)
+
+```js
+// Offline support for this app: keeps the app itself on the phone, so it opens without internet. Your games and
+// history are saved on the phone by the app; nothing passes through here.
+const PREFIX = "pack-list-", SHELL = PREFIX + "shell-v1", FONTS = PREFIX + "fonts-v1";
+
+self.addEventListener("install", e => {
+  e.waitUntil(caches.open(SHELL).then(c => c.addAll(["./", "./index.html"].map(u => new Request(u, { cache:"reload" })))).then(() => self.skipWaiting()));
+});
+// only this app's old caches: other apps on this site keep theirs
+self.addEventListener("activate", e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith(PREFIX) && k !== SHELL && k !== FONTS).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+
+// the page: the newest copy when online, the saved copy when offline or when the network is too slow (3.5 s)
+function page(req){
+  return new Promise(resolve => {
+    let done = false;
+    const saved = () => caches.match("./index.html", { cacheName:SHELL });
+    const finish = r => { if (!done && r){ done = true; resolve(r); } };
+    const timer = setTimeout(() => saved().then(finish), 3500);
+    fetch(req).then(res => {
+      if (res.ok){ const copy = res.clone(); caches.open(SHELL).then(c => c.put("./index.html", copy)); }
+      clearTimeout(timer); finish(res);
+    }).catch(() => { clearTimeout(timer); saved().then(r => finish(r || Response.error())); });
+  });
+}
+// saved copy first, refreshed in the background
+function fresh(req, name){
+  return caches.open(name).then(c => c.match(req).then(hit => {
+    const net = fetch(req).then(res => { if (res.ok) c.put(req, res.clone()); return res; }).catch(() => hit);
+    return hit || net;
+  }));
+}
+
+self.addEventListener("fetch", e => {
+  const req = e.request; if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (req.mode === "navigate"){ e.respondWith(page(req)); return; }
+  if (url.origin === location.origin){ if (url.pathname.startsWith(new URL("./", location).pathname)) e.respondWith(fresh(req, SHELL)); return; }
+  if (/fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) e.respondWith(fresh(req, FONTS));
+});
+```

@@ -3001,7 +3001,7 @@ const SUGGESTIONS = [
     when: c => f_rain(c) && (qIs(c, 'around', 'transit') || f_vac(c, 'city')), why: 'Wet feet end a walking day',
     quiz: ['around', 'vacation'] },
   { key: 'shoe-bag', name: 'Shoe bags', cat: 'forgot', order: CLOTHES,
-    when: c => f_rain(c) || f_out(c, 'hike', 'golf'), why: 'Keeps dirty soles off clean clothes', quiz: ['outdoors'] },
+    when: c => f_out(c, 'hike', 'golf'), why: 'Keeps dirty soles off clean clothes', quiz: ['outdoors'] },
   { key: 'packing-cubes', name: 'Packing cubes', cat: 'forgot', order: CLOTHES,
     when: c => (f_fly(c) && !c.a.bags.includes('checked') && c.nights >= 4) || c.nights >= 6,
     why: 'Outfits stay together and the bag stays tidy' },
@@ -3013,7 +3013,7 @@ const SUGGESTIONS = [
     when: c => c.her && (f_longFlight(c) || f_high(c) || qIs(c, 'tz', 'big')), why: 'Cabin and mountain air is very dry',
     quiz: ['flight', 'altitude', 'tz'] },
   { key: 'deodorant-wipes', name: 'Deodorant wipes', cat: 'toiletry', kit: 'toiletry',
-    when: c => f_hot(c) || qIs(c, 'around', 'transit') || f_vac(c, 'city', 'theme'),
+    when: c => qIs(c, 'around', 'transit') || f_vac(c, 'city', 'theme'),
     why: 'A quick refresh between the gym, a walk and a meeting', quiz: ['around', 'vacation'] },
   { key: 'shower-cap', name: 'Shower cap', cat: 'toiletry', kit: 'toiletry',   // her
     when: c => c.her && f_swim(c), why: 'Keeps hair dry or a blowout fresh',
@@ -3064,12 +3064,11 @@ const SUGGESTIONS = [
   // ==== end her catalog ====
   // ==== Amendment 6 block: beach and cruise (chat BC). New entries for the sea answers go between these lines. ====
   // beach days
-  { key: 'wide-brim-hat', name: 'Sun hat', cat: 'outdoors', order: CLOTHES, when: f_sunny,
-    why: 'Face, ears and neck in the sun', hideIf: ['sun-hat'],
-    quiz: ['altitude', 'outdoors', 'sea', 'snow', 'vacation'] },
-  { key: 'sunglasses-sun', name: 'Sunglasses', cat: 'outdoors', order: TECH, when: f_sunny,
-    why: 'Glare off sand and water; polarized lenses help', hideIf: ['sunglasses'],
-    quiz: ['altitude', 'outdoors', 'sea', 'snow', 'vacation'] },
+  { key: 'wide-brim-hat', name: 'Sun hat', cat: 'outdoors', order: CLOTHES,
+    when: c => f_sea(c) || f_out(c, 'water', 'golf', 'hike'),
+    why: 'Face, ears and neck in the sun', hideIf: ['sun-hat'], quiz: ['sea', 'outdoors'] },
+  { key: 'sunglasses-sun', name: 'Sunglasses', cat: 'outdoors', order: TECH, when: c => f_sea(c) || f_out(c, 'water'),
+    why: 'Glare off sand and water; polarized lenses help', hideIf: ['sunglasses'], quiz: ['sea', 'outdoors'] },
   { key: 'water-shoes', name: 'Water shoes', cat: 'water', order: CLOTHES,
     when: c => ['snorkel', 'paddle', 'surf', 'boat'].some(o => qIs(c, 'beachact', o)) ||
       ['snorkel', 'beach', 'boat'].some(o => qIs(c, 'excursions', o)),
@@ -3084,7 +3083,7 @@ const SUGGESTIONS = [
     when: c => f_beach(c) && (qIs(c, 'beachact', 'paddle') || qIs(c, 'beachact', 'surf') || f_beachDays(c) >= 2),
     why: 'The spots a bottle misses', quiz: ['sea', 'beachdays', 'beachact'] },
   { key: 'uv-shirt', name: 'Light UV shirt or rash guard', cat: 'outdoors', order: CLOTHES,
-    when: c => (qIs(c, 'me_sun', 'burns') && f_sunny(c)) || f_atLeast(f_fc(c, 'uv'), 8) ||
+    when: c => (qIs(c, 'me_sun', 'burns') && f_sunny(c)) || (f_sea(c) && f_atLeast(f_fc(c, 'uv'), 8)) ||
       ['snorkel', 'paddle', 'surf'].some(o => qIs(c, 'beachact', o)) ||
       ['snorkel', 'boat'].some(o => qIs(c, 'excursions', o)),
     why: 'A sun layer you don\'t have to reapply',

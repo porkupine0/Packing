@@ -1,0 +1,1117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1216">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pack List">
+<title>Pack List</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* ==== A: core styles ==== */
+:root {
+  --bg: #0f1216; --card: #181c22; --card2: #20252d; --line: #2a3039;
+  --text: #eef1f4; --muted: #9aa3ad; --faint: #6b737d;
+  --accent: #3ecf8e; --accent-ink: #052016; --accent-soft: rgba(62, 207, 142, .14);
+  --warn: #f2b24c; --danger: #ff7a7a;
+  --r: 14px;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+body { padding-bottom: env(safe-area-inset-bottom); }
+button {
+  font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; text-align: inherit;
+}
+button:disabled { cursor: default; opacity: .35; }
+input { font: inherit; color: inherit; }
+svg { display: block; }
+.hidden { display: none !important; }
+
+.top {
+  position: sticky; top: 0; z-index: 5;
+  display: grid; grid-template-columns: 96px 1fr 96px; align-items: center;
+  min-height: 52px; padding: env(safe-area-inset-top) 6px 0;
+  background: rgba(15, 18, 22, .94); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+.top h1 {
+  margin: 0; font-size: 17px; font-weight: 650; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.top .end { justify-self: end; }
+.back, .icon-btn {
+  display: flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px;
+  color: var(--accent); font-size: 16px; border-radius: 10px;
+}
+.icon-btn { color: var(--muted); padding: 0 10px; }
+.back svg, .icon-btn svg { width: 22px; height: 22px; }
+
+.wrap { max-width: 560px; margin: 0 auto; padding: 12px 16px 40px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; }
+.muted { color: var(--muted); }
+.hint { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+.err { color: var(--warn); }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 0 16px; border-radius: 12px;
+  background: var(--card2); border: 1px solid var(--line); font-weight: 600;
+}
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.ghost { background: none; }
+.btn.danger { color: var(--danger); }
+.btn.big { width: 100%; min-height: 54px; font-size: 18px; border-radius: 14px; }
+.link { color: var(--accent); font-size: 15px; padding: 6px 0; }
+.banner {
+  display: flex; gap: 10px; align-items: flex-start; margin: 10px 16px 0; padding: 12px 14px;
+  background: rgba(242, 178, 76, .12); border: 1px solid rgba(242, 178, 76, .4); border-radius: 12px;
+  font-size: 14px;
+}
+.banner p { margin: 0; flex: 1; }
+.banner button { color: var(--warn); font-weight: 600; padding: 2px 4px; }
+
+/* steppers and segmented buttons */
+.stepper { display: inline-flex; align-items: center; background: var(--card2); border-radius: 12px; }
+.stepper button { width: 44px; height: 40px; font-size: 22px; line-height: 1; color: var(--accent); }
+.stepper output { min-width: 30px; text-align: center; font-weight: 650; font-variant-numeric: tabular-nums; }
+.seg { display: inline-flex; background: var(--card2); border-radius: 12px; padding: 3px; gap: 3px; }
+.seg button {
+  min-height: 36px; padding: 0 12px; border-radius: 9px; font-size: 15px; color: var(--muted);
+  text-align: center; white-space: nowrap;
+}
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 650; }
+
+/* new trip / questions */
+.form .q { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; }
+.form .q + .q, .form .q + .block, .form .block + .q, .form .block + .block { border-top: 1px solid var(--line); }
+.form .block { padding: 10px 0; }
+.form .label { font-size: 16px; }
+.form .sub { display: block; color: var(--muted); font-size: 13px; }
+.text-in, .date-in {
+  width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 12px;
+  background: var(--card2); border: 1px solid var(--line); outline: none;
+}
+.text-in:focus, .date-in:focus { border-color: var(--accent); }
+.date-in { color-scheme: dark; padding: 6px 10px; }
+.dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.dates label { font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
+.range { margin-top: 8px; font-weight: 600; font-size: 15px; }
+.nights { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.night { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.night span { color: var(--muted); font-size: 14px; }
+.night .seg button { padding: 0 9px; font-size: 14px; }
+.make { margin-top: 14px; }
+
+/* checklist */
+.trip-head { margin-bottom: 14px; }
+.trip-head .when { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.trip-head .when b { font-size: 16px; font-weight: 600; }
+.trip-head .sum { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.bar { height: 8px; background: var(--card2); border-radius: 99px; overflow: hidden; margin-top: 12px; }
+.bar span { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .2s; }
+.bar-label { font-size: 14px; color: var(--muted); margin-top: 6px; }
+.bar-label b { color: var(--text); }
+.group { margin-top: 18px; }
+.group h2 {
+  display: flex; justify-content: space-between; align-items: baseline;
+  margin: 0 4px 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+}
+.group.last h2 { color: var(--warn); }
+.group h2 .left { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.group h2 .left.all { color: var(--accent); }
+.rows { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--r); overflow: hidden; }
+.group.last .rows { border-color: rgba(242, 178, 76, .35); }
+.row { display: flex; align-items: center; min-height: 56px; border-top: 1px solid var(--line); }
+.rows > li:first-child { border-top: 0; }
+.tick { flex: 1; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 4px 8px 14px; }
+.check {
+  flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--faint);
+  display: grid; place-items: center;
+}
+.check svg { width: 16px; height: 16px; }
+.row.done .check { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.row.partial .check { border-color: var(--warn); background: linear-gradient(90deg, var(--warn) 50%, transparent 50%); }
+.row .name { flex: 1; min-width: 0; font-size: 17px; }
+.row .name .n { font-weight: 700; margin-right: 2px; font-variant-numeric: tabular-nums; }
+.row.done .name { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
+.row .more { display: block; font-size: 13px; color: var(--warn); }
+.tag {
+  flex: none; font-size: 12px; color: var(--muted); background: var(--card2); border-radius: 6px; padding: 2px 7px;
+}
+.edited { flex: none; display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--warn); }
+.edited button { color: var(--accent); font-size: 12px; padding: 8px 2px; text-decoration: underline; }
+.edit-btn {
+  flex: none; align-self: stretch; padding: 0 14px 0 10px; font-size: 13px; color: var(--faint);
+}
+.edit-btn span { border: 1px solid var(--line); border-radius: 8px; padding: 3px 8px; }
+.edit-btn[aria-expanded="true"] span { color: var(--accent); border-color: var(--accent); }
+.edit-panel {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px 12px;
+  background: var(--card2); border-top: 1px dashed var(--line);
+}
+.edit-panel .stepper { background: var(--bg); }
+.edit-panel .grow { flex: 1; }
+.add-link { display: block; width: 100%; padding: 12px 14px; color: var(--accent); font-size: 15px; }
+.add-form { padding: 12px 14px; display: grid; gap: 10px; border-top: 1px solid var(--line); }
+.add-form .add-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.removed { margin-top: 22px; }
+.removed-toggle {
+  display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 15px; padding: 8px 4px;
+}
+.removed-toggle svg { width: 16px; height: 16px; transition: transform .15s; }
+.removed-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.removed .row { min-height: 50px; padding: 4px 6px 4px 14px; gap: 8px; }
+.removed .row .name { color: var(--muted); font-size: 16px; }
+.removed .why { display: block; font-size: 12px; color: var(--faint); }
+.removed .row button { color: var(--accent); font-size: 14px; padding: 10px 8px; }
+.removed .row button.del { color: var(--danger); }
+
+/* home (minimal) and settings */
+.home-card { display: block; width: 100%; margin-bottom: 14px; }
+.home-card .title { font-size: 19px; font-weight: 650; }
+.home-card .bar { margin-top: 10px; }
+.empty { text-align: center; color: var(--muted); padding: 30px 10px 22px; }
+.empty b { display: block; color: var(--text); font-size: 20px; margin-bottom: 6px; }
+.set h2 {
+  font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 4px 8px;
+}
+.set .card p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+.set .btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.set .btns .btn { flex: 1; }
+.msg { margin: 12px 0 0; font-size: 14px; color: var(--accent); }
+.msg.bad { color: var(--warn); }
+.confirm { margin-top: 12px; border-color: rgba(242, 178, 76, .5); }
+.file-label { position: relative; overflow: hidden; }
+.file-label input { position: absolute; inset: 0; opacity: 0; width: 1px; height: 1px; }
+/*  */
+/*  */
+/*  */
+/* ==== B: trips styles ==== */
+/*  */
+/*  */
+/*  */
+/* ==== C: notes styles ==== */
+/*  */
+/*  */
+/*  */
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+// ==== A: core ====
+// Pack List core: state, saving, the rules that build the list, and the new-trip, checklist and settings screens.
+// SPEC.md is the brief. Data shape: SPEC §4. Never store the built list: buildList(trip) derives it every time.
+
+const KEY = 'pack-list-v1';
+const APP_VERSION = '1.0.0';
+const BAGS = { suitcase: 'Suitcase', backpack: 'Backpack' };
+const LEVELS = { casual: 'Casual', bizcasual: 'Business casual', business: 'Business' };
+const LEVELS_SHORT = { casual: 'Casual', bizcasual: 'Biz casual', business: 'Business' };
+const TRANSPORT = { drive: 'Drive', fly: 'Fly' };
+const WEATHER = { cold: 'Cold', rain: 'Rain', hot: 'Hot' };
+
+// ---- the master list (SPEC §3). Ids are stable forever: never rename one, add a new id instead.
+// c = { a: answers, nights, packedDays }. multi: the count can be more than 1, so the row shows it.
+// beyond: not on the owner's original phone note.
+const anyNight = (a, levels) => a.dressNights.some(l => levels.includes(l));
+const RULES = [
+  { id: 'gym-shirts', name: 'Gym shirts', bag: 'suitcase', multi: true, count: c => c.a.workoutsThere },
+  { id: 'gym-shorts', name: 'Gym shorts', bag: 'suitcase', multi: true, count: c => c.a.workoutsThere },
+  { id: 'gym-shoes', name: 'Gym shoes', bag: 'suitcase', count: c => c.a.workoutsThere > 0 ? 1 : 0 },
+  { id: 'socks', name: 'Socks', bag: 'suitcase', multi: true, count: c => c.packedDays + c.a.workoutsThere },
+  { id: 'underwear', name: 'Underwear', bag: 'suitcase', multi: true, count: c => c.packedDays + c.a.workoutsThere },
+  { id: 'work-shirts', name: 'Merrill shirts', bag: 'suitcase', multi: true, count: c => c.a.workDays },
+  { id: 'casual-shirts', name: 'Casual shirts', bag: 'suitcase', multi: true, count: c => c.nights },
+  { id: 'dress-pants', name: 'Dress pants', bag: 'suitcase',
+    count: c => anyNight(c.a, ['bizcasual', 'business']) ? 1 : 0 },
+  { id: 'dress-jacket', name: 'Dress jacket', bag: 'suitcase', count: c => anyNight(c.a, ['business']) ? 1 : 0 },
+  { id: 'dress-shoes', name: 'Dress shoes', bag: 'suitcase', beyond: true,
+    count: c => anyNight(c.a, ['business']) ? 1 : 0 },
+  { id: 'belt', name: 'Belt', bag: 'suitcase', beyond: true, count: c => anyNight(c.a, ['business']) ? 1 : 0 },
+  { id: 'jeans', name: 'Jeans', bag: 'suitcase', count: () => 1 },
+  { id: 'hat', name: 'Hat', bag: 'suitcase', count: () => 1 },
+  { id: 'toiletries', name: 'Toiletries', bag: 'suitcase', last: true, count: () => 1 },
+  { id: 'ipad', name: 'iPad', bag: 'backpack', last: true, count: () => 1 },
+  { id: 'charging-station', name: 'Charging station', bag: 'backpack', last: true, count: () => 1 },
+  { id: 'airpods', name: 'AirPods', bag: 'backpack', last: true, count: () => 1 },
+  { id: 'computer', name: 'Computer', bag: 'backpack', count: () => 1 },
+  { id: 'mouse', name: 'Mouse', bag: 'backpack', count: () => 1 },
+  { id: 'charger', name: 'Charger', bag: 'backpack', count: () => 1 },
+  { id: 'portable-charger', name: 'Portable charger', bag: 'backpack', count: () => 1 },
+  { id: 'devotional', name: 'Devotional book', bag: 'backpack', count: () => 1 },
+  { id: 'business-cards', name: 'Business cards', bag: 'backpack', count: () => 1 },
+  { id: 'snacks', name: 'Snacks', bag: 'backpack', consumable: true, count: () => 1 },
+  { id: 'usb-c-cable', name: 'Charging cable (USB-C)', bag: 'backpack', count: () => 1 },
+  { id: 'liquids-bag', name: 'Quart bag for liquids', bag: 'suitcase', count: c => c.a.transport === 'fly' ? 1 : 0 },
+  { id: 'warm-jacket', name: 'Warm jacket', bag: 'suitcase', count: c => c.a.weather.includes('cold') ? 1 : 0 },
+  { id: 'gloves', name: 'Gloves', bag: 'suitcase', count: c => c.a.weather.includes('cold') ? 1 : 0 },
+  { id: 'umbrella', name: 'Umbrella', bag: 'backpack', count: c => c.a.weather.includes('rain') ? 1 : 0 },
+  { id: 'sunglasses', name: 'Sunglasses', bag: 'backpack', count: c => c.a.weather.includes('hot') ? 1 : 0 },
+];
+
+// ---- small helpers
+const has = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k);
+const isObj = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+const clone = x => x === undefined ? undefined : JSON.parse(JSON.stringify(x));
+const arr = x => Array.isArray(x) ? x : [];
+const str = x => typeof x === 'string' ? x : '';
+const oneOf = (x, choices, d) => has(choices, x) ? x : d;
+const uniq = xs => xs.filter((x, i) => xs.indexOf(x) === i);
+const strs = x => uniq(arr(x).filter(s => typeof s === 'string' && s));
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function toNum(x) {
+  if (typeof x === 'string' && x.trim() !== '') x = Number(x);
+  return typeof x === 'number' && isFinite(x) ? Math.round(x) : null;
+}
+const int = (x, d) => { const n = toNum(x); return n === null ? d : Math.max(0, n); };
+function newId(prefix) { return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+
+// ---- dates. Always parse YYYY-MM-DD by its parts: new Date('2027-01-30') reads as UTC and can shift a day.
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const pad2 = n => (n < 10 ? '0' : '') + n;
+function parseDate(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
+function dateStr(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+function isDate(s) { return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && dateStr(parseDate(s)) === s; }
+// the local date, unless a test set window.__TODAY
+function todayStr() { return window.__TODAY || dateStr(new Date()); }
+function addDays(s, n) { const d = parseDate(s); d.setDate(d.getDate() + n); return dateStr(d); }
+// whole days from a to b; rounding absorbs the 23- and 25-hour days around daylight saving changes
+function daysBetween(a, b) { return Math.round((parseDate(b) - parseDate(a)) / 86400000); }
+function tripNights(t) { return isDate(t.start) && isDate(t.end) ? Math.max(0, daysBetween(t.start, t.end)) : 0; }
+function nightsLabel(n) { return n === 1 ? '1 night' : n + ' nights'; }
+function fmtDay(s, year) {
+  const d = parseDate(s);
+  return DAY_NAMES[d.getDay()] + ' ' + MONTH_NAMES[d.getMonth()] + ' ' + d.getDate() +
+    (year ? ', ' + d.getFullYear() : '');
+}
+// "Tue Dec 8 – Fri Dec 11 · 3 nights"; the year shows only when it isn't this year
+function fmtRange(start, end) {
+  const y1 = start.slice(0, 4), y2 = end.slice(0, 4), now = todayStr().slice(0, 4);
+  const n = Math.max(0, daysBetween(start, end));
+  const days = n === 0 ? fmtDay(start, y1 !== now)
+    : fmtDay(start, y1 !== y2) + ' – ' + fmtDay(end, y1 !== y2 || y2 !== now);
+  return days + ' · ' + nightsLabel(n);
+}
+
+// ---- state (SPEC §4). Every field B and C use is defined here, with its default in migrate().
+function emptyStanding() { return { add: [], remove: [], delta: {} }; }
+function emptyOverlay() { return { counts: {}, removed: [], extras: [] }; }
+function emptyNotes() { return { forgot: [], unneeded: [], doneAt: null }; }
+// answers for the very first trip
+function firstAnswers(nights) {
+  return { workDays: nights, workoutsThere: nights, leaveDayWorkout: true, dressNights: [], transport: 'drive',
+    weather: [] };
+}
+function freshState() {
+  return { v: 1, trips: [], standing: emptyStanding(), draft: null, view: { name: 'home', tripId: null } };
+}
+let state = freshState();
+// screen-only memory, never saved
+const ui = {
+  banner: '', editing: null, add: null, removedOpen: false, follow: {}, focus: null,
+  restore: null, msg: '', msgBad: false,
+};
+
+// ---- migrate(raw): fills every optional field with its default. Safe on anything, including old saves.
+function migrateExtra(x) {
+  return {
+    id: str(x.id) || newId('x-'), name: str(x.name).trim() || 'Item', bag: oneOf(x.bag, BAGS, 'suitcase'),
+    count: int(x.count, 1), last: x.last === true, consumable: x.consumable === true,
+  };
+}
+function migrateExtras(x) {
+  const out = arr(x).filter(isObj).map(migrateExtra);
+  return out.filter((e, i) => out.findIndex(o => o.id === e.id) === i);
+}
+function migrateCounts(x, signed) {
+  const out = {};
+  if (isObj(x)) for (const k of Object.keys(x)) {
+    const n = toNum(x[k]);
+    if (n !== null && (signed || n >= 0)) out[k] = n;
+  }
+  return out;
+}
+function migrateStanding(x) {
+  x = isObj(x) ? x : {};
+  return { add: migrateExtras(x.add), remove: strs(x.remove), delta: migrateCounts(x.delta, true) };
+}
+function migrateOverlay(x) {
+  x = isObj(x) ? x : {};
+  return { counts: migrateCounts(x.counts), removed: strs(x.removed), extras: migrateExtras(x.extras) };
+}
+function migrateNotes(x) {
+  x = isObj(x) ? x : {};
+  return {
+    forgot: arr(x.forgot).filter(isObj).map(f => ({
+      id: str(f.id) || newId('f-'), text: str(f.text), bag: oneOf(f.bag, BAGS, 'suitcase'), handled: f.handled === true,
+    })),
+    unneeded: arr(x.unneeded).filter(u => isObj(u) && str(u.itemId))
+      .map(u => ({ itemId: u.itemId, handled: u.handled === true })),
+    doneAt: toNum(x.doneAt),
+  };
+}
+function migrateAnswers(x, nights) {
+  x = isObj(x) ? x : {};
+  const d = firstAnswers(nights);
+  return {
+    workDays: int(x.workDays, d.workDays),
+    workoutsThere: int(x.workoutsThere, d.workoutsThere),
+    leaveDayWorkout: typeof x.leaveDayWorkout === 'boolean' ? x.leaveDayWorkout : d.leaveDayWorkout,
+    dressNights: arr(x.dressNights).filter(l => has(LEVELS, l)),
+    transport: oneOf(x.transport, TRANSPORT, d.transport),
+    weather: Object.keys(WEATHER).filter(w => arr(x.weather).includes(w)),
+  };
+}
+function migrateTrip(t) {
+  const start = isDate(t.start) ? t.start : todayStr();
+  const end = isDate(t.end) && t.end >= start ? t.end : start;
+  return {
+    id: str(t.id) || newId('t-'),
+    created: int(t.created, 0),
+    name: str(t.name),
+    start, end,
+    answers: migrateAnswers(t.answers, Math.max(0, daysBetween(start, end))),
+    overlay: migrateOverlay(t.overlay),
+    packed: migrateCounts(t.packed),
+    repacked: migrateCounts(t.repacked),
+    notes: migrateNotes(t.notes),
+    copiedFrom: str(t.copiedFrom) || null,
+    standing: migrateStanding(t.standing),
+  };
+}
+function migrateDraft(d) {
+  const start = isDate(d.start) ? d.start : '', end = isDate(d.end) ? d.end : '';
+  const nights = start && end ? Math.max(0, daysBetween(start, end)) : 0;
+  return {
+    name: str(d.name), start, end, answers: migrateAnswers(d.answers, nights), overlay: migrateOverlay(d.overlay),
+    copiedFrom: str(d.copiedFrom) || null, editingTripId: str(d.editingTripId) || null,
+  };
+}
+function migrate(raw) {
+  const s = isObj(raw) ? raw : {};
+  const trips = arr(s.trips).filter(isObj).map(migrateTrip);
+  const view = isObj(s.view) ? s.view : {};
+  return {
+    v: 1,
+    trips: trips.filter((t, i) => trips.findIndex(o => o.id === t.id) === i),
+    standing: migrateStanding(s.standing),
+    draft: isObj(s.draft) ? migrateDraft(s.draft) : null,
+    view: { name: str(view.name) || 'home', tripId: str(view.tripId) || null },
+  };
+}
+
+// ---- cleanState(s): a copy of a migrated state for saving, without empty or unknown fields.
+// migrate(cleanState(s)) gives back s.
+function filled(x) {
+  if (Array.isArray(x)) return x.length > 0;
+  if (isObj(x)) return Object.keys(x).length > 0;
+  return x !== null && x !== undefined && x !== '' && x !== false;
+}
+function compact(o) {
+  const out = {};
+  for (const k of Object.keys(o)) if (filled(o[k])) out[k] = o[k];
+  return Object.keys(out).length ? out : undefined;
+}
+function cleanExtra(x) {
+  return compact({ id: x.id, name: x.name, bag: x.bag, count: x.count, last: x.last, consumable: x.consumable });
+}
+function cleanOverlay(o) {
+  return compact({ counts: o.counts, removed: o.removed, extras: o.extras.map(cleanExtra) });
+}
+function cleanTrip(t) {
+  const a = t.answers;
+  const out = {
+    id: t.id, created: t.created, start: t.start, end: t.end,
+    answers: compact({ workDays: a.workDays, workoutsThere: a.workoutsThere, leaveDayWorkout: a.leaveDayWorkout,
+      dressNights: a.dressNights, transport: a.transport, weather: a.weather }),
+  };
+  // leaveDayWorkout defaults to true, so a false one must be kept
+  out.answers.leaveDayWorkout = a.leaveDayWorkout;
+  const extra = compact({
+    name: t.name.trim(),
+    overlay: cleanOverlay(t.overlay),
+    packed: compact(t.packed), repacked: compact(t.repacked),
+    notes: compact({
+      forgot: t.notes.forgot.map(f => compact({ id: f.id, text: f.text, bag: f.bag, handled: f.handled })),
+      unneeded: t.notes.unneeded.map(u => compact({ itemId: u.itemId, handled: u.handled })),
+      doneAt: t.notes.doneAt,
+    }),
+    copiedFrom: t.copiedFrom,
+    standing: cleanStanding(t.standing),
+  });
+  return Object.assign(out, extra);
+}
+function cleanStanding(st) {
+  return compact({ add: st.add.map(cleanExtra), remove: st.remove, delta: st.delta });
+}
+function cleanDraft(d) {
+  const out = {
+    name: d.name, start: d.start, end: d.end, answers: clone(d.answers),
+    overlay: cleanOverlay(d.overlay),
+    copiedFrom: d.copiedFrom, editingTripId: d.editingTripId,
+  };
+  const c = compact(out);
+  c.answers = out.answers;
+  return c;
+}
+function cleanState(s) {
+  const out = { v: 1, trips: s.trips.map(cleanTrip) };
+  const st = cleanStanding(s.standing);
+  if (st) out.standing = st;
+  if (s.draft) out.draft = cleanDraft(s.draft);
+  if (s.view && s.view.name && s.view.name !== 'home') {
+    out.view = s.view.tripId ? { name: s.view.name, tripId: s.view.tripId } : { name: s.view.name };
+  }
+  return out;
+}
+
+// ---- saving and loading
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(cleanState(state))); }
+  catch (e) { ui.banner = 'Pack List could not save on this phone (' + (e && e.name || 'error') + ').'; }
+}
+// A save that fails to parse is copied to pack-list-v1-corrupt, and the app starts fresh with a banner.
+function loadState() {
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch (e) { return freshState(); }
+  if (raw === null) return freshState();
+  try {
+    const parsed = JSON.parse(raw);
+    if (!isObj(parsed)) throw new Error('not a saved list');
+    return migrate(parsed);
+  } catch (e) {
+    const s = freshState();
+    let kept = false;
+    try { localStorage.setItem(KEY + '-corrupt', raw); kept = true; } catch (e2) { /* storage full */ }
+    if (kept) {
+      try { localStorage.setItem(KEY, JSON.stringify(cleanState(s))); } catch (e3) { /* next save retries */ }
+    }
+    ui.banner = kept
+      ? 'Your saved trips could not be read, so Pack List started fresh. A copy of the old data is kept on this phone.'
+      : 'Your saved trips could not be read, so Pack List started fresh.';
+    return s;
+  }
+}
+
+// ---- building the list: rules → trip.standing (remove, delta, add) → overlay (counts, removed, extras)
+// → drop zero counts → group. Reads only the trip's own standing snapshot, never state.standing.
+function extraItem(x, source) {
+  return { id: x.id, name: x.name, bag: x.bag, count: x.count, last: !!x.last, consumable: !!x.consumable,
+    multi: false, extra: source };
+}
+function buildList(trip) {
+  const a = trip.answers, nights = tripNights(trip);
+  const c = { a, nights, packedDays: nights };
+  const st = trip.standing || emptyStanding(), ov = trip.overlay || emptyOverlay();
+  let items = RULES.map(r => ({
+    id: r.id, name: r.name, bag: r.bag, count: Math.max(0, r.count(c) | 0), last: !!r.last,
+    consumable: !!r.consumable, multi: !!r.multi, extra: null,
+  }));
+  const removedBy = {};
+  st.remove.forEach(id => { removedBy[id] = 'standing'; });
+  items.forEach(it => { if (has(st.delta, it.id)) it.count = Math.max(0, it.count + st.delta[it.id]); });
+  st.add.forEach(x => items.push(extraItem(x, 'standing')));
+  ov.extras.forEach(x => items.push(extraItem(x, 'trip')));
+  items = items.filter((it, i) => items.findIndex(o => o.id === it.id) === i);
+  items.forEach(it => {
+    it.base = it.count;
+    // a count override is absolute, but it never brings back an item the rules left out
+    it.edited = it.extra !== 'trip' && it.base > 0 && has(ov.counts, it.id) && ov.counts[it.id] !== it.base;
+    if (it.edited) it.count = Math.max(0, ov.counts[it.id]);
+    it.label = (it.multi || it.count > 1) ? it.count + ' ' + it.name : it.name;
+  });
+  ov.removed.forEach(id => { if (!removedBy[id]) removedBy[id] = 'trip'; });
+  items = items.filter(it => it.count > 0);
+  const live = items.filter(it => !removedBy[it.id]);
+  const bagOrder = Object.keys(BAGS);
+  const lastItems = live.filter(it => it.last).sort((x, y) => bagOrder.indexOf(x.bag) - bagOrder.indexOf(y.bag));
+  const groups = [];
+  if (lastItems.length) groups.push({ key: 'last', title: lastTitle(trip), items: lastItems });
+  bagOrder.forEach(bag => groups.push({ key: bag, title: BAGS[bag],
+    items: live.filter(it => !it.last && it.bag === bag) }));
+  const removed = items.filter(it => removedBy[it.id])
+    .map(it => Object.assign({}, it, { removedBy: removedBy[it.id] }));
+  return { groups, removed };
+}
+function lastTitle(trip) { return trip.answers.leaveDayWorkout ? 'Pack after the gym' : 'Pack the morning you leave'; }
+function listItems(list) { return list.groups.reduce((all, g) => all.concat(g.items), []); }
+function isPacked(map, it) { return (map[it.id] || 0) >= it.count; }
+// { done, total } for the trip's packing ticks
+function tripProgress(trip, list) {
+  const items = listItems(list || buildList(trip));
+  return { done: items.filter(it => isPacked(trip.packed, it)).length, total: items.length };
+}
+function tripTitle(trip) {
+  return trip.name.trim() || (isDate(trip.start) ? fmtDay(trip.start).slice(4) + ' trip' : 'Trip');
+}
+function findTrip(id) { return state.trips.find(t => t.id === id) || null; }
+function answersSummary(a) {
+  const parts = [a.workDays + ' work day' + (a.workDays === 1 ? '' : 's'),
+    a.workoutsThere + ' workout' + (a.workoutsThere === 1 ? '' : 's')];
+  if (a.dressNights.length) parts.push(a.dressNights.map(l => LEVELS[l]).join(', ') + ' night' +
+    (a.dressNights.length === 1 ? '' : 's'));
+  parts.push(TRANSPORT[a.transport]);
+  parts.push(a.weather.length ? a.weather.map(w => WEATHER[w]).join(', ') : 'Mild');
+  return parts.join(' · ');
+}
+
+// ---- drafts and making a trip
+// fit the answers to the trip length: work days and workouts at most one per day, dress nights at most one per night
+function fitAnswers(a, nights) {
+  a.workDays = Math.min(a.workDays, nights + 1);
+  a.workoutsThere = Math.min(a.workoutsThere, nights + 1);
+  a.dressNights = a.dressNights.slice(0, nights);
+  return a;
+}
+function draftNights(d) { return isDate(d.start) && isDate(d.end) ? daysBetween(d.start, d.end) : null; }
+function draftValid(d) { const n = draftNights(d); return n !== null && n >= 0; }
+// Builds a full draft from a partial one. New trips take the most recent trip's answers, without its dates.
+function makeDraft(p) {
+  p = isObj(p) ? p : {};
+  const editing = p.editingTripId ? findTrip(p.editingTripId) : null;
+  const src = editing || {};
+  const like = findTrip(p.copiedFrom) || state.trips[0] || null;
+  const start = isDate(p.start) ? p.start : src.start || todayStr();
+  const end = isDate(p.end) ? p.end : src.end || addDays(start, like ? tripNights(like) : 3);
+  const nights = Math.max(0, daysBetween(start, end));
+  let answers;
+  if (isObj(p.answers)) answers = migrateAnswers(p.answers, nights);
+  else if (editing) answers = clone(editing.answers);
+  else if (like) answers = clone(like.answers);
+  else answers = firstAnswers(nights);
+  return {
+    name: str(p.name) || str(src.name), start, end, answers: fitAnswers(answers, nights),
+    overlay: migrateOverlay(p.overlay), copiedFrom: str(p.copiedFrom) || null,
+    editingTripId: editing ? editing.id : null,
+  };
+}
+// The only way into the new-trip screen: New trip, Edit answers and B's Copy all call this.
+function openNewTrip(partial) {
+  state.draft = makeDraft(partial);
+  const firstEver = !state.draft.editingTripId && !(partial && partial.answers) && !state.trips.length;
+  // until touched, work days follow the number of nights (and workouts too, on the very first trip)
+  ui.follow = { workDays: !state.draft.editingTripId, workoutsThere: firstEver };
+  go('newTrip', state.draft.editingTripId);
+}
+// Make my list: creates the trip (snapshotting standing changes) or writes edited answers back.
+function commitDraft() {
+  const d = state.draft;
+  if (!d || !draftValid(d)) return null;
+  fitAnswers(d.answers, draftNights(d));
+  let trip = d.editingTripId ? findTrip(d.editingTripId) : null;
+  if (trip) {
+    // answers only: ticks, overlay and the standing snapshot stay as they were
+    Object.assign(trip, { name: d.name.trim(), start: d.start, end: d.end, answers: clone(d.answers) });
+  } else {
+    trip = migrateTrip({
+      id: newId('t-'), created: Date.now(), name: d.name.trim(), start: d.start, end: d.end,
+      answers: clone(d.answers), overlay: clone(d.overlay), copiedFrom: d.copiedFrom,
+      standing: clone(state.standing),
+    });
+    state.trips.unshift(trip);
+  }
+  state.draft = null;
+  go('trip', trip.id);
+  return trip;
+}
+
+// ---- router and events. Screens return HTML; one delegated listener per event type.
+const SCREENS = {};
+const ACTIONS = {};
+const INPUTS = {};   // data-input="name" fires on input, data-change="name" on change: INPUTS[name](el, event)
+function render() {
+  const app = document.getElementById('app');
+  const v = state.view;
+  if (!SCREENS[v.name] || (v.name === 'trip' && !findTrip(v.tripId)) || (v.name === 'newTrip' && !state.draft)) {
+    state.view = { name: 'home', tripId: null };
+  }
+  try {
+    app.innerHTML = bannerHtml() + SCREENS[state.view.name]();
+  } catch (e) {
+    console.error(e);
+    app.innerHTML = topbar('Pack List') + '<main class="wrap"><div class="card"><p>Something went wrong showing this ' +
+      'screen. Your trips are still saved.</p><button class="btn" data-act="goHome">Go to home</button></div></main>';
+  }
+  if (ui.focus) {
+    const f = app.querySelector(ui.focus);
+    ui.focus = null;
+    if (f) f.focus();
+  }
+}
+function go(name, tripId) {
+  state.view = { name, tripId: tripId || null };
+  ui.editing = null; ui.add = null; ui.msg = ''; ui.restore = null;
+  save();
+  render();
+  window.scrollTo(0, 0);
+}
+function update() { save(); render(); }
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el || el.disabled) return;
+  const fn = ACTIONS[el.dataset.act];
+  if (fn) { e.preventDefault(); fn(el, e); }
+});
+function onInput(attr) {
+  return e => {
+    const el = e.target.closest && e.target.closest('[' + attr + ']');
+    const fn = el && INPUTS[el.getAttribute(attr)];
+    if (fn) fn(el, e);
+  };
+}
+document.addEventListener('input', onInput('data-input'));
+document.addEventListener('change', onInput('data-change'));
+// Enter in a field with data-enter="action" runs that action
+document.addEventListener('keydown', e => {
+  const el = e.target.closest && e.target.closest('[data-enter]');
+  if (e.key === 'Enter' && el && ACTIONS[el.dataset.enter]) { e.preventDefault(); ACTIONS[el.dataset.enter](el, e); }
+});
+
+// ---- shared markup
+const ICONS = {
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" ' +
+    'stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
+    'stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="' +
+    'M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1' +
+    ' 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.' +
+    '1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 ' +
+    '0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0' +
+    'v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V' +
+    '9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z' +
+    '"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" ' +
+    'stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" ' +
+    'stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
+};
+function topbar(title, left, right) {
+  return '<header class="top"><div>' + (left || '') + '</div><h1>' + esc(title) + '</h1><div class="end">' +
+    (right || '') + '</div></header>';
+}
+function backBtn(act, label, id) {
+  return '<button class="back" data-act="' + act + '"' + (id ? ' data-id="' + esc(id) + '"' : '') + '>' +
+    ICONS.back + '<span>' + esc(label) + '</span></button>';
+}
+function gearBtn() {
+  return '<button class="icon-btn" data-act="openSettings" aria-label="Settings">' + ICONS.gear + '</button>';
+}
+function bannerHtml() {
+  if (!ui.banner) return '';
+  return '<div class="banner" role="alert"><p>' + esc(ui.banner) + '</p>' +
+    '<button data-act="dismissBanner">OK</button></div>';
+}
+function stepper(act, id, value, min, max, label) {
+  return '<div class="stepper" role="group" aria-label="' + esc(label || id) + '">' +
+    '<button data-act="' + act + '" data-id="' + esc(id) + '" data-arg="-1" aria-label="Fewer"' +
+    (value <= min ? ' disabled' : '') + '>−</button><output>' + value + '</output>' +
+    '<button data-act="' + act + '" data-id="' + esc(id) + '" data-arg="1" aria-label="More"' +
+    (value >= max ? ' disabled' : '') + '>+</button></div>';
+}
+// segmented buttons; current is a value, or an array of values for a multi-select
+function seg(act, id, options, current) {
+  return '<div class="seg" role="group">' + Object.keys(options).map(k => {
+    const on = Array.isArray(current) ? current.includes(k) : current === k;
+    return '<button data-act="' + act + '" data-id="' + esc(id) + '" data-arg="' + k + '" aria-pressed="' + on + '">' +
+      esc(options[k]) + '</button>';
+  }).join('') + '</div>';
+}
+function progressBar(p) {
+  const pct = p.total ? Math.round(100 * p.done / p.total) : 0;
+  return '<div class="bar" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100">' +
+    '<span style="width:' + pct + '%"></span></div>';
+}
+
+// ---- screen: new trip / questions (also Edit answers)
+SCREENS.newTrip = function () {
+  const d = state.draft, a = d.answers, editing = !!d.editingTripId;
+  const n = draftNights(d), ok = draftValid(d), nn = ok ? n : 0;
+  const range = n === null ? '<p class="hint err">Pick both dates.</p>'
+    : n < 0 ? '<p class="hint err">The return date is before the leave date.</p>'
+      : '<div class="range">' + esc(fmtRange(d.start, d.end)) + '</div>';
+  const nights = a.dressNights.map((l, i) => '<div class="night"><span>Night ' + (i + 1) + '</span>' +
+    seg('dressLevel', String(i), LEVELS_SHORT, l) + '</div>').join('');
+  return topbar(editing ? 'Edit answers' : 'New trip', backBtn('cancelDraft', 'Cancel')) +
+    '<main class="wrap form">' +
+    '<div class="block"><label class="label" for="f-name">Where to?</label>' +
+    '<input id="f-name" class="text-in" type="text" data-input="draftName" data-enter="blur" maxlength="60" ' +
+    'autocomplete="off" placeholder="Optional, e.g. Denver" value="' + esc(d.name) + '" style="margin-top:6px"></div>' +
+    '<div class="block"><span class="label">Dates</span><div class="dates">' +
+    '<label>Leave<input class="date-in" type="date" data-change="draftStart" value="' + esc(d.start) + '"></label>' +
+    '<label>Return<input class="date-in" type="date" data-change="draftEnd" value="' + esc(d.end) + '"' +
+    (d.start ? ' min="' + esc(d.start) + '"' : '') + '></label></div>' + range + '</div>' +
+    '<div class="q"><span class="label">Work days there</span>' +
+    stepper('draftStep', 'workDays', a.workDays, 0, nn + 1, 'Work days') + '</div>' +
+    '<div class="q"><span class="label">Working out the morning you leave?</span>' +
+    seg('draftLeave', 'leave', { yes: 'Yes', no: 'No' }, a.leaveDayWorkout ? 'yes' : 'no') + '</div>' +
+    '<div class="q"><span class="label">Workouts there<span class="sub">Hotel gym</span></span>' +
+    stepper('draftStep', 'workoutsThere', a.workoutsThere, 0, nn + 1, 'Workouts') + '</div>' +
+    '<div class="block"><div class="q" style="padding:0"><span class="label">Dress-up nights</span>' +
+    stepper('draftStep', 'dressNights', a.dressNights.length, 0, nn, 'Dress-up nights') + '</div>' +
+    (nights ? '<div class="nights">' + nights + '</div>' : '') + '</div>' +
+    '<div class="q"><span class="label">Getting there</span>' +
+    seg('draftTransport', 'transport', TRANSPORT, a.transport) + '</div>' +
+    '<div class="q"><span class="label">Weather<span class="sub">' +
+    (a.weather.length ? 'Any that apply' : 'None picked: mild') + '</span></span>' +
+    seg('draftWeather', 'weather', WEATHER, a.weather) + '</div>' +
+    (editing ? '' : suggestionsHtml(d)) +
+    '<button class="btn primary big make" data-act="makeList"' + (ok ? '' : ' disabled') + '>' +
+    (editing ? 'Update my list' : 'Make my list') + '</button>' +
+    '</main>';
+};
+// after a date change: keep following nights where asked, then fit the answers to the new length
+function afterDates(d) {
+  const n = draftNights(d);
+  if (n === null || n < 0) return;
+  if (ui.follow.workDays) d.answers.workDays = n;
+  if (ui.follow.workoutsThere) d.answers.workoutsThere = n;
+  fitAnswers(d.answers, n);
+}
+INPUTS.draftName = el => { state.draft.name = el.value; save(); };
+INPUTS.draftStart = el => {
+  const d = state.draft, old = draftValid(d) ? draftNights(d) : null;
+  d.start = isDate(el.value) ? el.value : '';
+  // moving the leave date keeps the same number of nights
+  if (d.start && old !== null) d.end = addDays(d.start, old);
+  afterDates(d);
+  update();
+};
+INPUTS.draftEnd = el => {
+  const d = state.draft;
+  d.end = isDate(el.value) ? el.value : '';
+  afterDates(d);
+  update();
+};
+ACTIONS.blur = el => el.blur();
+ACTIONS.draftStep = el => {
+  const d = state.draft, a = d.answers, field = el.dataset.id, delta = Number(el.dataset.arg);
+  const n = draftValid(d) ? draftNights(d) : 0;
+  if (field === 'dressNights') {
+    // a new night copies the night before it, or Business for the first
+    if (delta > 0 && a.dressNights.length < n) a.dressNights.push(a.dressNights.slice(-1)[0] || 'business');
+    if (delta < 0) a.dressNights.pop();
+  } else {
+    a[field] = Math.max(0, Math.min(n + 1, a[field] + delta));
+    ui.follow[field] = false;
+  }
+  update();
+};
+ACTIONS.draftLeave = el => { state.draft.answers.leaveDayWorkout = el.dataset.arg === 'yes'; update(); };
+ACTIONS.dressLevel = el => { state.draft.answers.dressNights[Number(el.dataset.id)] = el.dataset.arg; update(); };
+ACTIONS.draftTransport = el => { state.draft.answers.transport = el.dataset.arg; update(); };
+ACTIONS.draftWeather = el => {
+  const a = state.draft.answers, w = el.dataset.arg;
+  const on = a.weather.includes(w) ? a.weather.filter(x => x !== w) : a.weather.concat(w);
+  a.weather = Object.keys(WEATHER).filter(k => on.includes(k));
+  update();
+};
+ACTIONS.makeList = () => { commitDraft(); };
+ACTIONS.cancelDraft = () => {
+  const id = state.draft && state.draft.editingTripId;
+  state.draft = null;
+  if (id && findTrip(id)) go('trip', id); else go('home');
+};
+ACTIONS.newTrip = () => openNewTrip({});
+ACTIONS.editAnswers = el => openNewTrip({ editingTripId: el.dataset.id });
+
+// ---- screen: checklist
+function curTrip() { return findTrip(state.view.tripId); }
+function itemIn(trip, id) {
+  const list = buildList(trip);
+  return listItems(list).find(it => it.id === id) || list.removed.find(it => it.id === id) || null;
+}
+function rowHtml(trip, it, showBag) {
+  const got = trip.packed[it.id] || 0, done = got >= it.count, more = done ? 0 : got > 0 ? it.count - got : 0;
+  const open = ui.editing === it.id;
+  const name = (it.multi || it.count > 1 ? '<span class="n">' + it.count + '</span> ' : '') + esc(it.name);
+  let h = '<li class="row' + (done ? ' done' : '') + (more ? ' partial' : '') + '" data-item="' + esc(it.id) + '">' +
+    '<button class="tick" data-act="tick" data-id="' + esc(it.id) + '" aria-pressed="' + done + '">' +
+    '<span class="check">' + (done ? ICONS.check : '') + '</span>' +
+    '<span class="name">' + name + (more ? '<span class="more">pack ' + more + ' more</span>' : '') + '</span>' +
+    (showBag ? '<span class="tag">' + BAGS[it.bag] + '</span>' : '') + '</button>' +
+    (it.edited ? '<span class="edited">edited<button data-act="resetCount" data-id="' + esc(it.id) +
+      '">reset</button></span>' : '') +
+    '<button class="edit-btn" data-act="editItem" data-id="' + esc(it.id) + '" aria-expanded="' + open +
+    '" aria-label="Edit ' + esc(it.name) + '"><span>edit</span></button></li>';
+  if (open) {
+    h += '<li class="edit-panel" data-panel="' + esc(it.id) + '">' +
+      stepper('countStep', it.id, it.count, 1, 99, 'How many') + '<span class="grow"></span>' +
+      '<button class="btn ghost danger" data-act="removeItem" data-id="' + esc(it.id) + '">Remove</button>' +
+      '<button class="btn" data-act="editItem" data-id="' + esc(it.id) + '">Done</button></li>';
+  }
+  return h;
+}
+function addHtml(key) {
+  const a = ui.add;
+  if (!a || a.group !== key) {
+    return '<li><button class="add-link" data-act="addOpen" data-arg="' + key + '">+ Add an item</button></li>';
+  }
+  return '<li class="add-form">' +
+    '<input class="text-in" type="text" data-input="addName" data-enter="addSave" maxlength="60" autocomplete="off" ' +
+    'placeholder="' + (key === 'last' ? 'Something to pack last' : 'Item name') + '" value="' + esc(a.name) + '">' +
+    '<div class="add-row">' + seg('addBag', 'bag', BAGS, a.bag) +
+    stepper('addStep', 'count', a.count, 1, 99, 'How many') + '</div>' +
+    '<div class="add-row"><span class="hint">Just for this trip</span><span>' +
+    '<button class="btn ghost" data-act="addCancel">Cancel</button> ' +
+    '<button class="btn primary" data-act="addSave">Add</button></span></div></li>';
+}
+function groupHtml(trip, g) {
+  const left = g.items.filter(it => !isPacked(trip.packed, it)).length;
+  return '<section class="group ' + g.key + '" data-group="' + g.key + '"><h2><span>' + esc(g.title) + '</span>' +
+    (g.items.length ? '<span class="left' + (left ? '' : ' all') + '">' + (left ? left + ' left' : 'all packed') +
+      '</span>' : '') + '</h2>' +
+    '<ul class="rows">' + g.items.map(it => rowHtml(trip, it, g.key === 'last')).join('') + addHtml(g.key) +
+    '</ul></section>';
+}
+function removedHtml(trip, removed) {
+  if (!removed.length) return '';
+  const open = ui.removedOpen;
+  return '<section class="removed"><button class="removed-toggle" data-act="toggleRemoved" aria-expanded="' + open +
+    '">' + ICONS.chevron + 'Removed (' + removed.length + ')</button>' +
+    (open ? '<ul class="rows">' + removed.map(it => '<li class="row" data-removed="' + esc(it.id) + '">' +
+      '<span class="name">' + esc(it.label) + '<span class="why">' +
+      (it.removedBy === 'standing' ? 'always skipped' : 'removed from this trip') + '</span></span>' +
+      (it.extra === 'trip'
+        ? '<button class="del" data-act="deleteExtra" data-id="' + esc(it.id) + '">delete</button>' : '') +
+      '<button data-act="putBack" data-id="' + esc(it.id) + '">put back</button></li>').join('') + '</ul>' : '') +
+    '</section>';
+}
+SCREENS.trip = function () {
+  const trip = curTrip(), list = buildList(trip), p = tripProgress(trip, list);
+  return topbar(tripTitle(trip), backBtn('goHome', 'Trips'), gearBtn()) +
+    '<main class="wrap"><section class="trip-head">' +
+    '<div class="when"><b>' + esc(fmtRange(trip.start, trip.end)) + '</b>' +
+    '<button class="link" data-act="editAnswers" data-id="' + esc(trip.id) + '">Edit answers</button></div>' +
+    '<div class="sum">' + esc(answersSummary(trip.answers)) + '</div>' +
+    progressBar(p) + '<div class="bar-label"><b>' + p.done + '</b> of <b>' + p.total + '</b> packed</div></section>' +
+    tripActionsC(trip) + tripActionsB(trip) +
+    list.groups.map(g => groupHtml(trip, g)).join('') + removedHtml(trip, list.removed) + '</main>';
+};
+// a tick records how many were packed; tapping a row that needs more packs the rest
+ACTIONS.tick = el => {
+  const trip = curTrip(), it = itemIn(trip, el.dataset.id);
+  if (!it) return;
+  if (isPacked(trip.packed, it)) delete trip.packed[it.id]; else trip.packed[it.id] = it.count;
+  update();
+};
+ACTIONS.editItem = el => { ui.editing = ui.editing === el.dataset.id ? null : el.dataset.id; ui.add = null; render(); };
+ACTIONS.countStep = el => {
+  const trip = curTrip(), it = itemIn(trip, el.dataset.id);
+  if (!it) return;
+  const n = Math.max(1, it.count + Number(el.dataset.arg));
+  const extra = trip.overlay.extras.find(x => x.id === it.id);
+  if (extra) extra.count = n;
+  else if (n === it.base) delete trip.overlay.counts[it.id];
+  else trip.overlay.counts[it.id] = n;
+  update();
+};
+ACTIONS.resetCount = el => { delete curTrip().overlay.counts[el.dataset.id]; update(); };
+ACTIONS.removeItem = el => {
+  const ov = curTrip().overlay;
+  if (!ov.removed.includes(el.dataset.id)) ov.removed.push(el.dataset.id);
+  ui.editing = null;
+  update();
+};
+// put back undoes a trip removal, and a standing one for this trip only (its own snapshot)
+ACTIONS.putBack = el => {
+  const trip = curTrip(), id = el.dataset.id;
+  trip.overlay.removed = trip.overlay.removed.filter(x => x !== id);
+  trip.standing.remove = trip.standing.remove.filter(x => x !== id);
+  update();
+};
+ACTIONS.deleteExtra = el => {
+  const trip = curTrip(), id = el.dataset.id;
+  trip.overlay.extras = trip.overlay.extras.filter(x => x.id !== id);
+  trip.overlay.removed = trip.overlay.removed.filter(x => x !== id);
+  delete trip.overlay.counts[id];
+  delete trip.packed[id];
+  delete trip.repacked[id];
+  update();
+};
+ACTIONS.toggleRemoved = () => { ui.removedOpen = !ui.removedOpen; render(); };
+ACTIONS.addOpen = el => {
+  const key = el.dataset.arg;
+  ui.add = { group: key, bag: key === 'backpack' ? 'backpack' : 'suitcase', count: 1, name: '' };
+  ui.editing = null;
+  ui.focus = '[data-input="addName"]';
+  render();
+};
+INPUTS.addName = el => { if (ui.add) ui.add.name = el.value; };
+ACTIONS.addBag = el => { ui.add.bag = el.dataset.arg; render(); };
+ACTIONS.addStep = el => { ui.add.count = Math.max(1, Math.min(99, ui.add.count + Number(el.dataset.arg))); render(); };
+ACTIONS.addCancel = () => { ui.add = null; render(); };
+ACTIONS.addSave = () => {
+  const a = ui.add, name = a ? a.name.trim() : '';
+  if (!name) { ui.focus = '[data-input="addName"]'; render(); return; }
+  curTrip().overlay.extras.push({ id: newId('x-'), name, bag: a.bag, count: a.count, last: a.group === 'last',
+    consumable: false });
+  ui.add = null;
+  update();
+};
+ACTIONS.openTrip = el => go('trip', el.dataset.id);
+ACTIONS.goHome = () => go('home');
+ACTIONS.openSettings = () => go('settings');
+ACTIONS.dismissBanner = () => { ui.banner = ''; render(); };
+// B fills copyTrip(id); any data-act="copyTrip" button reaches it
+ACTIONS.copyTrip = el => copyTrip(el.dataset.id);
+
+// ---- screen: settings, with backup and restore
+SCREENS.settings = function () {
+  const r = ui.restore, n = state.trips.length;
+  return topbar('Settings', backBtn('goHome', 'Back')) + '<main class="wrap set">' +
+    '<h2>Backup</h2><div class="card"><p>Your trips are saved on this phone only. Save a backup file now and then, ' +
+    'so you can restore them on a new phone.</p><div class="btns">' +
+    '<button class="btn primary" data-act="backup">Back up</button>' +
+    '<label class="btn file-label">Restore<input type="file" accept="application/json,.json" ' +
+    'data-change="restoreFile"></label></div>' +
+    (r ? '<div class="card confirm"><p>Replace your ' + n + ' trip' + (n === 1 ? '' : 's') + ' with the ' +
+      r.state.trips.length + ' trip' + (r.state.trips.length === 1 ? '' : 's') + ' in ' + esc(r.name) +
+      '? Your current data is kept on this phone as a safety copy.</p><div class="btns">' +
+      '<button class="btn" data-act="restoreCancel">Cancel</button>' +
+      '<button class="btn primary" data-act="restoreConfirm">Replace</button></div></div>' : '') +
+    (ui.msg ? '<p class="msg' + (ui.msgBad ? ' bad' : '') + '" role="status">' + esc(ui.msg) + '</p>' : '') +
+    '</div>' + settingsExtrasC() +
+    '<h2>About</h2><div class="card"><p style="margin:0">Pack List v' + APP_VERSION + '. A packing checklist for ' +
+    'work trips. Works offline; nothing leaves this phone unless you back it up.</p></div>' +
+    '</main>';
+};
+function backupName() { return 'pack-list-backup-' + todayStr() + '.json'; }
+function downloadFile(text, name) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+ACTIONS.backup = async () => {
+  const text = JSON.stringify(cleanState(state), null, 1), name = backupName();
+  ui.msgBad = false;
+  let file = null;
+  try { file = new File([text], name, { type: 'application/json' }); } catch (e) { file = null; }
+  if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'Pack List backup' });
+      ui.msg = 'Backup shared.';
+      render();
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+  }
+  downloadFile(text, name);
+  ui.msg = 'Backup saved as ' + name + '.';
+  render();
+};
+INPUTS.restoreFile = async el => {
+  const file = el.files && el.files[0];
+  el.value = '';
+  if (!file) return;
+  let parsed = null;
+  try { parsed = JSON.parse(await file.text()); } catch (e) { parsed = null; }
+  if (!isObj(parsed) || !Array.isArray(parsed.trips)) {
+    ui.restore = null; ui.msg = 'That file is not a Pack List backup.'; ui.msgBad = true;
+  } else {
+    ui.restore = { state: migrate(parsed), name: file.name }; ui.msg = '';
+  }
+  render();
+};
+ACTIONS.restoreCancel = () => { ui.restore = null; render(); };
+ACTIONS.restoreConfirm = () => {
+  const r = ui.restore;
+  if (!r) return;
+  try { localStorage.setItem(KEY + '-before-restore', JSON.stringify(cleanState(state))); }
+  catch (e) { ui.msg = 'Could not keep a safety copy, so nothing was restored.'; ui.msgBad = true; render(); return; }
+  state = r.state;
+  state.draft = null;
+  go('settings');
+  ui.msg = 'Restored ' + state.trips.length + ' trip' + (state.trips.length === 1 ? '' : 's') + '.';
+  ui.msgBad = false;
+  render();
+};
+
+// ---- test helpers (SPEC §6): used by tests/run.js, harmless in the app
+window.__reset = () => {
+  state = freshState();
+  Object.assign(ui, { banner: '', editing: null, add: null, removedOpen: false, follow: {}, restore: null, msg: '' });
+  save();
+  render();
+};
+window.__today = s => { window.__TODAY = s; render(); };
+// Creates a trip through the same path as Make my list. partialAnswers may carry start and end;
+// extra holds draft fields (name, overlay, copiedFrom) and trip fields set after creation (packed, notes, ...).
+window.__trip = (partialAnswers, extra) => {
+  const p = Object.assign({}, partialAnswers), x = Object.assign({}, extra);
+  const start = p.start, end = p.end;
+  delete p.start; delete p.end;
+  const base = makeDraft({ start, end, copiedFrom: x.copiedFrom });
+  state.draft = makeDraft({ start: base.start, end: base.end, answers: Object.assign(base.answers, p),
+    name: x.name, overlay: x.overlay, copiedFrom: x.copiedFrom });
+  ['name', 'overlay', 'copiedFrom'].forEach(k => delete x[k]);
+  let trip = commitDraft();
+  if (Object.keys(x).length) {
+    const i = state.trips.indexOf(trip);
+    trip = state.trips[i] = migrateTrip(Object.assign(clone(trip), x));
+    update();
+  }
+  return trip;
+};
+//
+//
+//
+// ==== B: trips ====
+// Stubs that B (Trips) replaces: the home screen, trip actions on the checklist and copying a trip.
+SCREENS.home = function () {
+  const t = state.trips[0];
+  let h = topbar('Pack List', '', gearBtn()) + '<main class="wrap">';
+  if (t) {
+    const p = tripProgress(t);
+    h += '<button class="card home-card" data-act="openTrip" data-id="' + esc(t.id) + '">' +
+      '<div class="title">' + esc(tripTitle(t)) + '</div>' +
+      '<div class="muted">' + esc(fmtRange(t.start, t.end)) + '</div>' +
+      progressBar(p) + '<div class="bar-label">' + p.done + ' of ' + p.total + ' packed</div></button>';
+  } else {
+    h += '<div class="empty"><b>Ready for a trip?</b>Answer a few questions and get your packing list.</div>';
+  }
+  return h + '<button class="btn primary big" data-act="newTrip">New trip</button></main>';
+};
+function tripActionsB(trip) { return ''; }
+function copyTrip(id) {}
+//
+//
+//
+// ==== C: notes ====
+// Stubs that C (Notes) replaces: the after-trip card, suggestions on the new-trip screen and settings extras.
+function tripActionsC(trip) { return ''; }
+function suggestionsHtml(draft) { return ''; }
+function settingsExtrasC() { return ''; }
+//
+//
+//
+// ==== boot ====
+state = loadState();
+render();
+if (/^https?:$/.test(location.protocol) && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>

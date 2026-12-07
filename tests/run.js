@@ -2566,9 +2566,14 @@ test('catalog: quiz lists exactly the questions each when reads, and every optio
 // questions nothing reads yet. Amendment 6: one line per chat; each chat empties only its own line. Empty at merge.
 const f_PENDING_HR = [];
 const f_PENDING_BC = [];
-// Amendment 7: the kid questions count on a kid's tab (chat K2 writes the rows that read them and empties this line)
-const f_PENDING_K2 = ['kd_diapers', 'kd_feeding', 'kd_naps', 'kd_carseat'];
-const f_PENDING = f_PENDING_HR.concat(f_PENDING_BC, f_PENDING_K2);
+// Amendment 7: kid questions, checked by their own tests on a kid's tab (k_) or in the catalog (cq_). Each chat empties
+// only its own line; the lines are kept apart so the two merges don't touch.
+const f_PENDING_K2 = ['kd_diapers', 'kd_feeding'];   // chat K2: kids' rows read them
+//
+//
+//
+const f_PENDING_C7 = ['kd_naps', 'kd_carseat'];      // chat C7: suggestions read them
+const f_PENDING = f_PENDING_HR.concat(f_PENDING_BC, f_PENDING_K2, f_PENDING_C7);
 // an answer unlocks a suggestion, changes its count, or (Amendment 6) changes a row of the built list on either profile
 test('catalog: every quiz question unlocks at least one entry or list row for some answer', async ({ page }) => {
   const r = await page.evaluate(f_PENDING => {

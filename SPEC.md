@@ -277,3 +277,92 @@ self.addEventListener("fetch", e => {
 ### A4. B and C impacts
 - **Copy (B)** carries `answers.bags`, `overlay.bags` and `place`.
 - **Repack (B)** groups follow the trip's bags.
+
+---
+
+## Amendment 2 (owner's answers on 2026-12-07, after v1 went live; this overrides anything above it)
+
+**Privacy rule (hard):** the owner's medicines and supplements live **only on their phone**. No medicine, supplement or
+drug name may appear anywhere in this repo: code, tests, fixtures, comments, SPEC, CLAUDE.md, commit messages. Tests
+use made-up names such as "Allergy spray" or "Weekly dose". The owner gets their personal list as a setup code (B4).
+
+### B1. Work tech goes in the carry-on when a bag is checked
+- New item **`headset`** "Headset" (count 1).
+- `computer`, `mouse`, `charger` and `headset` use a new order: when the trip takes a checked bag,
+  `['carryon','backpack','checked']`; otherwise `['backpack','carryon','checked']` (so v1 lists are unchanged).
+  Implement it so a rule's `order` can depend on the answers. Everything else keeps CLOTHES / TECH.
+
+### B2. Kits: "Toiletry bag" and "Medicine & supplements"
+- A kit is a **flag on an item** (`kit: 'toiletry' | 'meds'`), modelled like the pack-last group: kit items leave
+  their bag section and show in the kit's group, each row tagged with the bag it resolves to. It is **not** a bag
+  value: `answers.bags`, the add form's bag picker, the move tweak, repack (which groups by bag), notes and `migrateBag`
+  keep exactly three bags.
+- Group order: Pack after the gym, Toiletry bag, Medicine & supplements, then one group per bag taken. A kit group
+  shows only when it has items, or when it's the toiletry kit (always shown, with "+ Add item").
+- Toiletry kit items use CLOTHES order (they travel with the clothes). The meds kit uses TECH order, so by default it
+  rides in the backpack, which stays with the owner even when a bag is checked.
+- The rule `toiletries` keeps its id, is renamed **"Toiletry bag"**, and stays `last` (pack after the gym).
+- New rules in the toiletry kit (all count 1 unless said):
+  `deodorant` Deodorant, `toothpaste` Toothpaste, `toothbrush` Toothbrush, `hair-pomade` Hair pomade,
+  `contacts` Contacts (pairs, multi: **mornings away + 1 spare**), `glasses` Glasses.
+- "+ Add item" at the end of a kit group creates an Extra with that `kit`. Its bag picker still shows the trip's bags.
+
+### B3. Scheduled counts (doses)
+- Definitions (dates by parts): **evenings away** = each day from the leave day to the day before return;
+  **mornings away** = each day from the day after leaving to the return day. A 3-night trip has 3 of each.
+- Extra gains `schedule: null | [{ at: 'morning'|'evening', days: null | [0..6] }]` (0 = Sunday; `null` = every day)
+  and `spare: int` (default 0). With a schedule, count = (matching mornings + matching evenings) × `count` + `spare`.
+  Without one, count works as before.
+- Built rows of a scheduled item show which days were counted, e.g. "2 · Wed evening, Sun morning", so a miscount is
+  visible. A schedule that matches nothing gives count 0, so the item is left out like any zero-count item.
+- Example (owner's real pattern, test it with a made-up name): "Weekly dose" with
+  `[{at:'evening',days:[3]},{at:'morning',days:[0]}]`, consumable. Wed→Sat: 1 (Wed evening). Sun→Wed: 0 (Sun morning
+  is at home, Wed evening is at home). Sat→Mon: 1 (Sun morning). Tue→Thu: 1. Mon→next Mon: 2.
+- Daily packs: `[{at:'morning',days:null}]` → one per morning away.
+
+### B4. Setup code import (Settings)
+- Settings gets **"Add items from a setup code"**: a text box to paste a code, then a preview ("Adds 10 every-trip
+  items: …") and **Add them** / Cancel. It merges, unlike Restore (which still replaces):
+  - items go into `state.standing.add` (skipping ids already there), and also into the `standing.add` snapshot of
+    every trip that hasn't ended (`end >= todayStr()`), so a trip already made picks them up. The preview says so;
+  - each item passes `migrateExtra`, so a bad field can't break state. A bad code shows "That code didn't work" and
+    changes nothing.
+- Code format: `PL1.` + base64url(UTF-8 JSON `{ "v": 1, "items": [Extra, ...] }`). Extra may carry `id` (keep it if it
+  matches `/^x-[a-z0-9-]{1,40}$/`, else make a new one), `name`, `bag`, `count`, `kit`, `schedule`, `spare`,
+  `consumable`, `last`. Write `makeSetupCode(items)` (used by tests and by the coordinator) and `readSetupCode(text)`.
+  Tests use made-up items only.
+
+### B5. Suggested items (chat F builds the UI; E lays the seams)
+- A catalog `SUGGESTIONS` in F's section: generic items the owner may want, each `{ key, name, kit?|order, when(ctx),
+  why }`. Nothing is added without a tap.
+- On the checklist, one collapsed section "Suggested for this trip (N)" above Removed. Each row: name + why, **Add**
+  (then **Just this trip** / **Every trip**, same as "+ Add item"), **Skip** (this trip only) and **Don't suggest
+  again**.
+- An added suggestion becomes an Extra with id `'r-' + key`. A suggestion is hidden when that id is already on the
+  trip (built list or Removed), when the key is in `trip.suggestSkipped`, or in `state.standing.never`.
+- "Don't suggest again" is undoable from the Standing changes list.
+- Catalog (F may reword "why", not add medicine names): Sleepwear; Laundry bag; Swimsuit (hotel pool); Casual shoes;
+  Belt (when no Business night); Lint roller and Travel steamer (dress-up nights); Work badge; Wallet and ID (flying);
+  Laptop adapters; Pen and notebook; Water bottle (workouts); Earplugs and eye mask; Car charger and Phone mount
+  (driving); Neck pillow (flying); Rain jacket (rain); Lip balm (cold, toiletry); Sunscreen (hot, toiletry);
+  Hand sanitizer, Floss, Razor (toiletry); Nail clippers (4+ nights, toiletry); **Beard trimmer** (toiletry, the
+  owner's "optional" item); Band-aids (meds kit); Travel sharps container (meds kit, when the meds kit has a scheduled
+  item); Prescription labels (meds kit, flying with any meds-kit item).
+
+### B6. Data (E defines all of it; F adds none)
+- Extra: `kit` (null), `schedule` (null), `spare` (0). Trip: `suggestSkipped` ([]). Standing: `never` ([]).
+  Draft: carries nothing new. All optional, defaulted in `migrate()`, cleaned in `cleanState()`, round-trip tested.
+- Built items also carry `kit` and `scheduleLabel`.
+- Sections: `/* ==== F: suggestions styles ==== */`, `// ==== F: suggestions ====` (after D, before boot),
+  `// ==== F tests ====`. Stub `suggestedHtml(trip, list)` → `''`, rendered by A above the Removed section.
+
+### B7. Tests E adds
+- Golden test: the calibration list is still reproduced exactly; the items beyond the screenshot are now
+  `dress-shoes`, `belt`, `headset` and the six toiletry-kit rules. Headset sits in Backpack with the default bags.
+- All three bags: computer, mouse, charger, headset in Carry-on; clothes in Checked; meds kit tagged Backpack.
+- Every B3 example, plus daily packs and a 0-count schedule.
+- Setup code: round-trip, merge without duplicates, upcoming trips pick items up and ended trips don't, bad code
+  changes nothing.
+- **Old saves:** save the state produced by the live v1 build (main `b774f01`) after making a trip with ticks, a
+  tweak, an every-trip item, notes and a forecast, as `tests/fixtures/save-v1.json`; the new build must load it with
+  trips, ticks, overlay, standing and notes intact.

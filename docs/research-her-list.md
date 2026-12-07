@@ -1,7 +1,7 @@
 # Research R1: a women's profile, plus beach and cruise lists
 
 Status: DRAFT 1 (sections are pushed as they are finished). Research only: no app code. Written against commit
-`bee8cf08` (branch `claude/pack-v4`): `RULES` (36 rules), the 27-question `QUIZ` (Amendment 5, G2) and the 130-entry
+`bee8cf08` (branch `claude/pack-v4`): `RULES` (37 rules), the 27-question `QUIZ` (Amendment 5, G2) and the 130-entry
 `SUGGESTIONS` catalog (its shape, not its final content; another chat is rewriting it).
 
 **Reading order for the build chats:** A (base list) → B (what the existing answers change) → C (new questions and the
@@ -66,7 +66,7 @@ on her list.
 | contacts | **Share, gated** by `me_vision` (contacts or both) | count `mornings + 1` |
 | glasses | **Share, gated** by `me_vision` (glasses or both) | count 1 |
 
-Shared: 24 ids (including the two gated ones). Not hers: 12.
+Shared: 25 ids (including the two gated ones). Not hers: 12.
 
 ### A2. New base items (every trip on her profile, unless a gate says otherwise)
 
@@ -109,9 +109,9 @@ Format: `id` | name | bag class | count rule | note. "multi" = the row can show 
 | face-wash | Face wash | 1 | the minimum skincare; fuller routine from `me_skin` (C) |
 | face-moisturizer | Moisturizer | 1 | named "Moisturizer" so catalog entry `moisturizer` hides by name |
 
-**Counting the two lists together:** 24 shared + 12 base-new clothes/accessories/kit rows listed above = the base she
-starts with. Of the 22 new rows (16 clothes, 2 accessories, 4 kit) several are 0 on a given trip, as with the owner's
-list (for example `blazer` on a leisure trip with no dress nights, `boots` without cold weather).
+**Counting:** 25 shared ids plus 22 new rows (16 clothes, 2 accessories, 4 kit) = 47 base rows. Several are 0 on a
+given trip, as with the owner's list (for example `blazer` on a leisure trip with no dress nights, `boots` without cold
+weather).
 
 ### A3. What a typical trip looks like (a check, like the calibration trip)
 
@@ -123,3 +123,63 @@ list (for example `blazer` on a leisure trip with no dress nights, `boots` witho
 - Toiletry bag (pack last, with the toothbrush, toothpaste, deodorant, hairbrush, hair ties, face wash, moisturizer),
   Purse 1, Earbuds 1, Computer, Mouse, Charger, Headset, Business cards, Portable charger, USB-C cable, Snacks.
 - The tops count (4) and bottoms count (2 + jeans) match the lists' formula of 3–4 tops and 2–3 bottoms.
+
+## B. Driven by the existing trip answers
+
+Everything here uses answers the app already collects, so it needs no new question. "Share" ids keep their rule.
+
+### B1. Core answers
+
+| answer | what changes on her list |
+|---|---|
+| **Purpose** Business | work items on (`work-tops`, `work-bottoms`, `blazer`, `dressy-shoes`, `computer`, `mouse`, `charger`, `headset`, `business-cards`) |
+| **Purpose** Leisure | those work items are 0; `casual-tops` uses all nights (`ld = nights`); `dressy-shoes` and `blazer` only on a dress night |
+| **Purpose** Both | work items on for the work days; `casual-tops` covers the non-work days (`ld`) |
+| **Dress nights** casual | nothing extra; casual tops and walking shoes cover it |
+| **Dress nights** business casual | `dress-up-outfit` 1, `dressy-shoes` 1; `tights` 1 only when cold |
+| **Dress nights** business | all of the above plus `blazer` 1 and `tights` 1; suggestions: `spare-tights`, `wrinkle-spray`, `lint-roller`, `travel-steamer` (D) |
+| **Work days** | `work-tops` = `ceil(0.75 × workDays)`, `work-bottoms` = `min(3, ceil(workDays / 2))`, `casual-tops` evening share (`ld`) |
+| **Workouts there** | `gym-shirts`, `gym-shorts` and `sports-bra` = `workoutsThere`; `gym-shoes` 1; socks and underwear grow as today. Suggestions when > 0 and a work day or event follows: `dry-shampoo`, `shower-shoes`, `sweat-wipes` (D) |
+| **Leave-day workout** | unchanged: the toiletry bag stays in the pack-last group ("Pack after the gym") |
+| **Weather cold** | `warm-jacket`, `gloves` (shared), `boots` 1, `tights` 1 on a dress night; suggestions exist (`scarf`, `warm-hat`, `thermal-layer`, `lip-balm`); add `hand-cream` (D) |
+| **Weather rain** | `umbrella` (shared); suggestions: `rain-jacket` (exists), `anti-frizz-serum`, `water-shoes-or-boots`, `shoe-bag` (D) |
+| **Weather hot** | `sunglasses` (shared), `sandals` 1, `sun-hat` 1; suggestions: `deodorant-wipes`, `cooling-towel` (exists), `hair-clips` (D); shorts or skirt pair via `casual-bottoms` (needs `ld >= 2`) |
+| **Transport fly** | `liquids-bag` (shared, only without a checked bag); `purse` is the personal item; D adds `decant-bottles`, `luggage-tracker`; her makeup and skincare creams count as liquids at security, which is why the quart bag matters more on her list (see G, TSA sources) |
+| **Transport drive** | no base change; the exists-already entries `car-charger`, `phone-mount` apply |
+| **Bags** | purse is TECH (stays with her); hair tools, shoes and clothes go CLOTHES (checked first). With a checked bag the quart bag is 0 and everything liquid rides in the toiletry bag. Carry-on only: `hair-dryer`, `flat-iron`, `curling-iron` still count, D's `mini-hair-tools` hint suggests travel-size tools |
+
+### B2. The 27 quiz questions
+
+One line each: what an answer changes on her list (a base count, a new item, or a suggestion). "—" = nothing new for her.
+
+| question | answer → effect |
+|---|---|
+| intl | yes → `passport` (exists), `dual-voltage-check` (D: hair tools abroad), `no-fee-card` (exists) |
+| flight | long or redeye → `hydrating-mist`, `hand-cream`, `light-layer` is already base, `compression-socks` (exists), `heat-patch-flight` (D); redeye → `sleep-mask` via existing `earplugs-eye-mask` |
+| drive | long → `driving-comfort-shoes`... no new item; `snacks` is shared |
+| around | transit → `crossbody-zip` (D) and `comfy-shoes` is already base; rental → none new; rideshare → — |
+| stay | hotel → `hair-dryer` is skipped (hotels usually have one; only a non-hotel stay or "friends/rental" adds it); friends → `host-gift` (exists), `slippers` (exists); rental → `hair-dryer` counts, `detergent-pods` (exists) |
+| pool | yes → `swimsuit` (exists, count from F), `cover-up` (exists), `shower-cap`, `swimsuit-bag` (D) |
+| work | conference → `comfy-shoes` is base, `blister-pads` (exists), `lanyard-clip` (D); present → `blazer` forced to 1, `clicker`, `slides-usb` (exist); clients → `dressy-jewelry` suggestion (D), `touch-up-kit` already from `me_makeup`; site → `work-boots`, `safety-glasses` (exist), `hair-ties` already base; office → — |
+| kind | visit → `host-gift`; vacation → opens `vacation`; event → opens `event` |
+| who | alone → `door-stop-alarm` (D, solo travel safety); partner → —; kids or baby → `big-tote` (D), existing kid entries; baby also lets `me_nursing` suggestions show |
+| event | wedding → `cocktail-dress` or `formal-gown` via `t_occasion`; suggestions `fashion-tape`, `wedding-gift` (exists); funeral → `dark-dress` (D, wording for her: exists as `funeral-outfit`); party → `party-gift`; show → `clear-bag` (exists) and `crossbody-zip` |
+| vacation | beach → section F; cruise → section F; city → `comfy-shoes` base, `crossbody-zip`; mountains → `warm-layer`, `blister-pads`; parks → `hiking-shoes`, `day-pack`, `sun-hat`; theme → `crossbody-zip`, `cooling-towel`, `rain-poncho` |
+| snow | ski, board, both → her suggestions: `women-ski-base-layers` is just the existing `thermal-layer`; add `sports-bra` count = `skidays` (she wears one per mountain day), `neck-warmer` (exists as `scarf`), `lip-spf` (D) |
+| skidays | scales `sports-bra` (as above) and the exist-already `ski-socks` |
+| skigear | own → — ; boots, rent, all → — (no profile difference) |
+| outdoors | hike → `sports-bra` +1, `hair-clips`, `blister-pads`; golf → `golf-skort` (D, optional wording); run → `sports-bra` +1, `running-belt` (exists); water → swimsuit and F's beach counts; game → `crossbody-zip`, `clear-bag`; snow → `thermal-layer`, `hand-cream`; none → — |
+| golf | own, rent → `golf-glove` and `golf-shoes` (exist); no profile change |
+| bugs | yes → `bug-spray` (exists); her addition: `anti-itch` (OTC, D) |
+| altitude | yes → `hydrating-mist`, `lip-balm` (exists), `hand-cream` (D); no → — |
+| fitness | gym → `shower-shoes`; run → `sports-bra`, `running-light`; class → `grip-socks` (exists), `sports-bra`; swim → `swimsuit-lap`, `goggles` (exists) |
+| drinks | once or most → `going-out-outfit` (exists), `foldable-flats` via `t_heels` heels, `hydration-packets`, `pain-reliever` (exist), `makeup-remover` (via `me_makeup`), `evening-bag` suggestion; most → `blister-pads` |
+| tz | some or big → `sleep-mask` (exists via `earplugs-eye-mask`), `hydrating-mist` |
+| sleep | light → `earplugs-eye-mask` (exists), `satin-sleep-cap` is D only if `me_hair_care` has `curl` or `long` (a "non-typical" idea: protects hair and cuts morning tangles) |
+| health | stomach → `anti-diarrheal`, `antacid` (exist); allergies → `allergy-pills`, `eye-drops` (exist); motion → `motion-sickness` (exists) and `sea-bands` (F); none → — |
+| laundry | yes → `detergent-pods` (exists); no → `sink-wash` (exists), D `delicates-wash-bag` for 4+ nights |
+| photos | camera → existing; phone → `phone-tripod` exists; no profile difference |
+| home | gifts → `tote-bag` (exists); bottles → `bubble-wrap-sleeve` (D) |
+| downtime | read → `book`; watch → `downloaded-shows`; games → `playing-cards` (all exist); no profile difference |
+
+Only a few of these are real profile differences. The rest simply confirm that her profile shares the existing catalog.

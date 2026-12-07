@@ -241,7 +241,8 @@ test('migrate fills defaults; cleanState drops empty and unknown fields; round t
       weather: ['cold', 'hot'], bags: ['carryon', 'backpack'], tripType: 'work' },
     overlay: { counts: {}, removed: [], extras: [], bags: {}, last: {} }, packed: {}, repacked: {},
     notes: { forgot: [], unneeded: [], doneAt: null }, copiedFrom: null,
-    standing: { add: [], remove: [], delta: {}, never: [], last: {} }, place: null, forecast: null, suggestSkipped: [], quiz: {} });
+    standing: { add: [], remove: [], delta: {}, never: [], last: {} }, place: null, forecast: null, suggestSkipped: [], quiz: {},
+    party: [], shared: null });   // Amendment 7: no people on the trip
   eq(r.m.view, { name: 'trip', tripId: 't1' });
   eq(r.clean, { v: 1, trips: [{ id: 't1', created: 0, start: '2027-01-30', end: '2027-02-02',
     answers: { workDays: 2, workoutsThere: 3, leaveDayWorkout: true, dressNights: ['business'], transport: 'drive',
@@ -249,7 +250,7 @@ test('migrate fills defaults; cleanState drops empty and unknown fields; round t
   assert(r.same, 'migrate(cleanState(s)) equals s');
   assert(r.fullSame, 'round trip of a trip with every field');
   eq(r.empty, { v: 1, trips: [], standing: { add: [], remove: [], delta: {}, never: [], last: {} }, draft: null,
-    view: { name: 'home', tripId: null }, profile: null, me: {} });
+    view: { name: 'home', tripId: null }, profile: null, me: {}, people: [] });
   eq(r.notObj.trips, []);
 });
 

@@ -637,13 +637,102 @@ const HER_RULES = [
   { id: 'period-purse-kit', name: 'A few period products for your purse', order: TECH, count: c => yes(periodOn(c)) },
   { id: 'heat-patch', name: 'Heating patch', order: TECH, kit: 'meds', count: c => yes(ruleIs(c, 'period', 'likely')) },
 ];
-// Amendment 6: who the list is for, read once per build. Today one device-level profile; round 7 makes it per person
-// (hence the trip argument, unused for now). her: the women's list. me: the About-you answers that count (only on her
-// profile, else empty). Read live, on purpose: changing the profile or an About-you answer rebuilds every trip's list,
-// past ones too (unlike standing changes, which only reach new trips), so an answer given from a trip applies to it.
-function whoOf(trip) {
+// ---- Amendment 7 (I2): tables for the people on a trip. A person never gets the owner's own rows (OWNER_ONLY), his
+// meds kit, setup-code items or standing changes. An id is shared with RULES only for the same item with the same
+// name and a formula that needs no owner knowledge; a generic replacement gets a new id.
+const OWNER_ONLY = ['work-shirts', 'ipad', 'charging-station', 'airpods', 'devotional', 'hair-pomade', 'contacts',
+  'glasses'];
+const PEOPLE_KINDS = { him: "Men's", her: "Women's", kid: 'Kid' };
+const AGE_BANDS = { baby: 'Baby (under 1)', toddler: 'Toddler (1–3)', child: 'Child (4–12)', teen: 'Teen (13–17)' };
+const herRule = id => HER_RULES.find(r => r.id === id);
+// a men's list for a him person: the owner's table without his own rows, plus generic replacements
+const MEN_RULES = [
+  sameRule('gym-shirts'),
+  sameRule('gym-shorts'),
+  sameRule('gym-shoes'),
+  sameRule('socks'),
+  sameRule('underwear'),
+  { id: 'men-work-shirts', name: 'Work shirts', order: CLOTHES, multi: true, count: c => c.work ? c.a.workDays : 0 },
+  sameRule('casual-shirts'),
+  sameRule('dress-pants'),
+  sameRule('dress-jacket'),
+  sameRule('dress-shoes'),
+  sameRule('belt'),
+  sameRule('jeans'),
+  herRule('comfy-shoes'),
+  sameRule('hat'),
+  herRule('sleepwear'),
+  sameRule('warm-jacket'),
+  sameRule('gloves'),
+  sameRule('umbrella'),
+  sameRule('sunglasses'),
+  sameRule('toiletries'),
+  herRule('earbuds'),
+  herRule('phone-charger'),
+  sameRule('computer'),
+  sameRule('mouse'),
+  sameRule('charger'),
+  sameRule('headset'),
+  sameRule('business-cards'),
+  sameRule('portable-charger'),
+  sameRule('snacks'),
+  sameRule('liquids-bag'),
+  sameRule('deodorant'),
+  sameRule('toothpaste'),
+  sameRule('toothbrush'),
+  herRule('hairbrush'),
+];
+// Placeholder kids' table (chat K2 replaces it after K1's research): rows read c.age, the age band
+// (baby, toddler, child, teen). Kids never get work or workouts.
+const kidAge = (c, ...bands) => bands.includes(c.age);
+const KID_RULES = [
+  { id: 'kid-outfits', name: 'Outfits', order: CLOTHES, multi: true,
+    count: c => kidAge(c, 'baby') ? (c.nights + 1) * 2 : kidAge(c, 'toddler') ? Math.ceil((c.nights + 1) * 1.5)
+      : c.nights + 1 },
+  Object.assign({}, herRule('sleepwear'), { multi: true, count: c => kidAge(c, 'baby', 'toddler') ? 2 : 1 }),
+  Object.assign({}, sameRule('socks'), { count: c => c.nights + 1 }),
+  Object.assign({}, sameRule('underwear'), { count: c => kidAge(c, 'child', 'teen') ? c.nights + 1 : 0 }),
+  { id: 'kid-diapers', name: 'Diapers', order: CLOTHES, multi: true, consumable: true,
+    count: c => kidAge(c, 'baby', 'toddler') ? Math.min(30, (c.nights + 1) * (kidAge(c, 'baby') ? 8 : 6)) : 0 },
+  { id: 'kid-wipes', name: 'Baby wipes', order: CLOTHES, consumable: true,
+    count: c => yes(kidAge(c, 'baby', 'toddler')) },
+  { id: 'kid-shoes', name: 'Shoes', order: CLOTHES, count: c => yes(!kidAge(c, 'baby')) },
+  { id: 'kid-comfort', name: 'Favorite toy or comfort item', order: TECH,
+    count: c => yes(kidAge(c, 'baby', 'toddler', 'child')) },
+  sameRule('warm-jacket'),
+  sameRule('toiletries'),
+  Object.assign({}, sameRule('toothbrush'), { count: c => yes(!kidAge(c, 'baby')) }),
+  Object.assign({}, sameRule('toothpaste'), { count: c => yes(!kidAge(c, 'baby')) }),
+  sameRule('snacks'),
+  Object.assign({}, herRule('phone-charger'), { count: c => yes(kidAge(c, 'teen')) }),
+];
+// Amendment 7 (I3): base-list rows a family packs once. With a party they leave every personal tab and show once on
+// the Shared tab, counted as the largest rule count among the tabs. Chat K2 adds kid rows.
+const SHARED_IDS = ['toothpaste', 'snacks'];
+// Amendment 6, made per person in Amendment 7 (I2): who a tab's list is for, read once per build. No tab (or 'me') is
+// the owner: { her, me } as before, from the device profile and the About-you answers that count (q_me()), read live on
+// purpose, so an answer given from a trip applies to it. A person on the trip gives { her, kid, age, me } from the
+// trip's snapshot: me is their About-them answers that count (never me_nursing). The Shared tab is nobody's.
+function whoOf(trip, tab) {
+  if (tab === 'shared') return { her: false, kid: false, age: null, me: {} };
+  const p = trip && tab && tab !== 'me' ? partyMember(trip, tab) : null;
+  if (p) return { her: p.kind === 'her', kid: p.kind === 'kid', age: p.kind === 'kid' ? p.age : null,
+    me: p.kind === 'her' ? meCounted(p.me, true) : {} };
   const her = state.profile === 'her';
   return { her, me: her ? q_me() : {} };
+}
+// About-you or About-them answers that count: known me_ questions and options only. A person's never count nursing.
+function meCounted(saved, person) {
+  const out = {};
+  if (!isObj(saved)) return out;
+  QUIZ.forEach(x => {
+    if (x.part !== 'me' || !has(saved, x.key) || (person && x.key === 'me_nursing')) return;
+    const v = saved[x.key];
+    if (x.kind === 'one') { if (typeof v === 'string' && has(x.options, v)) out[x.key] = v; return; }
+    const ok = arr(v).filter(o => has(x.options, o));
+    if (ok.length) out[x.key] = ok;
+  });
+  return out;
 }
 
 // ---- small helpers
@@ -705,7 +794,7 @@ function firstAnswers(nights) {
 }
 function freshState() {
   return { v: 1, trips: [], standing: emptyStanding(), draft: null, view: { name: 'home', tripId: null }, profile: null,
-    me: {} };
+    me: {}, people: [] };
 }
 let state = freshState();
 // screen-only memory, never saved
@@ -866,7 +955,7 @@ function migrateQuizA6(out) {
 function migrateTrip(t) {
   const start = isDate(t.start) ? t.start : todayStr();
   const end = isDate(t.end) && t.end >= start ? t.end : start;
-  return {
+  const out = {
     id: str(t.id) || newId('t-'),
     created: int(t.created, 0),
     name: str(t.name),
@@ -883,6 +972,12 @@ function migrateTrip(t) {
     suggestSkipped: strs(t.suggestSkipped),   // F: suggestion keys skipped on this trip
     quiz: migrateQuiz(t.quiz, t.answers),      // Amendment 4: planning quiz answers
   };
+  // Amendment 7 (I1): the people on this trip (snapshots) and the Shared tab's records. A party with no Shared
+  // records (a hand-edited save) gets them, as joining would.
+  out.party = migrateParty(t.party, out.answers);
+  out.shared = isObj(t.shared) ? migrateTabRec(t.shared) : null;
+  if (out.party.length && !out.shared) out.shared = newShared(out);
+  return out;
 }
 function migrateDraft(d) {
   const start = isDate(d.start) ? d.start : '', end = isDate(d.end) ? d.end : '';
@@ -891,6 +986,7 @@ function migrateDraft(d) {
     name: str(d.name), start, end, answers: migrateAnswers(d.answers, nights), overlay: migrateOverlay(d.overlay),
     copiedFrom: str(d.copiedFrom) || null, editingTripId: str(d.editingTripId) || null,
     place: migratePlace(d.place), forecast: migrateForecast(d.forecast), quiz: migrateQuiz(d.quiz, d.answers),
+    party: strs(d.party),   // Amendment 7: the saved people picked for this trip, by id
   };
 }
 function migrate(raw) {
@@ -902,9 +998,11 @@ function migrate(raw) {
     trips: trips.filter((t, i) => trips.findIndex(o => o.id === t.id) === i),
     standing: migrateStanding(s.standing),
     draft: isObj(s.draft) ? migrateDraft(s.draft) : null,
-    view: { name: str(view.name) || 'home', tripId: str(view.tripId) || null },
+    view: Object.assign({ name: str(view.name) || 'home', tripId: str(view.tripId) || null },
+      str(view.tab) ? { tab: view.tab } : {}),   // Amendment 7: the open tab; absent is the owner's
     profile: oneOf(s.profile, PROFILES, null),   // Amendment 6: absent until chosen, and then read as him
     me: migrateMe(s.me),                        // Amendment 6: About-you answers, her profile only
+    people: migratePeople(s.people),            // Amendment 7: family members, saved once and picked per trip
   };
 }
 // Amendment 6 (H4): About-you answers, { me_key: optionKey | [optionKey, ...] }, checked for shape only (like the quiz),
@@ -922,6 +1020,42 @@ function migrateMe(x) {
     }
   });
   return out;
+}
+
+// Amendment 7 (I1): a saved person { id, name, kind, age, me }. name is a first name (at most 30 characters); age is an
+// age band, kids only (never a birth date); me holds About-them answers, her only, never nursing. In memory age is
+// null and me is {} when they don't apply, and cleanState leaves them out.
+function migratePerson(x) {
+  const kind = oneOf(x.kind, PEOPLE_KINDS, 'him'), me = kind === 'her' ? migrateMe(x.me) : {};
+  delete me.me_nursing;
+  return { id: str(x.id) || newId('p-'), name: str(x.name).trim().slice(0, 30), kind,
+    age: kind === 'kid' ? oneOf(x.age, AGE_BANDS, 'child') : null, me };
+}
+function migratePeople(x) {
+  const out = arr(x).filter(isObj).map(migratePerson);
+  return out.filter((p, i) => out.findIndex(o => o.id === p.id) === i);
+}
+// a person's own answers on a trip. Joining gives no work or workouts, no leave-day workout and the trip's dress
+// nights; a kid never has work or workouts.
+function migratePartyAnswers(x, kind, tripAnswers) {
+  x = isObj(x) ? x : {};
+  const kid = kind === 'kid';
+  return { workDays: kid ? 0 : int(x.workDays, 0), workoutsThere: kid ? 0 : int(x.workoutsThere, 0),
+    leaveDayWorkout: !kid && x.leaveDayWorkout === true,
+    dressNights: Array.isArray(x.dressNights) ? x.dressNights.filter(l => has(LEVELS, l))
+      : tripAnswers.dressNights.slice() };
+}
+// a tab's own records: the owner's are the trip itself; each person and the Shared tab have their own
+function migrateTabRec(x) {
+  x = isObj(x) ? x : {};
+  return { overlay: migrateOverlay(x.overlay), packed: migrateCounts(x.packed), repacked: migrateCounts(x.repacked) };
+}
+function migrateParty(x, tripAnswers) {
+  const out = arr(x).filter(isObj).map(m => {
+    const p = migratePerson(m);
+    return Object.assign(p, { answers: migratePartyAnswers(m.answers, p.kind, tripAnswers) }, migrateTabRec(m));
+  });
+  return out.filter((p, i) => out.findIndex(o => o.id === p.id) === i);
 }
 
 // ---- cleanState(s): a copy of a migrated state for saving, without empty or unknown fields.
@@ -968,7 +1102,25 @@ function cleanTrip(t) {
     standing: cleanStanding(t.standing),
     place: t.place, forecast: t.forecast, suggestSkipped: t.suggestSkipped, quiz: compact(t.quiz || {}),
   });
-  return Object.assign(out, extra);
+  Object.assign(out, extra);
+  // Amendment 7: saved only when there is a party, or was one (Shared stays saved, even empty, once created)
+  if (t.party && t.party.length) out.party = t.party.map(cleanPartyMember);
+  if (t.shared) out.shared = cleanTabRec(t.shared);
+  return out;
+}
+function cleanPerson(p) {
+  return compact({ id: p.id, name: p.name, kind: p.kind, age: p.age, me: compact(migrateMe(p.me)) });
+}
+function cleanTabRec(r) {
+  return compact({ overlay: cleanOverlay(r.overlay), packed: compact(r.packed), repacked: compact(r.repacked) }) || {};
+}
+// dress nights are always written: absent would read as the trip's
+function cleanPartyMember(m) {
+  const a = m.answers;
+  return Object.assign(cleanPerson(m), {
+    answers: Object.assign(compact({ workDays: a.workDays, workoutsThere: a.workoutsThere,
+      leaveDayWorkout: a.leaveDayWorkout }) || {}, { dressNights: a.dressNights }),
+  }, compact({ overlay: cleanOverlay(m.overlay), packed: compact(m.packed), repacked: compact(m.repacked) }) || {});
 }
 function cleanStanding(st) {
   return compact({ add: st.add.map(cleanExtra), remove: st.remove, delta: st.delta, never: st.never,
@@ -979,7 +1131,7 @@ function cleanDraft(d) {
     name: d.name, start: d.start, end: d.end, answers: clone(d.answers),
     overlay: cleanOverlay(d.overlay),
     copiedFrom: d.copiedFrom, editingTripId: d.editingTripId, place: d.place, forecast: d.forecast,
-    quiz: compact(d.quiz || {}),
+    quiz: compact(d.quiz || {}), party: d.party,
   };
   const c = compact(out);
   c.answers = out.answers;
@@ -992,10 +1144,12 @@ function cleanState(s) {
   if (s.draft) out.draft = cleanDraft(s.draft);
   if (s.view && s.view.name && s.view.name !== 'home') {
     out.view = s.view.tripId ? { name: s.view.name, tripId: s.view.tripId } : { name: s.view.name };
+    if (s.view.tab && s.view.tab !== 'me') out.view.tab = s.view.tab;
   }
   if (s.profile) out.profile = s.profile;
   const me = compact(migrateMe(s.me));
   if (me) out.me = me;
+  if (s.people && s.people.length) out.people = s.people.map(cleanPerson);
   return out;
 }
 
@@ -1072,24 +1226,53 @@ function extraItem(x, source, trip) {
 // tweak. last is whether it is in the pack-last group; lastHome is that without this trip's move, lastDefault
 // without the standing one too.
 // kit is null or a KITS key; scheduleLabel is null unless the item has a schedule.
-function buildList(trip) {
-  const a = trip.answers, nights = tripNights(trip), takes = a.bags;
-  // Amendment 6: her and q come from whoOf(); q is the trip's quiz answers that count plus the About-you answers
-  const who = whoOf(trip);
-  const c = { a, nights, packedDays: nights, mornings: nights, work: hasWork(a), her: who.her,
-    q: Object.assign({}, who.me, q_answers(trip)) };
-  const st = trip.standing || emptyStanding(), ov = trip.overlay || emptyOverlay();
-  const stLast = st.last || {}, ovLast = ov.last || {};
-  let items = (c.her ? HER_RULES : RULES).map(r => ({
-    id: r.id, name: r.name, order: typeof r.order === 'function' ? r.order(c) : r.order,
-    count: Math.max(0, r.count(c) | 0), last: !!r.last, consumable: !!r.consumable, multi: !!r.multi, extra: null,
-    kit: r.kit || null, scheduleLabel: null,
-  }));
+// Amendment 7 (I2): tab is whose list: none or 'me' is the owner's (today's list, unchanged), a party member's id is
+// that person's, 'shared' is the Shared tab. A tab not on the trip reads as the owner's.
+function buildList(trip, tab) {
+  if (tab === 'shared') return buildShared(trip);
+  const x = tabCtx(trip, tab), a = x.c.a, takes = a.bags, owner = !x.p;
+  // the owner's standing snapshot is his alone; every tab has its own overlay
+  const st = owner ? trip.standing || emptyStanding() : emptyStanding();
+  const ov = (owner ? trip.overlay : x.p.overlay) || emptyOverlay();
+  let rows = x.table;
+  // with a party, the shared rows leave every personal tab (their own entries for them stay saved, unused)
+  if (partyOf(trip).length) rows = rows.filter(r => !SHARED_IDS.includes(r.id));
+  // the meds kit is the owner's alone
+  if (!owner) rows = rows.filter(r => r.kit !== 'meds');
+  const items = rows.map(r => ruleItem(r, x.c));
   const removedBy = {};
   st.remove.forEach(id => { removedBy[id] = 'standing'; });
   items.forEach(it => { if (has(st.delta, it.id)) it.count = Math.max(0, it.count + st.delta[it.id]); });
-  st.add.forEach(x => items.push(extraItem(x, 'standing', trip)));
-  ov.extras.forEach(x => items.push(extraItem(x, 'trip', trip)));
+  st.add.forEach(e => items.push(extraItem(e, 'standing', trip)));
+  ov.extras.forEach(e => items.push(extraItem(e, 'trip', trip)));
+  if (!owner) items.forEach(it => { if (it.kit === 'meds') it.kit = null; });
+  return finishList(items, removedBy, st, ov, takes, lastTitle(trip, tab));
+}
+// a rule's row before any change
+function ruleItem(r, c) {
+  return { id: r.id, name: r.name, order: typeof r.order === 'function' ? r.order(c) : r.order,
+    count: Math.max(0, r.count(c) | 0), last: !!r.last, consumable: !!r.consumable, multi: !!r.multi, extra: null,
+    kit: r.kit || null, scheduleLabel: null };
+}
+// What a tab's rules read. p: the party member (null for the owner); c: the rules' context; table: the rule table.
+// A person's c.a is the trip's answers with their own over them; their q is the trip-wide answers that count plus
+// their About-them answers, without her trip questions (the owner's tab only this round); work needs work days.
+const HER_TRIP_KEYS = ['workwear', 'occasion', 'heels', 'underlayers', 'period'];
+function tabCtx(trip, tab) {
+  const p = tab && tab !== 'me' ? partyMember(trip, tab) : null;
+  const a = p ? Object.assign({}, trip.answers, p.answers) : trip.answers, nights = tripNights(trip);
+  // Amendment 6: her and q come from whoOf(); q is the trip's quiz answers that count plus the About-you answers
+  const who = whoOf(trip, p ? p.id : undefined);
+  const c = { a, nights, packedDays: nights, mornings: nights, work: hasWork(a), her: who.her,
+    q: Object.assign({}, who.me, q_answers(trip)) };
+  if (!p) return { p, c, table: c.her ? HER_RULES : RULES };
+  HER_TRIP_KEYS.forEach(k => { delete c.q[k]; });
+  Object.assign(c, { work: c.work && !who.kid && a.workDays > 0, kid: who.kid, age: who.age });
+  return { p, c, table: who.kid ? KID_RULES : who.her ? HER_RULES : MEN_RULES };
+}
+// overlay (counts, removed, bags, last) → drop zero counts → groups (pack-last, kits, one per bag taken) + removed
+function finishList(items, removedBy, st, ov, takes, lastTitleText) {
+  const stLast = st.last || {}, ovLast = ov.last || {};
   items = items.filter((it, i) => items.findIndex(o => o.id === it.id) === i);
   items.forEach(it => {
     it.base = it.count;
@@ -1115,7 +1298,7 @@ function buildList(trip) {
   const live = items.filter(it => !removedBy[it.id]);
   const lastItems = live.filter(it => it.last).sort((x, y) => BAG_KEYS.indexOf(x.bag) - BAG_KEYS.indexOf(y.bag));
   const groups = [];
-  if (lastItems.length) groups.push({ key: 'last', title: lastTitle(trip), items: lastItems });
+  if (lastItems.length) groups.push({ key: 'last', title: lastTitleText, items: lastItems });
   // then the kits (pack-last wins over a kit): the toiletry kit always shows, the meds kit only when it has items
   Object.keys(KITS).forEach(kit => {
     const kitItems = live.filter(it => !it.last && it.kit === kit);
@@ -1128,13 +1311,43 @@ function buildList(trip) {
     .map(it => Object.assign({}, it, { removedBy: removedBy[it.id] }));
   return { groups, removed };
 }
-function lastTitle(trip) { return trip.answers.leaveDayWorkout ? 'Pack after the gym' : 'Pack the morning you leave'; }
+// Amendment 7 (I3): the Shared tab. With a party, each SHARED_IDS row once, counted as the largest rule count among
+// the tabs (before any tab's overlay or standing change), then Shared's own overlay. It uses the trip's bags. With no
+// party it is empty: its records stay saved and apply again when someone rejoins.
+function buildShared(trip) {
+  const a = trip.answers, rec = trip.shared || emptyTabRec(), items = [];
+  if (partyOf(trip).length) {
+    const ctxs = tripTabs(trip).filter(t => t !== 'shared').map(t => tabCtx(trip, t)), c0 = ctxs[0].c;
+    SHARED_IDS.forEach(id => {
+      let rule = null, n = 0;
+      ctxs.forEach(x => {
+        const r = x.table.find(o => o.id === id);
+        if (!r || (x.p && r.kit === 'meds')) return;
+        const k = Math.max(0, r.count(x.c) | 0);
+        if (!rule || k > n) { rule = r; n = k; }
+      });
+      if (rule) items.push(Object.assign(ruleItem(rule, c0), { count: n }));
+    });
+    rec.overlay.extras.forEach(e => items.push(extraItem(e, 'trip', trip)));
+  }
+  return finishList(items, {}, emptyStanding(), rec.overlay, a.bags, lastTitle(trip));
+}
+function lastTitle(trip, tab) {
+  return tabAnswers(trip, tab).leaveDayWorkout ? 'Pack after the gym' : 'Pack the morning you leave';
+}
 function listItems(list) { return list.groups.reduce((all, g) => all.concat(g.items), []); }
 function isPacked(map, it) { return (map[it.id] || 0) >= it.count; }
-// { done, total } for the trip's packing ticks
-function tripProgress(trip, list) {
-  const items = listItems(list || buildList(trip));
-  return { done: items.filter(it => isPacked(trip.packed, it)).length, total: items.length };
+// { done, total } for the packing ticks: of one tab's list (list or tab given), or, with neither, summed over every
+// tab on the trip (Amendment 7: the trip card's count). With no party that is the owner's, as before.
+function tripProgress(trip, list, tab) {
+  if (!list && tab === undefined) {
+    return tripTabs(trip).reduce((sum, t) => {
+      const p = tripProgress(trip, buildList(trip, t), t);
+      return { done: sum.done + p.done, total: sum.total + p.total };
+    }, { done: 0, total: 0 });
+  }
+  const items = listItems(list || buildList(trip, tab)), packed = tabRec(trip, tab).packed;
+  return { done: items.filter(it => isPacked(packed, it)).length, total: items.length };
 }
 function tripTitle(trip) {
   return trip.name.trim() || (isDate(trip.start) ? fmtDay(trip.start).slice(4) + ' trip' : 'Trip');
@@ -1150,6 +1363,92 @@ function answersSummary(a) {
   parts.push(a.bags.map(b => BAGS_SHORT[b]).join(' + '));
   parts.push(a.weather.length ? a.weather.map(w => WEATHER[w]).join(', ') : 'Mild');
   return parts.join(' · ');
+}
+
+// ---- Amendment 7 (I1, I2, I5): people on a trip. No UI here: the screens chat builds on these.
+const partyOf = trip => (trip && trip.party) || [];
+function partyMember(trip, id) { return partyOf(trip).find(p => p.id === id) || null; }
+// the trip's tabs: 'me' (the owner), each person's id, then 'shared'; only 'me' when there is no party
+function tripTabs(trip) {
+  const party = partyOf(trip);
+  return party.length ? ['me'].concat(party.map(p => p.id), ['shared']) : ['me'];
+}
+function emptyTabRec() { return { overlay: emptyOverlay(), packed: {}, repacked: {} }; }
+// One accessor for every reader and action: { overlay, packed, repacked } of a tab. The owner's is the trip itself;
+// a tab not on the trip reads as the owner's. Shared before anyone joined is a detached empty record.
+function tabRec(trip, tab) {
+  if (tab === 'shared') return trip.shared || emptyTabRec();
+  return (tab && tab !== 'me' && partyMember(trip, tab)) || trip;
+}
+// the answers a tab's list is built from: the trip's, with a person's own over them
+function tabAnswers(trip, tab) {
+  const p = tab && tab !== 'me' && tab !== 'shared' ? partyMember(trip, tab) : null;
+  return p ? Object.assign({}, trip.answers, p.answers) : trip.answers;
+}
+// the open tab (state.view.tab) when it is on this trip, else 'me'
+function curTab(trip) {
+  const t = state.view.tab;
+  return trip && t && tripTabs(trip).includes(t) ? t : 'me';
+}
+function setTab(tab) {
+  if (!tab || tab === 'me') delete state.view.tab; else state.view.tab = tab;
+  ui.editing = null; ui.add = null; ui.lastAsk = null;
+  update();
+}
+// Shared's records, made when the first person joins: a shared row the owner already packed starts packed
+function newShared(trip) {
+  const rec = emptyTabRec();
+  SHARED_IDS.forEach(id => {
+    if (has(trip.packed, id)) rec.packed[id] = trip.packed[id];
+    if (has(trip.repacked, id)) rec.repacked[id] = trip.repacked[id];
+  });
+  return rec;
+}
+const tripEnded = t => isDate(t.end) && daysBetween(todayStr(), t.end) < 0;
+// Join a saved person to a trip: a snapshot of them, with the joining defaults. from (Copy trip): a trip whose
+// snapshot of the same person is copied instead (answers and overlay, not packed), refreshed from the saved person
+// while they still exist. Returns the snapshot, or null (already on the trip, or nobody to copy).
+function partyJoin(trip, id, from) {
+  const saved = state.people.find(p => p.id === id) || null, old = from ? partyMember(from, id) : null;
+  if (partyMember(trip, id) || (!saved && !old)) return null;
+  const m = old ? { answers: clone(old.answers), overlay: clone(old.overlay) } : {};
+  Object.assign(m, clone(saved || { id: old.id, name: old.name, kind: old.kind, age: old.age, me: old.me }));
+  const p = migrateParty([m], trip.answers)[0];
+  fitAnswers(p.answers, tripNights(trip));
+  if (!trip.shared) trip.shared = newShared(trip);
+  trip.party.push(p);
+  return p;
+}
+// Remove someone from one trip: their snapshot goes; Shared stays saved, even when the party empties
+function partyRemove(trip, id) {
+  trip.party = partyOf(trip).filter(p => p.id !== id);
+  if (state.view.tab === id) delete state.view.tab;
+}
+// Saved people (Settings). An edit reaches the person's snapshot on every trip that hasn't ended; trips that have
+// ended keep theirs. Deleting a saved person never touches a trip.
+function personAdd(fields) {
+  const p = migratePerson(Object.assign({}, fields, { id: newId('p-') }));
+  state.people.push(p);
+  return p;
+}
+function personEdit(id, fields) {
+  const i = state.people.findIndex(p => p.id === id);
+  if (i < 0) return null;
+  const p = state.people[i] = migratePerson(Object.assign(clone(state.people[i]), fields, { id }));
+  state.trips.filter(t => !tripEnded(t)).forEach(t => {
+    const m = partyMember(t, id);
+    if (!m) return;
+    Object.assign(m, clone({ name: p.name, kind: p.kind, age: p.age, me: p.me }));
+    m.answers = migratePartyAnswers(m.answers, m.kind, t.answers);
+  });
+  return p;
+}
+function personDelete(id) { state.people = state.people.filter(p => p.id !== id); }
+// a draft's party (Edit answers, Make my list): joins the new ids, drops the ones no longer picked
+function applyDraftParty(trip, ids, from) {
+  partyOf(trip).filter(p => !ids.includes(p.id)).forEach(p => partyRemove(trip, p.id));
+  ids.forEach(id => partyJoin(trip, id, from));
+  partyOf(trip).forEach(p => fitAnswers(p.answers, tripNights(trip)));
 }
 
 // ---- drafts and making a trip
@@ -1186,6 +1485,8 @@ function makeDraft(p) {
     // D fills place and forecast on this screen; B's copy passes place
     place: has(p, 'place') ? migratePlace(p.place) : editing ? clone(editing.place) : null,
     forecast: has(p, 'forecast') ? migrateForecast(p.forecast) : editing ? clone(editing.forecast) : null,
+    // Amendment 7: who's coming, by saved-person id (Edit answers starts from the trip's party)
+    party: has(p, 'party') ? strs(p.party) : editing ? partyOf(editing).map(m => m.id) : [],
   };
 }
 // The only way into the new-trip screen: New trip, Edit answers and B's Copy all call this.
@@ -1206,12 +1507,17 @@ function commitDraft() {
     // answers only: ticks, overlay and the standing snapshot stay as they were
     Object.assign(trip, { name: d.name.trim(), start: d.start, end: d.end, answers: clone(d.answers),
       place: clone(d.place), forecast: clone(d.forecast) });
+    applyDraftParty(trip, d.party || [], null);
   } else {
     trip = migrateTrip({
       id: newId('t-'), created: Date.now(), name: d.name.trim(), start: d.start, end: d.end,
       answers: clone(d.answers), overlay: clone(d.overlay), copiedFrom: d.copiedFrom,
       standing: clone(state.standing), place: clone(d.place), forecast: clone(d.forecast), quiz: clone(d.quiz || {}),
     });
+    // Amendment 7: the people picked; a copy takes each one's snapshot (and Shared's overlay) from the copied trip
+    const from = d.copiedFrom ? findTrip(d.copiedFrom) : null;
+    applyDraftParty(trip, d.party || [], from);
+    if (from && from.shared && trip.shared) trip.shared.overlay = clone(from.shared.overlay);
     state.trips.unshift(trip);
   }
   state.draft = null;
@@ -1243,7 +1549,10 @@ function render() {
   }
 }
 function go(name, tripId) {
+  const old = state.view;
   state.view = { name, tripId: tripId || null };
+  // Amendment 7: the open tab stays while moving between one trip's screens (checklist, repack, edit answers)
+  if (old.tab && tripId && old.tripId === tripId) state.view.tab = old.tab;
   ui.editing = null; ui.add = null; ui.lastAsk = null; ui.msg = ''; ui.restore = null; ui.setup = null;
   save();
   render();
@@ -1433,13 +1742,14 @@ ACTIONS.editAnswers = el => openNewTrip({ editingTripId: el.dataset.id });
 
 // ---- screen: checklist
 function curTrip() { return findTrip(state.view.tripId); }
-function itemIn(trip, id) {
-  const list = buildList(trip);
+// Amendment 7: the checklist shows the open tab's list (curTab); every action reads and writes that tab's records
+function itemIn(trip, id, tab) {
+  const list = buildList(trip, tab);
   return listItems(list).find(it => it.id === id) || list.removed.find(it => it.id === id) || null;
 }
-function rowHtml(trip, it, showBag) {
+function rowHtml(trip, it, showBag, tab) {
   const takes = trip.answers.bags;
-  const got = trip.packed[it.id] || 0, done = got >= it.count, more = done ? 0 : got > 0 ? it.count - got : 0;
+  const got = tabRec(trip, tab).packed[it.id] || 0, done = got >= it.count, more = done ? 0 : got > 0 ? it.count - got : 0;
   const open = ui.editing === it.id;
   const name = (it.multi || it.count > 1 ? '<span class="n">' + it.count + '</span> ' : '') + esc(it.name);
   let h = '<li class="row' + (done ? ' done' : '') + (more ? ' partial' : '') + '" data-item="' + esc(it.id) + '">' +
@@ -1459,25 +1769,25 @@ function rowHtml(trip, it, showBag) {
       '<button class="btn ghost danger" data-act="removeItem" data-id="' + esc(it.id) + '">Remove</button>' +
       '<button class="btn" data-act="editItem" data-id="' + esc(it.id) + '">Done</button>' +
       (takes.length > 1 ? '<div class="move"><span>Bag</span>' + seg('moveItem', it.id, bagChoices(takes), it.bag) +
-        '</div>' : '') + lastMoveHtml(trip, it) + '</li>';
+        '</div>' : '') + lastMoveHtml(trip, it, tab) + '</li>';
   }
   return h;
 }
 // Amendment 3: move an item into or out of the pack-last group. A trip's own extra moves for this trip; anything
 // else asks "just this trip or every trip?" first, like adding does.
-function lastShort(trip) { return trip.answers.leaveDayWorkout ? 'After the gym' : 'Morning of'; }
-function lastMoveHtml(trip, it) {
+function lastShort(trip, tab) { return tabAnswers(trip, tab).leaveDayWorkout ? 'After the gym' : 'Morning of'; }
+function lastMoveHtml(trip, it, tab) {
   const ask = ui.lastAsk && ui.lastAsk.id === it.id ? ui.lastAsk : null;
   const shown = ask ? ask.to : it.last ? 'in' : 'out';
   let h = '<div class="move"><span>Pack</span>' +
-    seg('lastPick', it.id, { out: 'With the bags', in: lastShort(trip) }, shown) + '</div>';
+    seg('lastPick', it.id, { out: 'With the bags', in: lastShort(trip, tab) }, shown) + '</div>';
   if (ask) {
-    h += '<div class="last-ask"><span>' + (ask.to === 'in' ? 'Move to “' + esc(lastTitle(trip)) + '” for'
+    h += '<div class="last-ask"><span>' + (ask.to === 'in' ? 'Move to “' + esc(lastTitle(trip, tab)) + '” for'
       : 'Pack with the bags for') + '</span>' +
       '<div class="add-row two"><button class="btn primary" data-act="lastSave" data-id="' + esc(it.id) +
       '" data-arg="trip">Just this trip</button><button class="btn" data-act="lastSave" data-id="' + esc(it.id) +
       '" data-arg="every">Every trip</button></div></div>';
-  } else if (it.extra !== 'trip' && it.last !== it.lastHome) {
+  } else if (it.extra !== 'trip' && it.last !== it.lastHome && !tabOthers(tab)) {
     // a just-this-trip move can still become every trip, in one tap
     h += '<div class="last-note"><span>Moved for this trip only</span><button class="link" data-act="lastEvery" ' +
       'data-id="' + esc(it.id) + '">Make it every trip</button></div>';
@@ -1491,7 +1801,7 @@ function bagChoices(takes) {
   return out;
 }
 // "+ Add item" ends every group; the form asks whether the item is for this trip or every trip
-function addHtml(trip, key) {
+function addHtml(trip, key, tab) {
   const a = ui.add;
   if (!a || a.group !== key) {
     return '<li><button class="add-link" data-act="addOpen" data-arg="' + key + '">+ Add item</button></li>';
@@ -1502,17 +1812,18 @@ function addHtml(trip, key) {
       : 'Item name') + '" value="' + esc(a.name) + '">' +
     '<div class="add-row">' + seg('addBag', 'bag', bagChoices(trip.answers.bags), a.bag) +
     stepper('addStep', 'count', a.count, 1, 99, 'How many') + '</div>' +
-    '<div class="add-row two"><button class="btn primary" data-act="addSave" data-arg="trip">Just this trip</button>' +
-    '<button class="btn" data-act="addSave" data-arg="every">Every trip</button></div>' +
+    (tabOthers(tab) ? '<button class="btn primary" data-act="addSave" data-arg="trip">Add</button>'
+      : '<div class="add-row two"><button class="btn primary" data-act="addSave" data-arg="trip">Just this trip</button>' +
+      '<button class="btn" data-act="addSave" data-arg="every">Every trip</button></div>') +
     '<button class="link cancel" data-act="addCancel">Cancel</button></li>';
 }
-function groupHtml(trip, g) {
-  const left = g.items.filter(it => !isPacked(trip.packed, it)).length;
+function groupHtml(trip, g, tab) {
+  const left = g.items.filter(it => !isPacked(tabRec(trip, tab).packed, it)).length;
   return '<section class="group ' + g.key + '" data-group="' + g.key + '"><h2><span>' + esc(g.title) + '</span>' +
     (g.items.length ? '<span class="left' + (left ? '' : ' all') + '">' + (left ? left + ' left' : 'all packed') +
       '</span>' : '') + '</h2>' +
-    '<ul class="rows">' + g.items.map(it => rowHtml(trip, it, g.key === 'last' || !!g.kit)).join('') +
-    addHtml(trip, g.key) +
+    '<ul class="rows">' + g.items.map(it => rowHtml(trip, it, g.key === 'last' || !!g.kit, tab)).join('') +
+    addHtml(trip, g.key, tab) +
     '</ul></section>';
 }
 function removedHtml(trip, removed) {
@@ -1528,62 +1839,71 @@ function removedHtml(trip, removed) {
       '<button data-act="putBack" data-id="' + esc(it.id) + '">put back</button></li>').join('') + '</ul>' : '') +
     '</section>';
 }
+// Amendment 7: another tab shows its own list and packed count. The owner's notes, quiz and suggestions stay on You.
 SCREENS.trip = function () {
-  const trip = curTrip(), list = buildList(trip), p = tripProgress(trip, list);
+  const trip = curTrip(), tab = curTab(trip), me = tab === 'me', list = buildList(trip, tab);
+  const p = tripProgress(trip, list, tab);
   return topbar(tripTitle(trip), backBtn('goHome', 'Trips'), gearBtn()) +
     '<main class="wrap"><section class="trip-head">' +
     '<div class="when"><b>' + esc(fmtRange(trip.start, trip.end)) + '</b>' +
     '<button class="link" data-act="editAnswers" data-id="' + esc(trip.id) + '">Edit answers</button></div>' +
     '<div class="sum">' + esc(answersSummary(trip.answers)) + '</div>' +
     progressBar(p) + '<div class="bar-label"><b>' + p.done + '</b> of <b>' + p.total + '</b> packed</div></section>' +
-    weatherCardHtml(trip) + quizCardHtml(trip) + tripActionsC(trip) + tripActionsB(trip) +
-    list.groups.map(g => groupHtml(trip, g)).join('') + suggestedHtml(trip, list) + removedHtml(trip, list.removed) +
-    '</main>';
+    weatherCardHtml(trip) + (me ? quizCardHtml(trip) + tripActionsC(trip) : '') + tripActionsB(trip) +
+    list.groups.map(g => groupHtml(trip, g, tab)).join('') + (me ? suggestedHtml(trip, list) : '') +
+    removedHtml(trip, list.removed) + '</main>';
 };
+// the open tab is someone else's (a person or Shared): no standing changes there, so nothing asks "every trip?"
+const tabOthers = tab => !!tab && tab !== 'me';
+// the open trip, its open tab and that tab's records, for the actions
+function curTabRec() {
+  const trip = curTrip(), tab = curTab(trip);
+  return { trip, tab, rec: tabRec(trip, tab) };
+}
 // a tick records how many were packed; tapping a row that needs more packs the rest
 ACTIONS.tick = el => {
-  const trip = curTrip(), it = itemIn(trip, el.dataset.id);
+  const { trip, tab, rec } = curTabRec(), it = itemIn(trip, el.dataset.id, tab);
   if (!it) return;
-  if (isPacked(trip.packed, it)) delete trip.packed[it.id]; else trip.packed[it.id] = it.count;
+  if (isPacked(rec.packed, it)) delete rec.packed[it.id]; else rec.packed[it.id] = it.count;
   update();
 };
 ACTIONS.editItem = el => {
   ui.editing = ui.editing === el.dataset.id ? null : el.dataset.id; ui.add = null; ui.lastAsk = null; render();
 };
 ACTIONS.countStep = el => {
-  const trip = curTrip(), it = itemIn(trip, el.dataset.id);
+  const { trip, tab, rec } = curTabRec(), it = itemIn(trip, el.dataset.id, tab);
   if (!it) return;
   const n = Math.max(1, it.count + Number(el.dataset.arg));
   // a trip's own extra keeps its count, unless it is scheduled: then its count is per dose, so override the total
-  const extra = trip.overlay.extras.find(x => x.id === it.id && !x.schedule);
+  const extra = rec.overlay.extras.find(x => x.id === it.id && !x.schedule);
   if (extra) extra.count = n;
-  else if (n === it.base) delete trip.overlay.counts[it.id];
-  else trip.overlay.counts[it.id] = n;
+  else if (n === it.base) delete rec.overlay.counts[it.id];
+  else rec.overlay.counts[it.id] = n;
   update();
 };
-ACTIONS.resetCount = el => { delete curTrip().overlay.counts[el.dataset.id]; update(); };
+ACTIONS.resetCount = el => { delete curTabRec().rec.overlay.counts[el.dataset.id]; update(); };
 ACTIONS.removeItem = el => {
-  const ov = curTrip().overlay;
+  const ov = curTabRec().rec.overlay;
   if (!ov.removed.includes(el.dataset.id)) ov.removed.push(el.dataset.id);
   ui.editing = null;
   update();
 };
 // put back undoes a trip removal, and a standing one for this trip only (its own snapshot)
 ACTIONS.putBack = el => {
-  const trip = curTrip(), id = el.dataset.id;
-  trip.overlay.removed = trip.overlay.removed.filter(x => x !== id);
-  trip.standing.remove = trip.standing.remove.filter(x => x !== id);
+  const { trip, tab, rec } = curTabRec(), id = el.dataset.id;
+  rec.overlay.removed = rec.overlay.removed.filter(x => x !== id);
+  if (!tabOthers(tab)) trip.standing.remove = trip.standing.remove.filter(x => x !== id);
   update();
 };
 ACTIONS.deleteExtra = el => {
-  const trip = curTrip(), id = el.dataset.id;
-  trip.overlay.extras = trip.overlay.extras.filter(x => x.id !== id);
-  trip.overlay.removed = trip.overlay.removed.filter(x => x !== id);
-  delete trip.overlay.counts[id];
-  delete trip.overlay.bags[id];
-  delete trip.overlay.last[id];
-  delete trip.packed[id];
-  delete trip.repacked[id];
+  const { rec } = curTabRec(), id = el.dataset.id, ov = rec.overlay;
+  ov.extras = ov.extras.filter(x => x.id !== id);
+  ov.removed = ov.removed.filter(x => x !== id);
+  delete ov.counts[id];
+  delete ov.bags[id];
+  delete ov.last[id];
+  delete rec.packed[id];
+  delete rec.repacked[id];
   update();
 };
 ACTIONS.toggleRemoved = () => { ui.removedOpen = !ui.removedOpen; render(); };
@@ -1603,16 +1923,17 @@ ACTIONS.addStep = el => { ui.add.count = Math.max(1, Math.min(99, ui.add.count +
 ACTIONS.addCancel = () => { ui.add = null; render(); };
 // Just this trip → trip.overlay.extras. Every trip → the same Extra in state.standing.add (future trips)
 // and in this trip's standing snapshot (so it shows now). Enter in the name field means just this trip.
+// Amendment 7: on someone else's tab (no standing changes there) both go to that tab's overlay.
 ACTIONS.addSave = el => {
-  const a = ui.add, name = a ? a.name.trim() : '', trip = curTrip();
+  const a = ui.add, name = a ? a.name.trim() : '', { trip, tab, rec } = curTabRec();
   if (!name) { ui.focus = '[data-input="addName"]'; render(); return; }
   const x = { id: newId('x-'), name, bag: a.bag, count: a.count, last: a.group === 'last', consumable: false,
     kit: has(KITS, a.group) ? a.group : null, schedule: null, spare: 0 };
-  if (el.dataset.arg === 'every') {
+  if (el.dataset.arg === 'every' && !tabOthers(tab)) {
     state.standing.add.push(clone(x));
     trip.standing.add.push(clone(x));
   } else {
-    trip.overlay.extras.push(x);
+    rec.overlay.extras.push(x);
   }
   ui.add = null;
   update();
@@ -1620,32 +1941,34 @@ ACTIONS.addSave = el => {
 // pack last (Amendment 3). Picking the other side asks "just this trip or every trip?", except for a trip's own
 // extra, which only lives on this trip. Picking the current side again cancels the question.
 ACTIONS.lastPick = el => {
-  const trip = curTrip(), it = itemIn(trip, el.dataset.id), to = el.dataset.arg;
+  const { trip, tab } = curTabRec(), it = itemIn(trip, el.dataset.id, tab), to = el.dataset.arg;
   if (!it) return;
   if (to === (it.last ? 'in' : 'out')) { ui.lastAsk = null; render(); return; }
-  if (it.extra === 'trip') { setLast(trip, it, to, false); return; }
+  if (it.extra === 'trip' || tabOthers(tab)) { setLast(trip, it, to, false, tab); return; }
   ui.lastAsk = { id: it.id, to };
   render();
 };
 ACTIONS.lastEvery = el => {
-  const trip = curTrip(), it = itemIn(trip, el.dataset.id);
-  if (it && it.extra !== 'trip') setLast(trip, it, it.last ? 'in' : 'out', true);
+  const { trip, tab } = curTabRec(), it = itemIn(trip, el.dataset.id, tab);
+  if (it && it.extra !== 'trip' && !tabOthers(tab)) setLast(trip, it, it.last ? 'in' : 'out', true);
 };
 ACTIONS.lastSave = el => {
-  const trip = curTrip(), a = ui.lastAsk, it = a && a.id === el.dataset.id ? itemIn(trip, a.id) : null;
-  if (it) setLast(trip, it, a.to, el.dataset.arg === 'every');
+  const { trip, tab } = curTabRec(), a = ui.lastAsk;
+  const it = a && a.id === el.dataset.id ? itemIn(trip, a.id, tab) : null;
+  if (it) setLast(trip, it, a.to, el.dataset.arg === 'every' && !tabOthers(tab), tab);
 };
 // This trip: overlay.last, cleared when it matches what the item would do anyway. Every trip: state.standing.last
 // (future trips) and this trip's snapshot, cleared when it matches the item's own rule; this trip's move goes.
-function setLast(trip, it, to, every) {
-  const inLast = to === 'in';
-  if (every) {
+// Amendment 7: tab is whose overlay; every is the owner's only (standing changes are his).
+function setLast(trip, it, to, every, tab) {
+  const inLast = to === 'in', ov = tabRec(trip, tab).overlay;
+  if (every && !tabOthers(tab)) {
     [state.standing, trip.standing].forEach(st => {
       if (inLast === it.lastDefault) delete st.last[it.id]; else st.last[it.id] = to;
     });
-    delete trip.overlay.last[it.id];
-  } else if (inLast === it.lastHome) delete trip.overlay.last[it.id];
-  else trip.overlay.last[it.id] = to;
+    delete ov.last[it.id];
+  } else if (inLast === it.lastHome) delete ov.last[it.id];
+  else ov.last[it.id] = to;
   ui.lastAsk = null;
   // keep the panel open where the item landed, so the move is visible
   ui.focus = '[data-panel="' + CSS.escape(it.id) + '"] [data-act="lastPick"][aria-pressed="true"]';
@@ -1653,9 +1976,9 @@ function setLast(trip, it, to, every) {
 }
 // move to another bag; moving back home clears the tweak
 ACTIONS.moveItem = el => {
-  const trip = curTrip(), it = itemIn(trip, el.dataset.id), bag = el.dataset.arg;
+  const { trip, tab, rec } = curTabRec(), it = itemIn(trip, el.dataset.id, tab), bag = el.dataset.arg;
   if (!it) return;
-  if (bag === it.home) delete trip.overlay.bags[it.id]; else trip.overlay.bags[it.id] = bag;
+  if (bag === it.home) delete rec.overlay.bags[it.id]; else rec.overlay.bags[it.id] = bag;
   update();
 };
 ACTIONS.openTrip = el => go('trip', el.dataset.id);
@@ -1954,38 +2277,41 @@ function copyTrip(id) {
   if (!t) return;
   b_menu = b_confirm = null;
   openNewTrip({ name: t.name, answers: clone(t.answers), overlay: clone(t.overlay), copiedFrom: t.id,
-    place: clone(t.place), quiz: q_copyable(t.quiz) });   // Amendment 6: nocopy answers stay behind
+    place: clone(t.place), quiz: q_copyable(t.quiz),   // Amendment 6: nocopy answers stay behind
+    party: partyOf(t).map(p => p.id) });   // Amendment 7: commitDraft copies each snapshot, refreshed, unpacked
 }
 // Repack: the built list again, with its own ticks in trip.repacked. Consumables are skipped, `last` items go to the
 // end under their own heading, and the bag groups are the ones this trip takes (empty ones are left out).
 const B_LAST_TITLE = 'Last things before you leave the room';
-function b_repackGroups(trip) {
+// Amendment 7: per tab (the open one on the repack screen), with that tab's own repack ticks
+function b_repackGroups(trip, tab) {
   const groups = [];
-  buildList(trip).groups.forEach(g => {
+  buildList(trip, tab).groups.forEach(g => {
     const items = g.items.filter(it => !it.consumable);
     if (items.length) groups.push({ key: g.key, title: g.key === 'last' ? B_LAST_TITLE : g.title, items });
   });
   // the last-things group goes at the end: it is the final sweep of the room
   return groups.filter(g => g.key !== 'last').concat(groups.filter(g => g.key === 'last'));
 }
-function b_repackProgress(trip) {
-  const items = b_repackGroups(trip).reduce((all, g) => all.concat(g.items), []);
-  return { done: items.filter(it => isPacked(trip.repacked, it)).length, total: items.length };
+function b_repackProgress(trip, tab) {
+  const items = b_repackGroups(trip, tab).reduce((all, g) => all.concat(g.items), []), done = tabRec(trip, tab).repacked;
+  return { done: items.filter(it => isPacked(done, it)).length, total: items.length };
 }
 SCREENS.repack = function () {
   const trip = curTrip();
   if (!trip) return SCREENS.home();
-  const groups = b_repackGroups(trip), p = b_repackProgress(trip);
+  const tab = curTab(trip), repacked = tabRec(trip, tab).repacked;
+  const groups = b_repackGroups(trip, tab), p = b_repackProgress(trip, tab);
   let h = topbar('Repack', backBtn('openTrip', tripTitle(trip), trip.id), gearBtn()) + '<main class="wrap">' +
     '<section class="trip-head"><div class="when"><b>' + esc(tripTitle(trip)) + '</b></div>' +
     '<div class="sum">Everything back in the bags. Snacks and other consumables are skipped.</div>' +
     progressBar(p) + '<div class="bar-label"><b>' + p.done + '</b> of <b>' + p.total + '</b> repacked</div></section>';
   groups.forEach(g => {
-    const left = g.items.filter(it => !isPacked(trip.repacked, it)).length;
+    const left = g.items.filter(it => !isPacked(repacked, it)).length;
     h += '<section class="group ' + g.key + '" data-group="' + g.key + '"><h2><span>' + esc(g.title) + '</span>' +
       '<span class="left' + (left ? '' : ' all') + '">' + (left ? left + ' left' : 'all packed') + '</span></h2>' +
       '<ul class="rows">' + g.items.map(it => {
-        const done = isPacked(trip.repacked, it);
+        const done = isPacked(repacked, it);
         const name = (it.multi || it.count > 1 ? '<span class="n">' + it.count + '</span> ' : '') + esc(it.name);
         return '<li class="row' + (done ? ' done' : '') + '" data-item="' + esc(it.id) + '">' +
           '<button class="tick" data-act="repackTick" data-id="' + esc(it.id) + '" aria-pressed="' + done + '">' +
@@ -1998,10 +2324,10 @@ SCREENS.repack = function () {
   return h + '</main>';
 };
 ACTIONS.repackTick = el => {
-  const trip = curTrip(), id = el.dataset.id;
-  const it = b_repackGroups(trip).reduce((all, g) => all.concat(g.items), []).find(x => x.id === id);
+  const trip = curTrip(), id = el.dataset.id, tab = curTab(trip), repacked = tabRec(trip, tab).repacked;
+  const it = b_repackGroups(trip, tab).reduce((all, g) => all.concat(g.items), []).find(x => x.id === id);
   if (!it) return;
-  if (isPacked(trip.repacked, it)) delete trip.repacked[id]; else trip.repacked[id] = it.count;
+  if (isPacked(repacked, it)) delete repacked[id]; else repacked[id] = it.count;
   update();
 };
 //
@@ -3214,9 +3540,9 @@ ACTIONS.fAddSave = el => {
   if (every) {
     if (!state.standing.add.some(o => o.id === x.id)) state.standing.add.push(clone(x));
     if (!trip.standing.add.some(o => o.id === x.id)) trip.standing.add.push(clone(x));
-    if (n > 1) trip.overlay.counts[x.id] = n;
-  } else if (!trip.overlay.extras.some(o => o.id === x.id)) {
-    trip.overlay.extras.push(x);
+    if (n > 1) tabRec(trip, 'me').overlay.counts[x.id] = n;
+  } else if (!tabRec(trip, 'me').overlay.extras.some(o => o.id === x.id)) {   // Amendment 7: the owner's tab
+    tabRec(trip, 'me').overlay.extras.push(x);
   }
   f_ui.choosing = null;
   update();
@@ -3244,8 +3570,9 @@ function f_addMany(trip, keys) {
   let n = 0;
   keys.forEach(key => {
     const s = SUGGESTIONS.find(x => x.key === key);
-    if (!s || trip.overlay.extras.some(o => o.id === 'r-' + key)) return;
-    trip.overlay.extras.push(f_extra(s, f_count(s, c)));
+    const ov = tabRec(trip, 'me').overlay;   // Amendment 7: the owner's tab
+    if (!s || ov.extras.some(o => o.id === 'r-' + key)) return;
+    ov.extras.push(f_extra(s, f_count(s, c)));
     n++;
   });
   return n;

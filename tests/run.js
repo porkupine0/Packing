@@ -1772,6 +1772,11 @@ test('suggestions: an added suggestion is not suggested again, even after remova
 //
 //
 //
+// ==== Q tests ====
+// chat Q: quiz tests here, constants prefixed q_
+//
+//
+//
 // ==== run ====
 (async () => {
   const only = process.argv[2];

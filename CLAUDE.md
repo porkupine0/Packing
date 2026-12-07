@@ -165,7 +165,7 @@ and `quizCardHtml(trip)` (A renders it on the checklist under D's weather card).
 ## Tests
 Shared helpers at the top of `tests/run.js`; in-page helpers `__reset()`, `__trip(partialAnswers, extra)` and
 `__today('YYYY-MM-DD')`. Tests run at 390×844 in the America/Denver time zone and fail on any page or console error.
-Sections `// ==== A tests ====`, `// ==== B tests ====`, `// ==== C tests ====`, `// ==== D tests ====`,
+Sections `// ==== A tests ====`, `// ==== B tests ====`, `// ==== C tests ====`, `// ==== D tests ====`, `// ==== Q tests ====` (after F),
 `// ==== F tests ====`; prefix constants `a_` / `b_` / `c_` / `d_` / `f_`. Amendment 2's tests sit at the end of A's
 section. The golden test now also expects `headset` and the six toiletry-kit rules beyond the screenshot.
 Check layout changes with Playwright screenshots at 390×844; don't commit screenshots.

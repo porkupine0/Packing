@@ -615,6 +615,158 @@ test('checklist has a Repack button that opens the repack screen', async ({ page
 //
 //
 // ==== C tests ====
+const c_NOTES = { unneeded: [{ itemId: 'hat' }, { itemId: 'umbrella' }, { itemId: 'snacks' }],
+  forgot: [{ text: 'Razor', bag: 'carryon' }, { text: 'Tie', bag: 'checked' }] };
+// a past trip with notes, then the new-trip screen
+async function c_past(page, notes) {
+  await page.evaluate(([cal, n]) => { __today('2027-03-01'); __trip(cal, { notes: n }); openNewTrip({}); },
+    [CALIBRATION, notes || c_NOTES]);
+}
+const c_sug = (page, key) => page.locator('[data-sug="' + key + '"]');
+const c_state = (page, fn) => page.evaluate(fn);
+
+test('notes: the card shows from the return date and the screen saves notes', async ({ page }) => {
+  await page.evaluate(cal => { __today('2027-02-01'); __trip(cal); }, CALIBRATION);
+  eq(await page.locator('.notes-card').count(), 0, 'not before the return date');
+  await page.evaluate(() => __today('2027-02-02'));
+  assert((await textOf(page, '.notes-card')).includes('How did packing go?'));
+  await page.locator('[data-act="openNotes"]').click();
+  await page.locator('[data-act="noteUnneeded"][data-id="hat"]').click();
+  await page.locator('#note-text').fill('Razor');
+  await page.locator('[data-act="noteBag"][data-arg="backpack"]').click();
+  await page.locator('[data-act="noteAddForgot"]').click();
+  await page.locator('#note-text').fill('Tie');
+  await page.locator('#note-text').press('Enter');
+  await page.locator('#note-text').fill('Belt bag');   // typed but not added: Done keeps it
+  await page.locator('[data-act="noteDone"]').click();
+  const n = await page.evaluate(() => state.trips[0].notes);
+  eq(n.unneeded, [{ itemId: 'hat', handled: false }]);
+  eq(n.forgot.map(f => [f.text, f.bag, f.handled]), [['Razor', 'backpack', false], ['Tie', 'backpack', false], ['Belt bag', 'backpack', false]]);
+  assert(n.doneAt > 0, 'doneAt set');
+  assert((await textOf(page, '.notes-card')).includes('notes saved'), 'card now says saved');
+  await page.locator('[data-act="openNotes"]').click();
+  await page.locator('[data-act="noteUnneeded"][data-id="hat"]').click();   // toggles off
+  eq(await page.evaluate(() => state.trips[0].notes.unneeded), []);
+});
+
+test('notes: didn\'t need leads to a skip suggestion; Skip removes it from this trip only', async ({ page }) => {
+  await c_past(page);
+  assert((await textOf(page, '[data-sug="skip:hat"]')).includes('Skip Hat this time?'));
+  eq(await c_sug(page, 'skip:umbrella').count(), 0, 'not on this draft\'s list, so not asked yet');
+  await c_sug(page, 'skip:hat').locator('[data-act="sugSkip"]').click();
+  eq(await page.evaluate(() => [state.draft.overlay.removed, state.standing.remove]), [['hat'], []]);
+  await page.locator('[data-act="makeList"]').click();
+  eq(await page.evaluate(() => state.trips[0].overlay.removed), ['hat']);
+  await page.locator('.removed-toggle').click();
+  assert((await textOf(page, '[data-removed="hat"]')).includes('removed from this trip'), 'in the Removed section');
+  eq(await page.evaluate(() => state.trips[1].overlay.removed), [], 'the past trip is untouched');
+});
+
+test('notes: Always skip goes to standing.remove and applies to the trip after', async ({ page }) => {
+  await c_past(page);
+  await c_sug(page, 'skip:hat').locator('[data-act="sugAlwaysSkip"]').click();
+  eq(await page.evaluate(() => [state.standing.remove, state.draft.overlay.removed]), [['hat'], []]);
+  await page.locator('[data-act="makeList"]').click();
+  const r = await page.evaluate(() => [state.trips[0].standing.remove, state.trips[1].standing.remove,
+    buildList(state.trips[0]).removed.map(i => [i.id, i.removedBy])]);
+  eq(r, [['hat'], [], [['hat', 'standing']]]);
+  await page.locator('.removed-toggle').click();
+  assert((await textOf(page, '[data-removed="hat"]')).includes('always skipped'));
+});
+
+test('notes: forgot leads to an add suggestion; Add and Always add', async ({ page }) => {
+  await c_past(page);
+  assert((await textOf(page, '[data-sug^="add:"]')).includes('Add Razor?'));
+  await page.locator('[data-sug^="add:"]').first().locator('[data-act="sugAdd"]').click();
+  let r = await page.evaluate(() => [state.draft.overlay.extras.map(x => [x.name, x.bag, x.count]),
+    state.standing.add.length]);
+  eq(r, [[['Razor', 'carryon', 1]], 0]);
+  await page.locator('[data-sug^="add:"]').first().locator('[data-act="sugAlwaysAdd"]').click();
+  r = await page.evaluate(() => [state.draft.overlay.extras.length, state.standing.add.map(x => [x.name, x.bag])]);
+  eq(r, [1, [['Tie', 'checked']]]);
+  await page.locator('[data-act="makeList"]').click();
+  const t = await page.evaluate(() => {
+    const items = buildList(state.trips[0]).groups.flatMap(g => g.items);
+    return [state.trips[0].standing.add.map(x => x.name), items.filter(i => i.extra).map(i => [i.name, i.bag, i.extra])];
+  });
+  eq(t[0], ['Tie']);
+  eq(t[1], [['Tie', 'carryon', 'standing'], ['Razor', 'carryon', 'trip']]);
+});
+
+test('notes: every choice marks the note handled, so it is not suggested twice', async ({ page }) => {
+  const choices = [['skip:hat', 'sugSkip'], ['skip:hat', 'sugAlwaysSkip'], ['skip:hat', 'sugKeep']];
+  for (const [key, act] of choices) {
+    await page.evaluate(() => __reset());
+    await c_past(page, { unneeded: [{ itemId: 'hat' }] });
+    await c_sug(page, key).locator('[data-act="' + act + '"]').click();
+    eq(await c_sug(page, key).count(), 0, act + ' hides it');
+    eq(await page.evaluate(() => state.trips[0].notes.unneeded[0].handled), true, act + ' handled');
+    await page.evaluate(() => { state.draft = null; openNewTrip({}); });
+    eq(await page.locator('.sug').count(), 0, act + ': not suggested on the next trip');
+  }
+  for (const act of ['sugAdd', 'sugAlwaysAdd', 'sugNo']) {
+    await page.evaluate(() => __reset());
+    await c_past(page, { forgot: [{ text: 'Razor', bag: 'carryon' }] });
+    await page.locator('[data-sug^="add:"] [data-act="' + act + '"]').click();
+    eq(await page.locator('.sug').count(), 0, act + ' hides it');
+    eq(await page.evaluate(() => state.trips[0].notes.forgot[0].handled), true, act + ' handled');
+    await page.evaluate(() => { state.draft = null; openNewTrip({}); });
+    eq(await page.locator('.sug').count(), 0, act + ': not suggested on the next trip');
+  }
+});
+
+test('notes: suggestions show on new trips only, and nothing changes without a tap', async ({ page }) => {
+  await c_past(page);
+  const before = await page.evaluate(() => JSON.stringify([state.trips[0].notes, state.standing]));
+  await page.locator('[data-act="makeList"]').click();
+  const r = await page.evaluate(() => [state.trips[0].overlay.removed, state.trips[0].overlay.extras,
+    state.trips[0].standing, JSON.stringify([state.trips[1].notes, state.standing])]);
+  eq([r[0], r[1], r[2].remove, r[2].add], [[], [], [], []]);
+  eq(r[3], before, 'notes stay unhandled');
+  await page.locator('[data-act="editAnswers"]').click();
+  eq(await page.locator('.sug').count(), 0, 'not on Edit answers');
+  await page.evaluate(() => { state.draft = null; openNewTrip({}); });
+  assert(await page.locator('.sug').count() > 0, 'still suggested on the next new trip');
+});
+
+test('notes: standing changes list undoes Always skip and Always add', async ({ page }) => {
+  await c_past(page);
+  await c_sug(page, 'skip:hat').locator('[data-act="sugAlwaysSkip"]').click();
+  await page.locator('[data-sug^="add:"]').first().locator('[data-act="sugAlwaysAdd"]').click();
+  await page.locator('[data-act="makeList"]').click();
+  await page.locator('[data-act="openSettings"]').click();
+  assert((await textOf(page, '.set')).includes('2 standing changes'));
+  await page.locator('[data-act="openStanding"]').click();
+  const text = await page.locator('main').textContent();
+  assert(text.includes('Hat') && text.includes('Razor'), 'both listed');
+  await page.locator('[data-act="undoRemove"][data-id="hat"]').click();
+  await page.locator('[data-standing] [data-act="undoAdd"]').click();
+  eq(await page.evaluate(() => [state.standing.remove, state.standing.add]), [[], []]);
+  assert((await textOf(page, 'main')).includes('Nothing here yet'));
+  // the trip made earlier keeps its snapshot; the next one gets the item back
+  const t = await page.evaluate(cal => {
+    const next = __trip(cal);
+    return [state.trips[1].standing.remove, buildList(next).groups.flatMap(g => g.items).some(i => i.id === 'hat')];
+  }, CALIBRATION);
+  eq(t, [['hat'], true]);
+});
+
+test('notes: every-trip items from the add form are listed and undo affects future trips only', async ({ page }) => {
+  await page.evaluate(cal => __trip(cal), CALIBRATION);
+  await page.locator('[data-group="carryon"] [data-act="addOpen"]').click();
+  await page.keyboard.type('Razor');
+  await page.locator('[data-act="addSave"][data-arg="every"]').click();
+  await page.locator('[data-act="openSettings"]').click();
+  await page.locator('[data-act="openStanding"]').click();
+  assert((await textOf(page, '[data-standing]')).includes('Razor'), 'listed');
+  await page.locator('[data-act="undoAdd"]').click();
+  const r = await page.evaluate(cal => {
+    const old = buildList(state.trips[0]).groups.flatMap(g => g.items).some(i => i.name === 'Razor');
+    const t = __trip(cal);
+    return [state.standing.add.length, old, buildList(t).groups.flatMap(g => g.items).some(i => i.name === 'Razor')];
+  }, CALIBRATION);
+  eq(r, [0, true, false], 'the earlier trip keeps it, the next trip does not');
+});
 //
 //
 //

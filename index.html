@@ -89,12 +89,14 @@ svg { display: block; }
   min-height: 36px; padding: 0 12px; border-radius: 9px; font-size: 15px; color: var(--muted);
   text-align: center; white-space: nowrap;
 }
+.seg.wide { display: flex; margin-top: 8px; }
+.seg.wide button { flex: 1; padding: 0 6px; }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 650; }
 
 /* new trip / questions */
-.form .q { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; }
+.form .q { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; }
 .form .q + .q, .form .q + .block, .form .block + .q, .form .block + .block { border-top: 1px solid var(--line); }
-.form .block { padding: 10px 0; }
+.form .block { padding: 8px 0; }
 .form .label { font-size: 16px; }
 .form .sub { display: block; color: var(--muted); font-size: 13px; }
 .text-in, .date-in {
@@ -110,7 +112,9 @@ svg { display: block; }
 .night { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .night span { color: var(--muted); font-size: 14px; }
 .night .seg button { padding: 0 9px; font-size: 14px; }
-.make { margin-top: 14px; }
+/* Make my list stays in reach while the questions scroll */
+.make { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); margin-top: 14px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .55), 0 0 0 6px var(--bg); }
 
 /* checklist */
 .trip-head { margin-bottom: 14px; }
@@ -165,6 +169,11 @@ svg { display: block; }
 .add-link { display: block; width: 100%; padding: 12px 14px; color: var(--accent); font-size: 15px; }
 .add-form { padding: 12px 14px; display: grid; gap: 10px; border-top: 1px solid var(--line); }
 .add-form .add-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.add-form .add-row.two .btn { flex: 1; padding: 0 8px; }
+.add-form .cancel { justify-self: center; padding: 2px 12px; color: var(--muted); }
+.edit-panel .move { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.edit-panel .move > span { color: var(--muted); font-size: 14px; }
+.edit-panel .move .seg { background: var(--bg); }
 .removed { margin-top: 22px; }
 .removed-toggle {
   display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 15px; padding: 8px 4px;
@@ -205,6 +214,10 @@ svg { display: block; }
 /*  */
 /*  */
 /*  */
+/* ==== D: weather styles ==== */
+/*  */
+/*  */
+/*  */
 </style>
 </head>
 <body>
@@ -217,49 +230,57 @@ svg { display: block; }
 
 const KEY = 'pack-list-v1';
 const APP_VERSION = '1.0.0';
-const BAGS = { suitcase: 'Suitcase', backpack: 'Backpack' };
+const BAGS = { checked: 'Checked suitcase', carryon: 'Carry-on', backpack: 'Backpack' };
+const BAGS_SHORT = { checked: 'Checked', carryon: 'Carry-on', backpack: 'Backpack' };
+const BAG_KEYS = Object.keys(BAGS);
+// an item goes to the first bag in its order that the trip takes (Amendment 1, A1)
+const CLOTHES = ['checked', 'carryon', 'backpack'];
+const TECH = ['backpack', 'carryon', 'checked'];
+const DEFAULT_BAGS = ['carryon', 'backpack'];
 const LEVELS = { casual: 'Casual', bizcasual: 'Business casual', business: 'Business' };
 const LEVELS_SHORT = { casual: 'Casual', bizcasual: 'Biz casual', business: 'Business' };
 const TRANSPORT = { drive: 'Drive', fly: 'Fly' };
 const WEATHER = { cold: 'Cold', rain: 'Rain', hot: 'Hot' };
 
 // ---- the master list (SPEC §3). Ids are stable forever: never rename one, add a new id instead.
-// c = { a: answers, nights, packedDays }. multi: the count can be more than 1, so the row shows it.
+// c = { a: answers, nights, packedDays }. order: bag preference. multi: the count can be more than 1, so the row
+// shows it.
 // beyond: not on the owner's original phone note.
 const anyNight = (a, levels) => a.dressNights.some(l => levels.includes(l));
 const RULES = [
-  { id: 'gym-shirts', name: 'Gym shirts', bag: 'suitcase', multi: true, count: c => c.a.workoutsThere },
-  { id: 'gym-shorts', name: 'Gym shorts', bag: 'suitcase', multi: true, count: c => c.a.workoutsThere },
-  { id: 'gym-shoes', name: 'Gym shoes', bag: 'suitcase', count: c => c.a.workoutsThere > 0 ? 1 : 0 },
-  { id: 'socks', name: 'Socks', bag: 'suitcase', multi: true, count: c => c.packedDays + c.a.workoutsThere },
-  { id: 'underwear', name: 'Underwear', bag: 'suitcase', multi: true, count: c => c.packedDays + c.a.workoutsThere },
-  { id: 'work-shirts', name: 'Merrill shirts', bag: 'suitcase', multi: true, count: c => c.a.workDays },
-  { id: 'casual-shirts', name: 'Casual shirts', bag: 'suitcase', multi: true, count: c => c.nights },
-  { id: 'dress-pants', name: 'Dress pants', bag: 'suitcase',
+  { id: 'gym-shirts', name: 'Gym shirts', order: CLOTHES, multi: true, count: c => c.a.workoutsThere },
+  { id: 'gym-shorts', name: 'Gym shorts', order: CLOTHES, multi: true, count: c => c.a.workoutsThere },
+  { id: 'gym-shoes', name: 'Gym shoes', order: CLOTHES, count: c => c.a.workoutsThere > 0 ? 1 : 0 },
+  { id: 'socks', name: 'Socks', order: CLOTHES, multi: true, count: c => c.packedDays + c.a.workoutsThere },
+  { id: 'underwear', name: 'Underwear', order: CLOTHES, multi: true, count: c => c.packedDays + c.a.workoutsThere },
+  { id: 'work-shirts', name: 'Merrill shirts', order: CLOTHES, multi: true, count: c => c.a.workDays },
+  { id: 'casual-shirts', name: 'Casual shirts', order: CLOTHES, multi: true, count: c => c.nights },
+  { id: 'dress-pants', name: 'Dress pants', order: CLOTHES,
     count: c => anyNight(c.a, ['bizcasual', 'business']) ? 1 : 0 },
-  { id: 'dress-jacket', name: 'Dress jacket', bag: 'suitcase', count: c => anyNight(c.a, ['business']) ? 1 : 0 },
-  { id: 'dress-shoes', name: 'Dress shoes', bag: 'suitcase', beyond: true,
+  { id: 'dress-jacket', name: 'Dress jacket', order: CLOTHES, count: c => anyNight(c.a, ['business']) ? 1 : 0 },
+  { id: 'dress-shoes', name: 'Dress shoes', order: CLOTHES, beyond: true,
     count: c => anyNight(c.a, ['business']) ? 1 : 0 },
-  { id: 'belt', name: 'Belt', bag: 'suitcase', beyond: true, count: c => anyNight(c.a, ['business']) ? 1 : 0 },
-  { id: 'jeans', name: 'Jeans', bag: 'suitcase', count: () => 1 },
-  { id: 'hat', name: 'Hat', bag: 'suitcase', count: () => 1 },
-  { id: 'toiletries', name: 'Toiletries', bag: 'suitcase', last: true, count: () => 1 },
-  { id: 'ipad', name: 'iPad', bag: 'backpack', last: true, count: () => 1 },
-  { id: 'charging-station', name: 'Charging station', bag: 'backpack', last: true, count: () => 1 },
-  { id: 'airpods', name: 'AirPods', bag: 'backpack', last: true, count: () => 1 },
-  { id: 'computer', name: 'Computer', bag: 'backpack', count: () => 1 },
-  { id: 'mouse', name: 'Mouse', bag: 'backpack', count: () => 1 },
-  { id: 'charger', name: 'Charger', bag: 'backpack', count: () => 1 },
-  { id: 'portable-charger', name: 'Portable charger', bag: 'backpack', count: () => 1 },
-  { id: 'devotional', name: 'Devotional book', bag: 'backpack', count: () => 1 },
-  { id: 'business-cards', name: 'Business cards', bag: 'backpack', count: () => 1 },
-  { id: 'snacks', name: 'Snacks', bag: 'backpack', consumable: true, count: () => 1 },
-  { id: 'usb-c-cable', name: 'Charging cable (USB-C)', bag: 'backpack', count: () => 1 },
-  { id: 'liquids-bag', name: 'Quart bag for liquids', bag: 'suitcase', count: c => c.a.transport === 'fly' ? 1 : 0 },
-  { id: 'warm-jacket', name: 'Warm jacket', bag: 'suitcase', count: c => c.a.weather.includes('cold') ? 1 : 0 },
-  { id: 'gloves', name: 'Gloves', bag: 'suitcase', count: c => c.a.weather.includes('cold') ? 1 : 0 },
-  { id: 'umbrella', name: 'Umbrella', bag: 'backpack', count: c => c.a.weather.includes('rain') ? 1 : 0 },
-  { id: 'sunglasses', name: 'Sunglasses', bag: 'backpack', count: c => c.a.weather.includes('hot') ? 1 : 0 },
+  { id: 'belt', name: 'Belt', order: CLOTHES, beyond: true, count: c => anyNight(c.a, ['business']) ? 1 : 0 },
+  { id: 'jeans', name: 'Jeans', order: CLOTHES, count: () => 1 },
+  { id: 'hat', name: 'Hat', order: CLOTHES, count: () => 1 },
+  { id: 'toiletries', name: 'Toiletries', order: CLOTHES, last: true, count: () => 1 },
+  { id: 'ipad', name: 'iPad', order: TECH, last: true, count: () => 1 },
+  { id: 'charging-station', name: 'Charging station', order: TECH, last: true, count: () => 1 },
+  { id: 'airpods', name: 'AirPods', order: TECH, last: true, count: () => 1 },
+  { id: 'computer', name: 'Computer', order: TECH, count: () => 1 },
+  { id: 'mouse', name: 'Mouse', order: TECH, count: () => 1 },
+  { id: 'charger', name: 'Charger', order: TECH, count: () => 1 },
+  { id: 'portable-charger', name: 'Portable charger', order: TECH, count: () => 1 },
+  { id: 'devotional', name: 'Devotional book', order: TECH, count: () => 1 },
+  { id: 'business-cards', name: 'Business cards', order: TECH, count: () => 1 },
+  { id: 'snacks', name: 'Snacks', order: TECH, consumable: true, count: () => 1 },
+  { id: 'usb-c-cable', name: 'Charging cable (USB-C)', order: TECH, count: () => 1 },
+  { id: 'liquids-bag', name: 'Quart bag for liquids', order: CLOTHES, 
+    count: c => c.a.transport === 'fly' && !c.a.bags.includes('checked') ? 1 : 0 },
+  { id: 'warm-jacket', name: 'Warm jacket', order: CLOTHES, count: c => c.a.weather.includes('cold') ? 1 : 0 },
+  { id: 'gloves', name: 'Gloves', order: CLOTHES, count: c => c.a.weather.includes('cold') ? 1 : 0 },
+  { id: 'umbrella', name: 'Umbrella', order: TECH, count: c => c.a.weather.includes('rain') ? 1 : 0 },
+  { id: 'sunglasses', name: 'Sunglasses', order: TECH, count: c => c.a.weather.includes('hot') ? 1 : 0 },
 ];
 
 // ---- small helpers
@@ -317,7 +338,7 @@ function emptyNotes() { return { forgot: [], unneeded: [], doneAt: null }; }
 // answers for the very first trip
 function firstAnswers(nights) {
   return { workDays: nights, workoutsThere: nights, leaveDayWorkout: true, dressNights: [], transport: 'drive',
-    weather: [] };
+    weather: [], bags: DEFAULT_BAGS.slice() };
 }
 function freshState() {
   return { v: 1, trips: [], standing: emptyStanding(), draft: null, view: { name: 'home', tripId: null } };
@@ -330,9 +351,27 @@ const ui = {
 };
 
 // ---- migrate(raw): fills every optional field with its default. Safe on anything, including old saves.
+// old saves called the main bag 'suitcase': that is the carry-on now
+function migrateBag(b) { return b === 'suitcase' ? 'carryon' : oneOf(b, BAGS, 'carryon'); }
+function migrateBags(x) { const bags = BAG_KEYS.filter(b => arr(x).includes(b)); return bags.length ? bags : null; }
+const num = x => typeof x === 'number' && isFinite(x) ? x : null;
+function migratePlace(x) {
+  if (!isObj(x) || !str(x.name)) return null;
+  return { name: x.name, region: str(x.region), country: str(x.country), lat: num(x.lat), lon: num(x.lon) };
+}
+function migrateForecast(x) {
+  if (!isObj(x)) return null;
+  const kinds = y => Object.keys(WEATHER).filter(w => arr(y).includes(w));
+  return {
+    fetchedAt: num(x.fetchedAt),
+    days: arr(x.days).filter(d => isObj(d) && isDate(d.date))
+      .map(d => ({ date: d.date, hi: num(d.hi), lo: num(d.lo), pop: num(d.pop) })),
+    suggests: kinds(x.suggests), declined: kinds(x.declined),
+  };
+}
 function migrateExtra(x) {
   return {
-    id: str(x.id) || newId('x-'), name: str(x.name).trim() || 'Item', bag: oneOf(x.bag, BAGS, 'suitcase'),
+    id: str(x.id) || newId('x-'), name: str(x.name).trim() || 'Item', bag: migrateBag(x.bag),
     count: int(x.count, 1), last: x.last === true, consumable: x.consumable === true,
   };
 }
@@ -354,13 +393,15 @@ function migrateStanding(x) {
 }
 function migrateOverlay(x) {
   x = isObj(x) ? x : {};
-  return { counts: migrateCounts(x.counts), removed: strs(x.removed), extras: migrateExtras(x.extras) };
+  const bags = {};
+  if (isObj(x.bags)) Object.keys(x.bags).forEach(id => { if (has(BAGS, x.bags[id])) bags[id] = x.bags[id]; });
+  return { counts: migrateCounts(x.counts), removed: strs(x.removed), extras: migrateExtras(x.extras), bags };
 }
 function migrateNotes(x) {
   x = isObj(x) ? x : {};
   return {
     forgot: arr(x.forgot).filter(isObj).map(f => ({
-      id: str(f.id) || newId('f-'), text: str(f.text), bag: oneOf(f.bag, BAGS, 'suitcase'), handled: f.handled === true,
+      id: str(f.id) || newId('f-'), text: str(f.text), bag: migrateBag(f.bag), handled: f.handled === true,
     })),
     unneeded: arr(x.unneeded).filter(u => isObj(u) && str(u.itemId))
       .map(u => ({ itemId: u.itemId, handled: u.handled === true })),
@@ -377,6 +418,7 @@ function migrateAnswers(x, nights) {
     dressNights: arr(x.dressNights).filter(l => has(LEVELS, l)),
     transport: oneOf(x.transport, TRANSPORT, d.transport),
     weather: Object.keys(WEATHER).filter(w => arr(x.weather).includes(w)),
+    bags: migrateBags(x.bags) || d.bags,
   };
 }
 function migrateTrip(t) {
@@ -394,6 +436,8 @@ function migrateTrip(t) {
     notes: migrateNotes(t.notes),
     copiedFrom: str(t.copiedFrom) || null,
     standing: migrateStanding(t.standing),
+    place: migratePlace(t.place),
+    forecast: migrateForecast(t.forecast),
   };
 }
 function migrateDraft(d) {
@@ -402,6 +446,7 @@ function migrateDraft(d) {
   return {
     name: str(d.name), start, end, answers: migrateAnswers(d.answers, nights), overlay: migrateOverlay(d.overlay),
     copiedFrom: str(d.copiedFrom) || null, editingTripId: str(d.editingTripId) || null,
+    place: migratePlace(d.place), forecast: migrateForecast(d.forecast),
   };
 }
 function migrate(raw) {
@@ -433,14 +478,14 @@ function cleanExtra(x) {
   return compact({ id: x.id, name: x.name, bag: x.bag, count: x.count, last: x.last, consumable: x.consumable });
 }
 function cleanOverlay(o) {
-  return compact({ counts: o.counts, removed: o.removed, extras: o.extras.map(cleanExtra) });
+  return compact({ counts: o.counts, removed: o.removed, extras: o.extras.map(cleanExtra), bags: o.bags });
 }
 function cleanTrip(t) {
   const a = t.answers;
   const out = {
     id: t.id, created: t.created, start: t.start, end: t.end,
     answers: compact({ workDays: a.workDays, workoutsThere: a.workoutsThere, leaveDayWorkout: a.leaveDayWorkout,
-      dressNights: a.dressNights, transport: a.transport, weather: a.weather }),
+      dressNights: a.dressNights, transport: a.transport, weather: a.weather, bags: a.bags }),
   };
   // leaveDayWorkout defaults to true, so a false one must be kept
   out.answers.leaveDayWorkout = a.leaveDayWorkout;
@@ -455,6 +500,7 @@ function cleanTrip(t) {
     }),
     copiedFrom: t.copiedFrom,
     standing: cleanStanding(t.standing),
+    place: t.place, forecast: t.forecast,
   });
   return Object.assign(out, extra);
 }
@@ -465,7 +511,7 @@ function cleanDraft(d) {
   const out = {
     name: d.name, start: d.start, end: d.end, answers: clone(d.answers),
     overlay: cleanOverlay(d.overlay),
-    copiedFrom: d.copiedFrom, editingTripId: d.editingTripId,
+    copiedFrom: d.copiedFrom, editingTripId: d.editingTripId, place: d.place, forecast: d.forecast,
   };
   const c = compact(out);
   c.answers = out.answers;
@@ -512,16 +558,21 @@ function loadState() {
 
 // ---- building the list: rules → trip.standing (remove, delta, add) → overlay (counts, removed, extras)
 // → drop zero counts → group. Reads only the trip's own standing snapshot, never state.standing.
+// an extra prefers its own bag, then falls back through its class order: backpack → tech, others → clothes
+function bagOrderFor(bag) { return [bag].concat(bag === 'backpack' ? TECH : CLOTHES); }
+function firstTaken(order, takes) { return order.find(b => takes.includes(b)) || takes[0] || order[0]; }
 function extraItem(x, source) {
-  return { id: x.id, name: x.name, bag: x.bag, count: x.count, last: !!x.last, consumable: !!x.consumable,
-    multi: false, extra: source };
+  return { id: x.id, name: x.name, order: bagOrderFor(x.bag), count: x.count, last: !!x.last,
+    consumable: !!x.consumable, multi: false, extra: source };
 }
+// Each item: { id, name, bag, home, moved, count, base, edited, label, last, consumable, multi, extra, order }.
+// bag is where it goes on this trip; home is where it would go without a move tweak.
 function buildList(trip) {
-  const a = trip.answers, nights = tripNights(trip);
+  const a = trip.answers, nights = tripNights(trip), takes = a.bags;
   const c = { a, nights, packedDays: nights };
   const st = trip.standing || emptyStanding(), ov = trip.overlay || emptyOverlay();
   let items = RULES.map(r => ({
-    id: r.id, name: r.name, bag: r.bag, count: Math.max(0, r.count(c) | 0), last: !!r.last,
+    id: r.id, name: r.name, order: r.order, count: Math.max(0, r.count(c) | 0), last: !!r.last,
     consumable: !!r.consumable, multi: !!r.multi, extra: null,
   }));
   const removedBy = {};
@@ -536,15 +587,20 @@ function buildList(trip) {
     it.edited = it.extra !== 'trip' && it.base > 0 && has(ov.counts, it.id) && ov.counts[it.id] !== it.base;
     if (it.edited) it.count = Math.max(0, ov.counts[it.id]);
     it.label = (it.multi || it.count > 1) ? it.count + ' ' + it.name : it.name;
+    // a move only counts while the trip takes that bag; otherwise the item goes where it normally would
+    it.home = firstTaken(it.order, takes);
+    const to = ov.bags[it.id];
+    it.bag = to && takes.includes(to) ? to : it.home;
+    it.moved = it.bag !== it.home;
   });
   ov.removed.forEach(id => { if (!removedBy[id]) removedBy[id] = 'trip'; });
   items = items.filter(it => it.count > 0);
   const live = items.filter(it => !removedBy[it.id]);
-  const bagOrder = Object.keys(BAGS);
-  const lastItems = live.filter(it => it.last).sort((x, y) => bagOrder.indexOf(x.bag) - bagOrder.indexOf(y.bag));
+  const lastItems = live.filter(it => it.last).sort((x, y) => BAG_KEYS.indexOf(x.bag) - BAG_KEYS.indexOf(y.bag));
   const groups = [];
   if (lastItems.length) groups.push({ key: 'last', title: lastTitle(trip), items: lastItems });
-  bagOrder.forEach(bag => groups.push({ key: bag, title: BAGS[bag],
+  // one group per bag the trip takes, even when it is empty
+  BAG_KEYS.filter(b => takes.includes(b)).forEach(bag => groups.push({ key: bag, title: BAGS[bag],
     items: live.filter(it => !it.last && it.bag === bag) }));
   const removed = items.filter(it => removedBy[it.id])
     .map(it => Object.assign({}, it, { removedBy: removedBy[it.id] }));
@@ -568,6 +624,7 @@ function answersSummary(a) {
   if (a.dressNights.length) parts.push(a.dressNights.map(l => LEVELS[l]).join(', ') + ' night' +
     (a.dressNights.length === 1 ? '' : 's'));
   parts.push(TRANSPORT[a.transport]);
+  parts.push(a.bags.map(b => BAGS_SHORT[b]).join(' + '));
   parts.push(a.weather.length ? a.weather.map(w => WEATHER[w]).join(', ') : 'Mild');
   return parts.join(' · ');
 }
@@ -600,6 +657,9 @@ function makeDraft(p) {
     name: str(p.name) || str(src.name), start, end, answers: fitAnswers(answers, nights),
     overlay: migrateOverlay(p.overlay), copiedFrom: str(p.copiedFrom) || null,
     editingTripId: editing ? editing.id : null,
+    // D fills place and forecast on this screen; B's copy passes place
+    place: has(p, 'place') ? migratePlace(p.place) : editing ? clone(editing.place) : null,
+    forecast: has(p, 'forecast') ? migrateForecast(p.forecast) : editing ? clone(editing.forecast) : null,
   };
 }
 // The only way into the new-trip screen: New trip, Edit answers and B's Copy all call this.
@@ -618,12 +678,13 @@ function commitDraft() {
   let trip = d.editingTripId ? findTrip(d.editingTripId) : null;
   if (trip) {
     // answers only: ticks, overlay and the standing snapshot stay as they were
-    Object.assign(trip, { name: d.name.trim(), start: d.start, end: d.end, answers: clone(d.answers) });
+    Object.assign(trip, { name: d.name.trim(), start: d.start, end: d.end, answers: clone(d.answers),
+      place: clone(d.place), forecast: clone(d.forecast) });
   } else {
     trip = migrateTrip({
       id: newId('t-'), created: Date.now(), name: d.name.trim(), start: d.start, end: d.end,
       answers: clone(d.answers), overlay: clone(d.overlay), copiedFrom: d.copiedFrom,
-      standing: clone(state.standing),
+      standing: clone(state.standing), place: clone(d.place), forecast: clone(d.forecast),
     });
     state.trips.unshift(trip);
   }
@@ -753,6 +814,8 @@ SCREENS.newTrip = function () {
     '<div class="block"><label class="label" for="f-name">Where to?</label>' +
     '<input id="f-name" class="text-in" type="text" data-input="draftName" data-enter="blur" maxlength="60" ' +
     'autocomplete="off" placeholder="Optional, e.g. Denver" value="' + esc(d.name) + '" style="margin-top:6px"></div>' +
+    '<div class="block"><span class="label">What are you taking?</span>' +
+    seg('draftBags', 'bags', BAGS, a.bags).replace('class="seg"', 'class="seg wide"') + '</div>' +
     '<div class="block"><span class="label">Dates</span><div class="dates">' +
     '<label>Leave<input class="date-in" type="date" data-change="draftStart" value="' + esc(d.start) + '"></label>' +
     '<label>Return<input class="date-in" type="date" data-change="draftEnd" value="' + esc(d.end) + '"' +
@@ -768,9 +831,9 @@ SCREENS.newTrip = function () {
     (nights ? '<div class="nights">' + nights + '</div>' : '') + '</div>' +
     '<div class="q"><span class="label">Getting there</span>' +
     seg('draftTransport', 'transport', TRANSPORT, a.transport) + '</div>' +
-    '<div class="q"><span class="label">Weather<span class="sub">' +
-    (a.weather.length ? 'Any that apply' : 'None picked: mild') + '</span></span>' +
-    seg('draftWeather', 'weather', WEATHER, a.weather) + '</div>' +
+    '<div class="block">' + weatherHtml(d) + '<div class="q" style="padding:0"><span class="label">Weather' +
+    '<span class="sub">' + (a.weather.length ? 'Any that apply' : 'None picked: mild') + '</span></span>' +
+    seg('draftWeather', 'weather', WEATHER, a.weather) + '</div></div>' +
     (editing ? '' : suggestionsHtml(d)) +
     '<button class="btn primary big make" data-act="makeList"' + (ok ? '' : ' disabled') + '>' +
     (editing ? 'Update my list' : 'Make my list') + '</button>' +
@@ -815,6 +878,14 @@ ACTIONS.draftStep = el => {
 };
 ACTIONS.draftLeave = el => { state.draft.answers.leaveDayWorkout = el.dataset.arg === 'yes'; update(); };
 ACTIONS.dressLevel = el => { state.draft.answers.dressNights[Number(el.dataset.id)] = el.dataset.arg; update(); };
+// at least one bag: tapping the only one left does nothing
+ACTIONS.draftBags = el => {
+  const a = state.draft.answers, b = el.dataset.arg;
+  const on = a.bags.includes(b) ? a.bags.filter(x => x !== b) : a.bags.concat(b);
+  if (!on.length) return;
+  a.bags = BAG_KEYS.filter(k => on.includes(k));
+  update();
+};
 ACTIONS.draftTransport = el => { state.draft.answers.transport = el.dataset.arg; update(); };
 ACTIONS.draftWeather = el => {
   const a = state.draft.answers, w = el.dataset.arg;
@@ -838,6 +909,7 @@ function itemIn(trip, id) {
   return listItems(list).find(it => it.id === id) || list.removed.find(it => it.id === id) || null;
 }
 function rowHtml(trip, it, showBag) {
+  const takes = trip.answers.bags;
   const got = trip.packed[it.id] || 0, done = got >= it.count, more = done ? 0 : got > 0 ? it.count - got : 0;
   const open = ui.editing === it.id;
   const name = (it.multi || it.count > 1 ? '<span class="n">' + it.count + '</span> ' : '') + esc(it.name);
@@ -845,7 +917,7 @@ function rowHtml(trip, it, showBag) {
     '<button class="tick" data-act="tick" data-id="' + esc(it.id) + '" aria-pressed="' + done + '">' +
     '<span class="check">' + (done ? ICONS.check : '') + '</span>' +
     '<span class="name">' + name + (more ? '<span class="more">pack ' + more + ' more</span>' : '') + '</span>' +
-    (showBag ? '<span class="tag">' + BAGS[it.bag] + '</span>' : '') + '</button>' +
+    (showBag ? '<span class="tag">' + BAGS_SHORT[it.bag] + '</span>' : '') + '</button>' +
     (it.edited ? '<span class="edited">edited<button data-act="resetCount" data-id="' + esc(it.id) +
       '">reset</button></span>' : '') +
     '<button class="edit-btn" data-act="editItem" data-id="' + esc(it.id) + '" aria-expanded="' + open +
@@ -854,30 +926,39 @@ function rowHtml(trip, it, showBag) {
     h += '<li class="edit-panel" data-panel="' + esc(it.id) + '">' +
       stepper('countStep', it.id, it.count, 1, 99, 'How many') + '<span class="grow"></span>' +
       '<button class="btn ghost danger" data-act="removeItem" data-id="' + esc(it.id) + '">Remove</button>' +
-      '<button class="btn" data-act="editItem" data-id="' + esc(it.id) + '">Done</button></li>';
+      '<button class="btn" data-act="editItem" data-id="' + esc(it.id) + '">Done</button>' +
+      (takes.length > 1 ? '<div class="move"><span>Bag</span>' + seg('moveItem', it.id, bagChoices(takes), it.bag) +
+        '</div>' : '') + '</li>';
   }
   return h;
 }
-function addHtml(key) {
+// short names of the bags this trip takes, for pickers
+function bagChoices(takes) {
+  const out = {};
+  takes.forEach(b => { out[b] = BAGS_SHORT[b]; });
+  return out;
+}
+// "+ Add item" ends every group; the form asks whether the item is for this trip or every trip
+function addHtml(trip, key) {
   const a = ui.add;
   if (!a || a.group !== key) {
-    return '<li><button class="add-link" data-act="addOpen" data-arg="' + key + '">+ Add an item</button></li>';
+    return '<li><button class="add-link" data-act="addOpen" data-arg="' + key + '">+ Add item</button></li>';
   }
   return '<li class="add-form">' +
     '<input class="text-in" type="text" data-input="addName" data-enter="addSave" maxlength="60" autocomplete="off" ' +
     'placeholder="' + (key === 'last' ? 'Something to pack last' : 'Item name') + '" value="' + esc(a.name) + '">' +
-    '<div class="add-row">' + seg('addBag', 'bag', BAGS, a.bag) +
+    '<div class="add-row">' + seg('addBag', 'bag', bagChoices(trip.answers.bags), a.bag) +
     stepper('addStep', 'count', a.count, 1, 99, 'How many') + '</div>' +
-    '<div class="add-row"><span class="hint">Just for this trip</span><span>' +
-    '<button class="btn ghost" data-act="addCancel">Cancel</button> ' +
-    '<button class="btn primary" data-act="addSave">Add</button></span></div></li>';
+    '<div class="add-row two"><button class="btn primary" data-act="addSave" data-arg="trip">Just this trip</button>' +
+    '<button class="btn" data-act="addSave" data-arg="every">Every trip</button></div>' +
+    '<button class="link cancel" data-act="addCancel">Cancel</button></li>';
 }
 function groupHtml(trip, g) {
   const left = g.items.filter(it => !isPacked(trip.packed, it)).length;
   return '<section class="group ' + g.key + '" data-group="' + g.key + '"><h2><span>' + esc(g.title) + '</span>' +
     (g.items.length ? '<span class="left' + (left ? '' : ' all') + '">' + (left ? left + ' left' : 'all packed') +
       '</span>' : '') + '</h2>' +
-    '<ul class="rows">' + g.items.map(it => rowHtml(trip, it, g.key === 'last')).join('') + addHtml(g.key) +
+    '<ul class="rows">' + g.items.map(it => rowHtml(trip, it, g.key === 'last')).join('') + addHtml(trip, g.key) +
     '</ul></section>';
 }
 function removedHtml(trip, removed) {
@@ -901,7 +982,7 @@ SCREENS.trip = function () {
     '<button class="link" data-act="editAnswers" data-id="' + esc(trip.id) + '">Edit answers</button></div>' +
     '<div class="sum">' + esc(answersSummary(trip.answers)) + '</div>' +
     progressBar(p) + '<div class="bar-label"><b>' + p.done + '</b> of <b>' + p.total + '</b> packed</div></section>' +
-    tripActionsC(trip) + tripActionsB(trip) +
+    weatherCardHtml(trip) + tripActionsC(trip) + tripActionsB(trip) +
     list.groups.map(g => groupHtml(trip, g)).join('') + removedHtml(trip, list.removed) + '</main>';
 };
 // a tick records how many were packed; tapping a row that needs more packs the rest
@@ -941,6 +1022,7 @@ ACTIONS.deleteExtra = el => {
   trip.overlay.extras = trip.overlay.extras.filter(x => x.id !== id);
   trip.overlay.removed = trip.overlay.removed.filter(x => x !== id);
   delete trip.overlay.counts[id];
+  delete trip.overlay.bags[id];
   delete trip.packed[id];
   delete trip.repacked[id];
   update();
@@ -948,7 +1030,8 @@ ACTIONS.deleteExtra = el => {
 ACTIONS.toggleRemoved = () => { ui.removedOpen = !ui.removedOpen; render(); };
 ACTIONS.addOpen = el => {
   const key = el.dataset.arg;
-  ui.add = { group: key, bag: key === 'backpack' ? 'backpack' : 'suitcase', count: 1, name: '' };
+  const takes = curTrip().answers.bags;
+  ui.add = { group: key, bag: has(BAGS, key) ? key : firstTaken(CLOTHES, takes), count: 1, name: '' };
   ui.editing = null;
   ui.focus = '[data-input="addName"]';
   render();
@@ -957,12 +1040,26 @@ INPUTS.addName = el => { if (ui.add) ui.add.name = el.value; };
 ACTIONS.addBag = el => { ui.add.bag = el.dataset.arg; render(); };
 ACTIONS.addStep = el => { ui.add.count = Math.max(1, Math.min(99, ui.add.count + Number(el.dataset.arg))); render(); };
 ACTIONS.addCancel = () => { ui.add = null; render(); };
-ACTIONS.addSave = () => {
-  const a = ui.add, name = a ? a.name.trim() : '';
+// Just this trip → trip.overlay.extras. Every trip → the same Extra in state.standing.add (future trips)
+// and in this trip's standing snapshot (so it shows now). Enter in the name field means just this trip.
+ACTIONS.addSave = el => {
+  const a = ui.add, name = a ? a.name.trim() : '', trip = curTrip();
   if (!name) { ui.focus = '[data-input="addName"]'; render(); return; }
-  curTrip().overlay.extras.push({ id: newId('x-'), name, bag: a.bag, count: a.count, last: a.group === 'last',
-    consumable: false });
+  const x = { id: newId('x-'), name, bag: a.bag, count: a.count, last: a.group === 'last', consumable: false };
+  if (el.dataset.arg === 'every') {
+    state.standing.add.push(clone(x));
+    trip.standing.add.push(clone(x));
+  } else {
+    trip.overlay.extras.push(x);
+  }
   ui.add = null;
+  update();
+};
+// move to another bag; moving back home clears the tweak
+ACTIONS.moveItem = el => {
+  const trip = curTrip(), it = itemIn(trip, el.dataset.id), bag = el.dataset.arg;
+  if (!it) return;
+  if (bag === it.home) delete trip.overlay.bags[it.id]; else trip.overlay.bags[it.id] = bag;
   update();
 };
 ACTIONS.openTrip = el => go('trip', el.dataset.id);
@@ -1056,16 +1153,16 @@ window.__reset = () => {
   render();
 };
 window.__today = s => { window.__TODAY = s; render(); };
-// Creates a trip through the same path as Make my list. partialAnswers may carry start and end;
-// extra holds draft fields (name, overlay, copiedFrom) and trip fields set after creation (packed, notes, ...).
+// Creates a trip through the same path as Make my list. partialAnswers may carry start and end; extra holds
+// draft fields (name, overlay, copiedFrom, place, forecast) and trip fields set after creation (packed, notes, ...).
 window.__trip = (partialAnswers, extra) => {
   const p = Object.assign({}, partialAnswers), x = Object.assign({}, extra);
   const start = p.start, end = p.end;
   delete p.start; delete p.end;
   const base = makeDraft({ start, end, copiedFrom: x.copiedFrom });
   state.draft = makeDraft({ start: base.start, end: base.end, answers: Object.assign(base.answers, p),
-    name: x.name, overlay: x.overlay, copiedFrom: x.copiedFrom });
-  ['name', 'overlay', 'copiedFrom'].forEach(k => delete x[k]);
+    name: x.name, overlay: x.overlay, copiedFrom: x.copiedFrom, place: x.place, forecast: x.forecast });
+  ['name', 'overlay', 'copiedFrom', 'place', 'forecast'].forEach(k => delete x[k]);
   let trip = commitDraft();
   if (Object.keys(x).length) {
     const i = state.trips.indexOf(trip);
@@ -1103,6 +1200,13 @@ function copyTrip(id) {}
 function tripActionsC(trip) { return ''; }
 function suggestionsHtml(draft) { return ''; }
 function settingsExtrasC() { return ''; }
+//
+//
+//
+// ==== D: weather ====
+// Stubs that D (Weather) replaces: the forecast at the top of the Weather question, and the checklist card.
+function weatherHtml(draft) { return ''; }
+function weatherCardHtml(trip) { return ''; }
 //
 //
 //

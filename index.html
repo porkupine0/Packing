@@ -2518,7 +2518,7 @@ function partyCardHtml(trip, tab) {
       stepper('psStep', 'workDays', a.workDays, 0, max, 'Work days') + '</div>' : '') +
     '<div class="q"><span class="label">Workouts there</span>' +
     stepper('psStep', 'workoutsThere', a.workoutsThere, 0, max, 'Workouts') + '</div>' +
-    '<div class="q"><span class="label">Working out the morning you leave?</span>' +
+    '<div class="q"><span class="label">Does ' + who + ' work out the morning you leave?</span>' +
     seg('psLeave', 'leave', { yes: 'Yes', no: 'No' }, a.leaveDayWorkout ? 'yes' : 'no') + '</div></section>';
 }
 function partyLeaveHtml(trip, tab) {
@@ -4039,7 +4039,13 @@ function f_html(trip, list) {
     '">' + ICONS.chevron + 'Suggested for this trip (' + sugs.length + ')</button>' + groups + '</section>';
 }
 ACTIONS.fToggle = () => { f_ui.open = !f_ui.open; f_ui.choosing = null; render(); };
-ACTIONS.fAdd = el => { f_ui.choosing = f_ui.choosing === el.dataset.id ? null : el.dataset.id; render(); };
+ACTIONS.fAdd = el => {
+  // Amendment 7: with a party a shared entry goes on Shared for this trip only, in one tap. No "Every trip": its standing
+  // copy would land on the owner's tab on the next trip (a first-aid item in his meds kit).
+  const s = SUGGESTIONS.find(x => x.key === el.dataset.id), t = curTrip();
+  if (s && t && f_tab(t, s) === 'shared') { ACTIONS.fAddSave({ dataset: { id: s.key, arg: 'trip' } }); return; }
+  f_ui.choosing = f_ui.choosing === el.dataset.id ? null : el.dataset.id; render();
+};
 // the same Extra goes where "+ Add item" puts it: this trip's extras, or both standing copies
 ACTIONS.fAddSave = el => {
   const s = SUGGESTIONS.find(x => x.key === el.dataset.id), trip = curTrip();
@@ -4048,10 +4054,9 @@ ACTIONS.fAddSave = el => {
   const every = el.dataset.arg === 'every', n = f_count(s, f_ctx(trip, buildList(trip))), x = f_extra(s, every ? 1 : n);
   const tab = f_tab(trip, s), rec = f_rec(trip, tab);   // Amendment 7: the owner's tab, or Shared for a shared entry with a party
   if (tab === 'shared') {
-    // the row lands on Shared at this trip's count; Every trip also saves the standing copy for future trips (the owner's
-    // list), but not this trip's own snapshot, which would put a second row on the owner's tab
-    if (every && !state.standing.add.some(o => o.id === x.id)) state.standing.add.push(clone(x));
-    if (!rec.overlay.extras.some(o => o.id === x.id)) rec.overlay.extras.push(Object.assign(x, { count: n }));
+    // the row lands on Shared at this trip's count, for this trip only (fAdd offers no Every trip for it): a standing
+    // copy would be the owner's, on his tab, on every later trip
+    if (!rec.overlay.extras.some(o => o.id === x.id)) rec.overlay.extras.push(Object.assign(f_extra(s, n), { count: n }));
   } else if (every) {
     if (!state.standing.add.some(o => o.id === x.id)) state.standing.add.push(clone(x));
     if (!trip.standing.add.some(o => o.id === x.id)) trip.standing.add.push(clone(x));

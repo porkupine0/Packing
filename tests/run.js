@@ -1979,6 +1979,7 @@ test('shared first aid: its own "First aid" group on Shared, never the owner\'s 
   const r = await page.evaluate(() => {
     __reset(); __today('2027-01-20'); state.askReady = false;
     const kid = personAdd({ name: 'Test Kid', kind: 'kid', age: 'toddler' });
+    const oneTap = {};
     const t = __trip({ start: '2027-02-06', end: '2027-02-10', tripType: 'leisure', transport: 'fly', workoutsThere: 0,
       weather: [], bags: ['checked', 'carryon'] }, { name: 'Family' });
     partyJoin(t, kid.id); go('trip', t.id);
@@ -1988,6 +1989,9 @@ test('shared first aid: its own "First aid" group on Shared, never the owner\'s 
     out.after = groups('shared');
     out.ownerTitles = buildList(t).groups.map(g => g.title);
     out.where = [f_where(SUGGESTIONS.find(s => s.key === 'kid-fever')), f_where(SUGGESTIONS.find(s => s.key === 'antacid'))];
+    ACTIONS.fAdd({ dataset: { id: 'night-light' } }); oneTap.shared = [f_ui.choosing, t.shared.overlay.extras.map(e => e.id).includes('r-night-light')];
+    ACTIONS.fAdd({ dataset: { id: 'antacid' } }); oneTap.own = f_ui.choosing; f_ui.choosing = null;
+    out.oneTap = oneTap; out.std = state.standing.add.map(o => o.id);
     partyRemove(t, kid.id);
     out.alone = f_where(SUGGESTIONS.find(s => s.key === 'kid-fever'));
     return out;
@@ -1998,6 +2002,8 @@ test('shared first aid: its own "First aid" group on Shared, never the owner\'s 
   assert(!r.ownerTitles.includes('First aid'), 'the owner\'s tab has no First aid group: ' + r.ownerTitles);
   eq(r.where, ['Shared · First aid', 'Medicine & supplements'], 'the suggestion says where Add puts it');
   eq(r.alone, 'Medicine & supplements', 'with no party, as before');
+  eq(r.oneTap, { shared: [null, true], own: 'antacid' }, 'a shared entry adds in one tap; the owner\'s own still asks this trip or every trip');
+  eq(r.std, [], 'no standing copy from a shared Add');
 });
 test('family suggestions: another adult\'s own rows never hide the owner\'s; kids\' and Shared rows do', async ({ page }) => {
   const r = await page.evaluate(() => {
@@ -3820,14 +3826,14 @@ test('cq: shared Add lands on Shared with a party and on You without one; first 
   assert(!w.me.some(x => /night-light|thermometer|first-aid/.test(x)), 'not on the owner: ' + w.me);
   eq(w.ownerMeds, ['r-lip-balm'], 'only the non-shared entry went to the owner');
   assert(w.kitMeds.length === 1 && w.kitMeds[0].includes('r-thermometer'), 'first aid sits in Shared\'s own kit group');
-  eq(w.stdAdd, ['r-first-aid'], 'Every trip still saves the standing copy');
+  eq(w.stdAdd, [], 'with a party a shared Add is this trip only: no standing copy for the owner\'s later trips');
   eq(w.tripStd, [], 'but not this trip\'s snapshot (that would repeat the row on the owner)');
   assert(w.many === 2 && w.sharedExtras.includes('r-white-noise') && w.sharedExtras.includes('r-sunscreen'), 'the quiz results route too');
   assert(r.none.me.some(x => x === 'r-night-light:') && r.none.me.some(x => x === 'r-thermometer:meds'), 'no party: on You');
   eq(r.none.extras, ['r-night-light', 'r-thermometer']);
 });
 
-test('cq: hideIf and the r- id look at every tab, so a suggestion never repeats a row on someone\'s tab', async ({ page }) => {
+test('cq: hideIf looks at the kids\' tabs and Shared (a shared entry at every tab); the r- id at every tab', async ({ page }) => {
   const r = await page.evaluate(([mk, cal, pinned]) => {
     const keys = t => f_list(t, buildList(t)).map(s => s.key);
     const t = eval(mk)(cal, [{ kind: 'kid', age: 'baby' }], { who: ['alone'] });
@@ -3992,8 +3998,7 @@ test('cq: calibration is unchanged and a family trip with nothing answered stays
   const live = ['k-sh-firstaid', 'k-td-underwear', 'k-ch-entertain'];
   for (const type of ['work', 'leisure', 'both']) {
     const n = r[type].filter(key => !(r.hide[key] || []).some(id => live.includes(id))).length;
-    // 26: the owner's own 17 or so, his sleepwear (another adult's rows no longer hide his), and the family's few
-    assert(n <= 26, type + ' family trip shows ' + n + ': ' + r[type].join(', '));
+    assert(n <= 25, type + ' family trip shows ' + n + ': ' + r[type].join(', '));
   }
 });
 // ==== end family catalog tests ====

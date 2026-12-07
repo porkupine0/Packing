@@ -786,6 +786,8 @@ Shared tab; people saved once and picked per trip.
 
 ### I4. Suggestions and the quiz
 - Suggestions stay per trip and show on the You tab; `f_ctx` reads the owner. `hideIf` also looks at Shared rows.
+  As built (I11): a shared entry's `hideIf` looks at every tab; any other entry looks at the owner's tab, Shared and
+  the kids' tabs, never another adult's own rows. With a party a shared entry adds to Shared for this trip only.
 - With a party, `who` is derived (on every trip type, Business included, since a party is a fact about the trip) and
   the question is hidden: an adult gives `partner`, a baby or toddler `baby`, a
   child or teen `kids`. `q_answers` returns the derived value, so `f_kids` and every existing gate just work. With no
@@ -894,11 +896,12 @@ Shared tab; people saved once and picked per trip.
   child or teen → kids) on every trip type, and its question is hidden; a saved `who` answer is kept but ignored.
   `f_ctx` adds `c.party = [{ kind, age, q }]` (no names). Band gates: `f_band`, `f_little`, `f_child`, `f_anyKid`;
   kid answers: `f_kd`, with the entry's `kid: [kd keys]` list. `shared: true` entries Add to Shared with a party
-  (`f_tab`, `f_rec`; "Every trip" saves the standing copy but not this trip's snapshot). 32 kid entries from research
+  (`f_tab`, `f_rec`), in one tap and for this trip only: no "Every trip", whose standing copy would land on the owner's
+  tab on later trips. 32 kid entries from research
   C; "Period products, if needed" (`k-tn-period`) shows with a teen, no question, nothing saved.
 - **Coordinator.** Shared titles its meds kit "First aid" (`SHARED_KITS`); the kids' first-aid pouch and ointment
   (`SHARED_FIRST_AID`) and any shared first-aid Add sit there, never in the owner's meds kit. A suggestion says where
   Add puts it (`f_where`: "Shared · First aid"). `hideIf` on a shared entry looks at every tab; on any other entry it
   looks at the owner's tab, Shared and the kids' tabs, never another adult's own rows. `baby-food` waits behind the
-  kid's bottles row.
+  kid's bottles row. A family trip with nothing answered (adult, toddler, child) shows at most 25 suggestions.
 - Tests: 183. The owner's lists match `7bef0ec` on 2,304 trips for both profiles (`tests/snap.js`).

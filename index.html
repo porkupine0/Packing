@@ -2550,8 +2550,9 @@ const SUGGESTIONS = [
     quiz: ['work'] },
   { key: 'carry-toothbrush', name: 'Spare toothbrush for the carry-on', cat: 'travel', order: TECH,
     when: c => qIs(c, 'flight', 'redeye'), why: 'You are flying overnight', quiz: ['flight'] },
-  { key: 'eye-drops', name: 'Eye drops', cat: 'travel', kit: 'toiletry', when: c => f_longFlight(c) || f_high(c),
-    why: 'Dry cabin or mountain air', quiz: ['flight', 'altitude'] },
+  { key: 'eye-drops', name: 'Eye drops', cat: 'travel', kit: 'toiletry', when: c => f_longFlight(c) || f_high(c) ||
+      (f_fly(c) && (qIs(c, 'me_vision', 'contacts') || qIs(c, 'me_vision', 'both'))),
+    why: 'Dry cabin or mountain air, or contacts that dry out', quiz: ['flight', 'altitude', 'me_vision'] },
   { key: 'motion-sickness', name: 'Motion sickness tablets', cat: 'travel', kit: 'meds',
     when: c => qIs(c, 'health', 'motion') || f_cruise(c) || (f_kids(c) && qIs(c, 'drive', 'long')),
     why: 'Motion sickness, a boat, or kids on a long drive', quiz: ['health', 'sea', 'who', 'drive'] },
@@ -2562,8 +2563,9 @@ const SUGGESTIONS = [
     quiz: ['who', 'drive'] },
   // health and recovery
   { key: 'pain-reliever', name: 'Pain reliever (ibuprofen or naproxen)', cat: 'health', kit: 'meds',
-    when: c => f_drinks(c) || f_high(c) || f_out(c, 'hike', 'golf') || f_snowTime(c),
-    why: 'A sore head or sore legs', quiz: ['altitude', 'drinks', 'outdoors', 'snow'] },
+    when: c => f_drinks(c) || f_high(c) || f_out(c, 'hike', 'golf') || f_snowTime(c) || qIs(c, 'period', 'likely') ||
+      qIs(c, 'period', 'maybe'),
+    why: 'A sore head, sore legs or cramps', quiz: ['altitude', 'drinks', 'outdoors', 'snow', 'period'] },
   { key: 'antacid', name: 'Antacid', cat: 'health', kit: 'meds', when: c => qIs(c, 'health', 'stomach') || qIs(c, 'drinks', 'most'),
     why: 'Rich food or nights out', quiz: ['health', 'drinks'] },
   { key: 'anti-diarrheal', name: 'Anti-diarrheal tablets', cat: 'health', kit: 'meds', when: c => qIs(c, 'health', 'stomach'),
@@ -2867,6 +2869,104 @@ const SUGGESTIONS = [
     when: c => f_out(c, 'hike') || f_vac(c, 'parks'), why: 'Trails and parks often have no signal',
     quiz: ['outdoors', 'vacation'] },
   // ==== Amendment 6 block: her catalog (chat H-cat). New entries for her profile go between these two lines. ====
+  // Her list and trip-level extras (SPEC H7). An entry that reads a me_ answer also has a trip-level gate (a flight,
+  // nights, a dressy night, the place), so About-you answers never put it on every trip. Entries marked "her" read
+  // c.her; the rest are generic and may show on either profile. Over-the-counter products only, never a prescription.
+  // clothes and looks
+  { key: 'spare-tights', name: 'Spare tights', cat: 'clothes', order: CLOTHES,   // her
+    when: c => c.her && (qIs(c, 'workwear', 'suit') || (f_dress(c) && c.nights >= 4)),
+    why: 'A run on day one should not end the outfit', quiz: ['workwear'] },
+  { key: 'clear-polish', name: 'Clear nail polish', cat: 'toiletry', kit: 'toiletry',   // her
+    when: c => c.her && (qIs(c, 'workwear', 'suit') || (f_dress(c) && c.nights >= 4)),
+    why: 'A dab stops a run in tights from spreading', quiz: ['workwear'] },
+  { key: 'fashion-tape', name: 'Fashion tape and safety pins', cat: 'clothes', order: CLOTHES,   // her
+    when: c => c.her && (qIs(c, 'occasion', 'cocktail') || qIs(c, 'occasion', 'gown') || qIs(c, 'underlayers', 'strapless') ||
+      qIs(c, 'underlayers', 'slip') || f_event(c, 'wedding', 'party')),
+    why: 'Holds a neckline or a hem in place', quiz: ['occasion', 'underlayers', 'event'] },
+  { key: 'sewing-kit', name: 'Mini sewing kit', cat: 'forgot', order: TECH,
+    when: c => f_event(c, 'wedding', 'party') || f_cruise(c), why: 'A button or a seam can come undone away from home',
+    quiz: ['event', 'sea'] },
+  { key: 'dry-shampoo', name: 'Dry shampoo', cat: 'toiletry', kit: 'toiletry',   // her
+    when: c => c.her && (qIs(c, 'flight', 'redeye') || (c.a.workoutsThere > 0 && (c.work || c.a.leaveDayWorkout))),
+    why: 'Fresh hair after the gym or a night flight', quiz: ['flight'] },
+  { key: 'delicates-wash-bag', name: 'Delicates wash bag', cat: 'clothes', order: CLOTHES,   // her
+    when: c => c.her && qIs(c, 'laundry', 'yes'), why: 'Keeps bras and tights safe in a machine wash', quiz: ['laundry'] },
+  { key: 'backup-bottoms', name: 'Dark spare bottoms', cat: 'clothes', order: CLOTHES,   // her
+    when: c => c.her && (qIs(c, 'period', 'likely') || qIs(c, 'period', 'maybe') || f_longFlight(c) || f_kids(c)),
+    why: 'A backup for spills, rain or surprises', quiz: ['period', 'flight', 'who'] },
+  { key: 'golf-skort', name: 'Golf skort or shorts', cat: 'outdoors', order: CLOTHES,   // her
+    when: c => c.her && f_out(c, 'golf'), why: 'Many courses have a dress code: check yours', quiz: ['outdoors'] },
+  { key: 'modest-cover', name: 'Light shawl for covering shoulders', cat: 'abroad', order: CLOTHES,   // her
+    when: c => c.her && c.abroad && (f_vac(c, 'city') || f_any(c, 'kind', ['visit'])),
+    why: 'Some churches and temples ask for covered shoulders: check where you are going',
+    quiz: ['intl', 'vacation', 'kind'] },
+  { key: 'robe', name: 'Robe or wrap', cat: 'sleep', order: CLOTHES,   // her
+    when: c => c.her && (qIs(c, 'stay', 'friends') || qIs(c, 'stay', 'rental') || qIs(c, 'pool', 'yes')),
+    why: 'A shared hallway or a walk to the pool', quiz: ['stay', 'pool'] },
+  { key: 'water-shoes-or-boots', name: 'Waterproof shoes or boots', cat: 'cold', order: CLOTHES,
+    when: c => f_rain(c) && (qIs(c, 'around', 'transit') || f_vac(c, 'city')), why: 'Wet feet end a walking day',
+    quiz: ['around', 'vacation'] },
+  { key: 'shoe-bag', name: 'Shoe bags', cat: 'forgot', order: CLOTHES,
+    when: c => f_rain(c) || f_out(c, 'hike', 'golf'), why: 'Keeps dirty soles off clean clothes', quiz: ['outdoors'] },
+  { key: 'packing-cubes', name: 'Packing cubes', cat: 'forgot', order: CLOTHES,
+    when: c => (f_fly(c) && !c.a.bags.includes('checked') && c.nights >= 4) || c.nights >= 6,
+    why: 'Outfits stay together and the bag stays tidy' },
+  // hair, skin and toiletries
+  { key: 'hand-cream', name: 'Hand cream', cat: 'toiletry', kit: 'toiletry', hideIf: ['hand-cream'],   // her
+    when: c => c.her && (f_cold(c) || f_longFlight(c) || f_high(c)), why: 'Dry air on planes, in the cold and up high',
+    quiz: ['flight', 'altitude'] },
+  { key: 'hydrating-mist', name: 'Hydrating face mist', cat: 'toiletry', kit: 'toiletry',   // her
+    when: c => c.her && (f_longFlight(c) || f_high(c) || qIs(c, 'tz', 'big')), why: 'Cabin and mountain air is very dry',
+    quiz: ['flight', 'altitude', 'tz'] },
+  { key: 'deodorant-wipes', name: 'Deodorant wipes', cat: 'toiletry', kit: 'toiletry',
+    when: c => f_hot(c) || qIs(c, 'around', 'transit') || f_vac(c, 'city', 'theme'),
+    why: 'A quick refresh between the gym, a walk and a meeting', quiz: ['around', 'vacation'] },
+  { key: 'shower-cap', name: 'Shower cap', cat: 'toiletry', kit: 'toiletry',   // her
+    when: c => c.her && f_swim(c), why: 'Keeps hair dry or a blowout fresh',
+    quiz: ['outdoors', 'fitness', 'sea', 'pool'] },
+  { key: 'satin-sleep-cap', name: 'Satin sleep cap or scrunchie', cat: 'sleep', order: CLOTHES,   // her
+    when: c => c.her && c.nights >= 4 && (qIs(c, 'me_hair_care', 'long') || qIs(c, 'me_hair_care', 'leavein')),
+    why: 'Cuts morning tangles and frizz', quiz: ['me_hair_care'] },
+  { key: 'dual-voltage-check', name: 'Dual-voltage hair tool or converter', cat: 'abroad', order: CLOTHES,   // her
+    when: c => c.her && c.abroad && f_any(c, 'me_hair_tools', ['dryer', 'straight', 'curl']),
+    why: 'A foreign outlet can ruin a hair tool: check the label first', quiz: ['intl', 'me_hair_tools'] },
+  { key: 'mini-hair-tools', name: 'Travel-size hair tools', cat: 'travel', order: CLOTHES,   // her
+    when: c => c.her && f_fly(c) && !c.a.bags.includes('checked') && f_any(c, 'me_hair_tools', ['dryer', 'straight', 'curl']),
+    why: 'Fits a carry-on and heats fast', quiz: ['me_hair_tools'] },
+  { key: 'decant-bottles', name: 'Travel bottles (3.4 oz or less)', cat: 'travel', kit: 'toiletry',   // her
+    when: c => c.her && f_fly(c) && !c.a.bags.includes('checked') && (qIs(c, 'me_skin', 'full') ||
+      qIs(c, 'me_makeup', 'full') || f_any(c, 'me_hair_care', ['shampoo', 'style', 'leavein', 'long'])),
+    why: 'Creams, serums and foundation count as liquids at security', quiz: ['me_skin', 'me_makeup', 'me_hair_care'] },
+  { key: 'anti-frizz-serum', name: 'Anti-frizz serum', cat: 'toiletry', kit: 'toiletry',   // her
+    when: c => c.her && (f_rain(c) || (f_hot(c) && f_sea(c))), why: 'Humid or wet weather', quiz: ['sea'] },
+  { key: 'hair-clips', name: 'Headband and extra hair clips', cat: 'toiletry', kit: 'toiletry', hideIf: ['claw-clips'],   // her
+    when: c => c.her && (f_hot(c) || f_out(c, 'hike', 'golf') || f_vac(c, 'theme')), why: 'Hair off your neck',
+    quiz: ['outdoors', 'vacation'] },
+  { key: 'hair-towel-wrap', name: 'Microfiber hair towel', cat: 'water', order: CLOTHES,   // her
+    when: c => c.her && f_swim(c) && qIs(c, 'me_hair_care', 'long'), why: 'Dries long hair faster',
+    quiz: ['outdoors', 'fitness', 'sea', 'pool', 'me_hair_care'] },
+  { key: 'earring-backs', name: 'Spare earring backs', cat: 'toiletry', order: TECH,   // her
+    when: c => c.her && (qIs(c, 'me_jewelry', 'everyday') || qIs(c, 'me_jewelry', 'dressy')) &&
+      (f_fly(c) || f_dress(c) || f_event(c, 'wedding', 'party')),
+    why: 'One lost back can mean a lost earring', quiz: ['me_jewelry', 'event'] },
+  // health, fitness and staying safe
+  { key: 'heating-patch', name: 'Heating patch', cat: 'health', kit: 'meds', hideIf: ['heat-patch'],
+    when: c => f_longFlight(c) || qIs(c, 'drive', 'long') || qIs(c, 'fitness', 'run') || qIs(c, 'fitness', 'class') ||
+      f_out(c, 'hike') || f_ski(c),
+    why: 'A sore back or neck after a long day sitting or on your feet',
+    quiz: ['flight', 'drive', 'fitness', 'outdoors', 'snow'] },
+  { key: 'shower-shoes', name: 'Shower shoes', cat: 'fitness', order: CLOTHES,
+    when: c => qIs(c, 'fitness', 'gym') || qIs(c, 'fitness', 'class') || qIs(c, 'pool', 'yes'),
+    why: 'Hotel gym and pool floors', quiz: ['fitness', 'pool'] },
+  { key: 'luggage-tracker', name: 'Luggage tracker tag', cat: 'travel', order: TECH,
+    when: c => (f_longFlight(c) || c.abroad) && f_flyChecked(c), why: 'Helps find a delayed bag', quiz: ['flight', 'intl'] },
+  { key: 'door-stop-alarm', name: 'Door stop alarm', cat: 'stay', order: TECH,
+    when: c => f_who(c, 'alone') && (qIs(c, 'stay', 'hotel') || qIs(c, 'stay', 'rental')),
+    why: 'An extra lock on a hotel or rental door when you travel alone', quiz: ['who', 'stay'] },
+  { key: 'personal-alarm', name: 'Personal safety alarm', cat: 'stay', order: TECH,
+    when: c => f_who(c, 'alone'), why: 'A small, loud keychain alarm', quiz: ['who'] },
+  { key: 'lanyard-clip', name: 'Badge holder or lanyard clip', cat: 'work', order: TECH,
+    when: c => f_work(c, 'conference'), why: 'A hands-free badge that stays put', quiz: ['work'] },
   // ==== end her catalog ====
   // ==== Amendment 6 block: beach and cruise (chat BC). New entries for the sea answers go between these lines. ====
   // ==== end beach and cruise ====

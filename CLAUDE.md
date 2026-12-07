@@ -224,3 +224,9 @@ Check layout changes with Playwright screenshots at 390×844; don't commit scree
 ## Amendment 7 (in progress)
 Family members on a trip: SPEC Amendment 7 (I1–I9). The owner's records and lists stay exactly as they are; each person
 on a trip has their own snapshot, overlay and packed counts, and the Shared tab has its own.
+- `buildList(trip, tab)`: no tab is the owner, exactly as before. `tabRec(trip, tab)` is the only way to a tab's
+  `overlay`, `packed` and `repacked` (the owner's is the trip itself). `whoOf(trip, tab)` is the only reader of profile,
+  About-you, About-them and kid answers. People helpers and decisions: SPEC I10.
+- Kid questions are `QUIZ` rows with `part: 'kid'` and `bands`, never in a trip's quiz; `kidCounted(saved, age)`.
+- Owner-only, never on another tab: `OWNER_ONLY` rows, the meds kit, setup-code items, standing changes, notes,
+  `period`, `me_nursing`. Check the owner's lists with `tests/snap.js` (header says how): 0 differ on both profiles.

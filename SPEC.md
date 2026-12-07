@@ -856,3 +856,21 @@ Shared tab; people saved once and picked per trip.
 - A party trip saves, reloads and round-trips. Two tabs' `socks` pack separately. Shared rows show once.
 - No owner-only row, kit or standing change ever reaches another tab.
 - Deleting or renaming a saved person leaves past trips as they were; an age band is copied onto the trip.
+
+### I10. As built: P1 (people model), merged at `198df59`
+- Tables after `HER_RULES`: `OWNER_ONLY`, `PEOPLE_KINDS`, `AGE_BANDS`, `MEN_RULES` (his table without the owner's rows;
+  `men-work-shirts` "Work shirts" replaces Merrill shirts; `earbuds`, `phone-charger`, `sleepwear`, `comfy-shoes` and
+  `hairbrush` come from `HER_RULES` by the same names), a placeholder `KID_RULES` (chat K2 replaces its ids wholesale),
+  `SHARED_IDS`. `meCounted`, `kidCounted`.
+- `buildList(trip, tab)` = `tabCtx` → `ruleItem` → `finishList` (the old body, unchanged for the owner) or
+  `buildShared`. People helpers: `tabRec`, `tabAnswers`, `tripTabs`, `curTab`, `setTab`, `partyOf`, `partyMember`,
+  `newShared`, `tripEnded`, `partyJoin(trip, id, from)`, `partyRemove`, `personAdd`, `personEdit`, `personDelete`,
+  `applyDraftParty`. `tripProgress(trip, list, tab)` sums every tab when given neither.
+- A person's `c.work` needs trip work, their own work days and not a kid. A person's `c.q` = the trip-wide answers that
+  count plus their About-them (or kid) answers, without her trip questions. Meds-kit rows and extras never reach
+  another tab.
+- On a person's tab and on Shared: no standing changes ("+ Add item" adds to that tab only; pack-last moves without
+  asking). The owner's quiz card, notes card and Suggestions show on You only; weather and Repack on every tab.
+- Shared counts each tab's rule count with that tab's own `c`; bag order follows the owner. `newShared` seeds packed and
+  repacked from the owner's records for shared ids. A new trip starts with nobody (no default from the last trip).
+- Known, for P2: the new-trip screen's "From your last trips" list builds without the party.

@@ -1218,6 +1218,227 @@ test('quiz: no show(c) reads the built list', async ({ page }) => {
   }, CALIBRATION);
   eq(r, ['ok', 'ok', 'ok', 'ok', 'ok', 'ok']);
 });
+// ---- Amendment 6, her rules (chat HR)
+// her golden trip (SPEC H2, research A3): the calibration trip on her profile, nothing answered
+test('her golden: the calibration trip builds exactly her list', async ({ page }) => {
+  const r = await page.evaluate(cal => {
+    state.profile = 'her';
+    const l = buildList(__trip(cal));
+    return l.groups.map(g => ({ key: g.key, title: g.title, items: g.items.map(i => [i.id, i.count, i.label, i.bag]) }))
+      .concat([{ removed: l.removed.length }]);
+  }, CALIBRATION);
+  eq(r, [
+    { key: 'last', title: 'Pack after the gym', items: [
+      ['toiletries', 1, 'Toiletry bag', 'carryon'], ['phone-charger', 1, 'Phone charger', 'backpack']] },
+    { key: 'toiletry', title: 'Toiletry bag', items: [
+      ['deodorant', 1, 'Deodorant', 'carryon'], ['toothpaste', 1, 'Toothpaste', 'carryon'],
+      ['toothbrush', 1, 'Toothbrush', 'carryon'], ['hairbrush', 1, 'Hairbrush or comb', 'carryon'],
+      ['hair-ties', 1, 'Hair ties and clips', 'carryon'], ['face-wash', 1, 'Face wash', 'carryon'],
+      ['face-moisturizer', 1, 'Moisturizer', 'carryon']] },
+    { key: 'carryon', title: 'Carry-on', items: [
+      ['work-tops', 3, '3 Work tops', 'carryon'], ['casual-tops', 1, '1 Casual tops', 'carryon'],
+      ['work-bottoms', 2, '2 Work pants or skirts', 'carryon'], ['jeans', 1, 'Jeans', 'carryon'],
+      ['dress-up-outfit', 1, 'Dress or dressy outfit', 'carryon'], ['blazer', 1, 'Blazer or dressy jacket', 'carryon'],
+      ['light-layer', 1, 'Cardigan or light wrap', 'carryon'], ['workout-tops', 3, '3 Workout tops', 'carryon'],
+      ['workout-bottoms', 3, '3 Workout bottoms', 'carryon'], ['sports-bra', 3, '3 Sports bras', 'carryon'],
+      ['gym-shoes', 1, 'Gym shoes', 'carryon'], ['socks', 6, '6 Socks', 'carryon'],
+      ['underwear', 6, '6 Underwear', 'carryon'], ['bras', 2, '2 Bras', 'carryon'],
+      ['sleepwear', 1, 'Sleepwear', 'carryon'], ['tights', 1, 'Tights', 'carryon'],
+      ['dressy-shoes', 1, 'Dressy shoes', 'carryon'], ['comfy-shoes', 1, 'Comfortable walking shoes', 'carryon']] },
+    { key: 'backpack', title: 'Backpack', items: [
+      ['purse', 1, 'Purse or crossbody bag', 'backpack'], ['earbuds', 1, 'Earbuds or headphones', 'backpack'],
+      ['computer', 1, 'Computer', 'backpack'], ['mouse', 1, 'Mouse', 'backpack'], ['charger', 1, 'Charger', 'backpack'],
+      ['headset', 1, 'Headset', 'backpack'], ['business-cards', 1, 'Business cards', 'backpack'],
+      ['portable-charger', 1, 'Portable charger', 'backpack'], ['snacks', 1, 'Snacks', 'backpack']] },
+    { removed: 0 },
+  ]);
+});
+
+// trips the answer table runs on: the calibration trip, a plain work trip (no dressy night) and a 3-night Leisure trip
+const h_TRIPS = {
+  cal: CALIBRATION,
+  work: Object.assign({}, CALIBRATION, { dressNights: [] }),
+  leisure: Object.assign({}, CALIBRATION, { tripType: 'leisure', dressNights: [] }),
+  leisure7: Object.assign({}, CALIBRATION, { tripType: 'leisure', dressNights: [], end: '2027-02-06' }),
+};
+// [trip, base answers, with answers, { id: [count without, count with] }]. Answers: me_ keys go to state.me, the rest
+// to the trip's quiz. Every row that changes is listed; an empty object means the answer changes nothing.
+const h_ANSWERS = [
+  ['cal', {}, { me_vision: 'none' }, {}],
+  ['cal', {}, { me_vision: 'glasses' }, { glasses: [0, 1] }],
+  ['cal', {}, { me_vision: 'contacts' },
+    { contacts: [0, 4], 'contact-solution': [0, 1], 'lens-case': [0, 1], 'spare-glasses': [0, 1] }],
+  ['cal', {}, { me_vision: 'both' },
+    { contacts: [0, 4], glasses: [0, 1], 'contact-solution': [0, 1], 'lens-case': [0, 1] }],
+  ['cal', {}, { me_hair_tools: ['dryer'] }, { 'hair-dryer': [0, 1], 'heat-protectant': [0, 1] }],
+  ['cal', { stay: 'hotel' }, { stay: 'hotel', me_hair_tools: ['dryer'] }, { 'heat-protectant': [0, 1] }],
+  ['cal', { stay: 'friends' }, { stay: 'friends', me_hair_tools: ['dryer'] },
+    { 'hair-dryer': [0, 1], 'heat-protectant': [0, 1] }],
+  ['cal', {}, { me_hair_tools: ['straight', 'curl'] },
+    { 'flat-iron': [0, 1], 'curling-iron': [0, 1], 'heat-protectant': [0, 1] }],
+  ['cal', {}, { me_hair_tools: ['none'] }, {}],
+  ['cal', {}, { me_hair_care: ['shampoo'] }, { 'shampoo-conditioner': [0, 1] }],
+  ['cal', {}, { me_hair_care: ['style'] }, { 'hair-styling': [0, 1] }],
+  ['cal', {}, { me_hair_care: ['leavein'] }, { 'leave-in': [0, 1] }],
+  ['cal', {}, { me_hair_care: ['long'] }, { 'wide-tooth-comb': [0, 1], 'claw-clips': [0, 1] }],
+  ['cal', {}, { me_hair_care: ['none'] }, {}],
+  ['cal', {}, { me_makeup: 'none' }, {}],
+  ['cal', {}, { me_makeup: 'light' }, { 'makeup-bag': [0, 1], 'makeup-remover': [0, 1], 'touch-up-kit': [0, 1] }],
+  ['cal', {}, { me_makeup: 'full' },
+    { 'makeup-bag': [0, 1], 'makeup-remover': [0, 1], 'makeup-brushes': [0, 1], 'touch-up-kit': [0, 1] }],
+  ['cal', {}, { me_skin: 'basic' }, {}],
+  ['cal', {}, { me_skin: 'full' }, { 'skin-serum': [0, 1], 'eye-cream': [0, 1], 'night-moisturizer': [0, 1] }],
+  ['cal', {}, { me_skin_needs: ['dry'] }, { 'hand-cream': [0, 1] }],
+  ['cal', {}, { me_skin_needs: ['breakouts', 'sensitive'] }, { 'spot-patches': [0, 1], 'gentle-wipes': [0, 1] }],
+  ['cal', {}, { me_skin_needs: ['none'] }, {}],
+  ['cal', {}, { me_sun: ['face'] }, { 'face-sunscreen': [0, 1] }],
+  ['cal', {}, { me_sun: ['burns'] }, { 'sun-hat': [0, 1] }],
+  ['cal', {}, { me_sun: ['none'] }, {}],
+  ['cal', {}, { me_nails: 'bare' }, {}],
+  ['cal', {}, { me_nails: 'polish' }, { 'nail-kit': [0, 1] }],
+  ['cal', {}, { me_nails: 'press' }, { 'press-on-kit': [0, 1] }],
+  ['cal', {}, { me_jewelry: 'none' }, {}],
+  ['cal', {}, { me_jewelry: 'everyday' }, { 'jewelry-pouch': [0, 1] }],
+  ['cal', {}, { me_jewelry: 'dressy' }, { 'jewelry-pouch': [0, 1], 'dressy-jewelry': [0, 1] }],
+  ['leisure', {}, { me_jewelry: 'dressy' }, { 'jewelry-pouch': [0, 1] }],   // nothing dressy planned
+  ['leisure', {}, { me_jewelry: 'dressy', occasion: ['cocktail'] }, { 'jewelry-pouch': [0, 1], 'dressy-jewelry': [0, 1],
+    'cocktail-dress': [0, 1], 'evening-bag': [0, 1], 'dressy-shoes': [0, 1] }],
+  ['cal', {}, { me_nursing: 'none' }, {}],
+  ['cal', {}, { me_nursing: 'pump' },
+    { 'breast-pump': [0, 1], 'pump-parts': [0, 1], 'milk-bags': [0, 1], 'pump-power': [0, 1] }],
+  ['cal', {}, { me_nursing: 'nurse' }, { 'nursing-pads': [0, 1], 'nursing-cover': [0, 1] }],
+  ['work', {}, { workwear: 'casual' }, { 'work-bottoms': [2, 1], blazer: [1, 0], 'dressy-shoes': [1, 0] }],
+  ['work', { work: ['present'] }, { work: ['present'], workwear: 'casual' },
+    { 'work-bottoms': [2, 1], 'dressy-shoes': [1, 0] }],
+  ['cal', {}, { workwear: 'casual' }, { 'work-bottoms': [2, 1] }],   // a Business night keeps the blazer and shoes
+  ['work', {}, { workwear: 'bizcasual' }, {}],
+  ['work', {}, { workwear: 'suit' }, { tights: [0, 1] }],
+  ['work', {}, { workwear: 'uniform' },
+    { 'work-tops': [3, 0], 'work-bottoms': [2, 0], 'uniform-tops': [0, 3], blazer: [1, 0], 'dressy-shoes': [1, 0] }],
+  ['cal', {}, { heels: 'heels' }, { 'foldable-shoes': [0, 1], 'heel-grips': [0, 1] }],
+  ['cal', {}, { heels: 'flats' }, {}],
+  ['cal', {}, { heels: 'none' }, { 'dressy-shoes': [1, 0] }],
+  ['work', { workwear: 'casual' }, { workwear: 'casual', heels: 'heels' }, {}],   // no dressy shoes, so no grips
+  ['cal', {}, { occasion: ['cocktail'] },
+    { 'dress-up-outfit': [1, 0], 'cocktail-dress': [0, 1], 'evening-bag': [0, 1] }],
+  ['cal', {}, { occasion: ['gown'] },
+    { 'dress-up-outfit': [1, 0], 'formal-gown': [0, 1], 'evening-bag': [0, 1], 'garment-bag': [0, 1] }],
+  ['cal', {}, { occasion: ['none'] }, {}],
+  ['cal', {}, { underlayers: ['strapless'] }, { 'strapless-bra': [0, 1] }],
+  ['cal', {}, { underlayers: ['slip'] }, { 'shapewear-slip': [0, 1] }],
+  ['cal', {}, { underlayers: ['none'] }, {}],
+  ['cal', {}, { period: 'likely' },
+    { 'period-products': [0, 1], 'period-underwear': [0, 1], 'period-purse-kit': [0, 1], 'heat-patch': [0, 1] }],
+  ['cal', {}, { period: 'maybe' },
+    { 'period-products': [0, 1], 'period-underwear': [0, 1], 'period-purse-kit': [0, 1] }],
+  ['cal', {}, { period: 'no' }, {}],
+  // beach or cruise: a beach adds the leave-in; a cruise's formal nights add cocktail dresses (unanswered: 1 under six
+  // nights, else 2), the evening bag and, being dressy, the dressy shoes
+  ['leisure', { sea: 'no' }, { sea: 'beach' }, { 'leave-in': [0, 1] }],
+  ['leisure', { sea: 'no' }, { sea: 'cruise' },
+    { 'leave-in': [0, 1], 'cocktail-dress': [0, 1], 'evening-bag': [0, 1], 'dressy-shoes': [0, 1] }],
+  ['leisure7', { sea: 'no' }, { sea: 'both' },
+    { 'leave-in': [0, 1], 'cocktail-dress': [0, 2], 'evening-bag': [0, 1], 'dressy-shoes': [0, 1] }],
+  ['leisure7', { sea: 'cruise' }, { sea: 'cruise', formal: 'one' }, { 'cocktail-dress': [2, 1] }],
+  ['leisure', { sea: 'cruise' }, { sea: 'cruise', formal: 'two' }, { 'cocktail-dress': [1, 2] }],
+  ['leisure', { sea: 'cruise' }, { sea: 'cruise', formal: 'none' },
+    { 'cocktail-dress': [1, 0], 'evening-bag': [1, 0], 'dressy-shoes': [1, 0] }],
+  ['leisure', { sea: 'cruise', occasion: ['gown'] }, { sea: 'cruise', occasion: ['gown'], formal: 'two' },
+    { 'cocktail-dress': [1, 2] }],
+];
+// every live row as { id: count }, on her profile, with me_ answers in state.me and the rest in the trip's quiz
+async function h_rows(page, tripAnswers, answers, profile) {
+  return page.evaluate(([a, ans, profile]) => {
+    __reset();
+    state.profile = profile === undefined ? 'her' : profile;
+    const me = {}, quiz = {};
+    Object.keys(ans).forEach(k => { (k.startsWith('me_') ? me : quiz)[k] = ans[k]; });
+    state.me = me;
+    const l = buildList(__trip(a, { quiz })), out = {};
+    l.groups.forEach(g => g.items.forEach(i => { out[i.id] = i.count; }));
+    return out;
+  }, [tripAnswers, answers, profile]);
+}
+function h_diff(before, after) {
+  const out = {};
+  Object.keys(Object.assign({}, before, after)).forEach(id => {
+    if ((before[id] || 0) !== (after[id] || 0)) out[id] = [before[id] || 0, after[id] || 0];
+  });
+  return out;
+}
+const h_sorted = o => Object.keys(o).sort().reduce((x, k) => { x[k] = o[k]; return x; }, {});
+
+test('her answers: each About-you and trip answer adds, removes or recounts exactly its rows', async ({ page }) => {
+  const bad = [];
+  for (const [trip, base, withA, want] of h_ANSWERS) {
+    const got = h_diff(await h_rows(page, h_TRIPS[trip], base), await h_rows(page, h_TRIPS[trip], withA));
+    if (JSON.stringify(h_sorted(got)) !== JSON.stringify(h_sorted(want))) bad.push([trip, withA, got]);
+  }
+  eq(bad, [], 'rows each answer changes');
+  // every About-you and her trip question changes a row for some answer
+  const keys = h_ANSWERS.filter(x => Object.keys(x[3]).length).flatMap(x => Object.keys(x[2]));
+  const asked = await page.evaluate(() => QUIZ.filter(x => x.part === 'me' || x.show.toString().includes('c.her') ||
+    ['q_her', 'q_herDressy', 'q_herDress'].includes(x.show.name)).map(x => x.key));
+  eq(asked.filter(k => !keys.includes(k)), [], 'questions no table row covers');
+});
+
+test('her answers: the owner\'s list does not move with her answers, with no profile or him', async ({ page }) => {
+  const all = { me_vision: 'contacts', me_hair_tools: ['dryer', 'straight'], me_hair_care: ['shampoo', 'long'],
+    me_makeup: 'full', me_skin: 'full', me_skin_needs: ['dry'], me_sun: ['face', 'burns'], me_nails: 'polish',
+    me_jewelry: 'dressy', me_nursing: 'pump', workwear: 'uniform', occasion: ['gown'], heels: 'none',
+    underlayers: ['slip'], period: 'likely' };
+  for (const profile of [null, 'him']) for (const trip of ['cal', 'work', 'leisure']) {
+    eq(await h_rows(page, h_TRIPS[trip], all, profile), await h_rows(page, h_TRIPS[trip], {}, profile),
+      (profile || 'no profile') + ', ' + trip);
+  }
+});
+
+test('her answers: a hidden question\'s saved answer changes nothing', async ({ page }) => {
+  // workwear saved on a Business trip, then the trip switched to Leisure
+  const r = await page.evaluate(cal => {
+    __reset();
+    state.profile = 'her';
+    const rows = t => buildList(t).groups.flatMap(g => g.items.map(i => i.id + ':' + i.count)).join(' ');
+    const t = __trip(cal, { quiz: { workwear: 'uniform' } }), asWork = rows(t);
+    t.answers.tripType = 'leisure';
+    const stale = rows(t);
+    const plain = rows(__trip(Object.assign({}, cal, { tripType: 'leisure' })));
+    return { asWork, stale, plain };
+  }, CALIBRATION);
+  assert(r.asWork.includes('uniform-tops:3'), 'uniform counts on the Business trip');
+  eq(r.stale, r.plain, 'the Leisure trip ignores the saved workwear');
+  // dressy answers saved on a trip with nothing dressy planned
+  const plain = await h_rows(page, h_TRIPS.leisure, {});
+  eq(await h_rows(page, h_TRIPS.leisure, { heels: 'heels', underlayers: ['strapless', 'slip'] }), plain,
+    'heels and underlayers');
+});
+
+test('her answers: counts stay sensible across 1, 3, 4 and 7 nights and 0-3 workouts', async ({ page }) => {
+  const ends = { 1: '2027-01-31', 3: '2027-02-02', 4: '2027-02-03', 7: '2027-02-06' };
+  const answerSets = [{}, { me_vision: 'contacts', me_hair_care: ['long'], me_makeup: 'full', me_jewelry: 'dressy',
+    workwear: 'uniform', occasion: ['cocktail', 'gown'], heels: 'heels', sea: 'both', period: 'likely' }];
+  const bad = [];
+  for (const nights of [1, 3, 4, 7]) for (const workouts of [0, 1, 2, 3])
+    for (const tripType of ['work', 'leisure', 'both']) for (const ans of answerSets) {
+      const a = Object.assign({}, CALIBRATION, { end: ends[nights], tripType, workoutsThere: workouts,
+        workDays: tripType === 'both' ? Math.ceil(nights / 2) : nights, dressNights: [] });
+      const rows = await h_rows(page, a, ans), at = id => rows[id] || 0;
+      const w = Math.min(workouts, nights + 1);   // the new-trip screen allows one more workout than nights
+      const tag = [nights, workouts, tripType, Object.keys(ans).length].join('/');
+      Object.keys(rows).forEach(id => {
+        if (!(rows[id] >= 1 && rows[id] <= nights + workouts + 1)) bad.push(tag + ' ' + id + ' ' + rows[id]);
+      });
+      ['underwear', 'socks', 'bras', 'sleepwear', 'toothbrush', 'comfy-shoes', 'casual-tops'].forEach(id => {
+        if (!at(id)) bad.push(tag + ' no ' + id);
+      });
+      const tops = at('work-tops') + at('uniform-tops') + at('casual-tops');
+      if (tops > nights + 1) bad.push(tag + ' tops ' + tops);
+      if (at('work-bottoms') > 3 || at('bras') > 3 || at('cocktail-dress') > 2) bad.push(tag + ' too many');
+      if (at('sports-bra') !== w || at('workout-tops') !== w) bad.push(tag + ' workout rows');
+      if (at('underwear') !== nights + w) bad.push(tag + ' underwear ' + at('underwear'));
+    }
+  eq(bad, []);
+});
 //
 //
 //

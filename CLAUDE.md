@@ -153,7 +153,8 @@ and `quizCardHtml(trip)` (A renders it on the checklist under D's weather card).
 ## Q: planning quiz (Amendment 4, E3)
 - `QUIZ` is pinned by SPEC: reword text and labels freely, but never change a key or an option key (F2's catalog and
   the owner's saved answers use them). `show(c)` with `c = { a, type, q, nights }`; `only` options are exclusive.
-- Answers live in `trip.quiz` (`{ key: option | [options] }`, unanswered = absent). Copy carries them.
+- Answers live in `trip.quiz` (`{ key: option | [options] }`, unanswered = absent). Copy carries them. Read them
+  through `q_answers(trip)`: only visible questions and known options count.
 - Results come from F's `f_quizMatches(trip)` and are added with `f_addMany(trip, keys)` (this trip only).
 
 ## F2: the catalog (Amendment 4, E4)

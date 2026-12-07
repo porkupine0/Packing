@@ -1039,13 +1039,40 @@ test('quiz results helpers: qIs, abroad, f_quizMatches and f_addMany', async ({ 
     return { before, added, again, extras, after, qi, t2: names(t2).includes('passport'), t3: names(t3).includes('passport'),
       quizOnly: f_quizMatches(t2).length };
   }, CALIBRATION);
-  eq(r.before.sort(), ['hydration-packets', 'passport']);
+  // inclusion only: chat F2 grows the catalog, so more entries may match
+  assert(r.before.includes('hydration-packets') && r.before.includes('passport'), JSON.stringify(r.before));
   eq([r.added, r.again], [2, 0]);
-  eq(r.extras, [['r-hydration-packets', 'Hydration packets'], ['r-passport', 'Passport']]);
-  eq(r.after, [], 'added items are no longer suggested');
+  eq(r.extras.filter(x => x[0] === 'r-hydration-packets' || x[0] === 'r-passport').length, 2);
+  assert(!r.after.includes('hydration-packets') && !r.after.includes('passport'), 'added items are no longer suggested');
   eq(r.qi, [true, false, true, false, false]);
   eq([r.t2, r.t3], [true, false]);
-  eq(r.quizOnly, 0, 'results list only what the quiz answers unlock');
+  eq(r.quizOnly, 0, 'with no answers, the results list nothing');
+});
+
+test('quiz: answers to questions the trip no longer sees count for nothing', async ({ page }) => {
+  const r = await page.evaluate(cal => {
+    // a test-only entry, removed again below, so this test doesn't depend on the catalog
+    SUGGESTIONS.push({ key: 'a-test-redeye', name: 'Test redeye', cat: 'travel', order: TECH,
+      when: c => qIs(c, 'flight', 'redeye'), why: 'test', quiz: ['flight'] });
+    const t = __trip(Object.assign({}, cal, { transport: 'fly' }),
+      { quiz: { flight: 'redeye', outdoors: ['none'], bugs: 'yes', tz: 'nope', drinks: ['most'], who: ['kids'] } });
+    const keys = () => f_quizMatches(t).map(s => s.key);
+    const flying = { answers: q_answers(t), matches: keys(), visible: q_visible(t).map(x => x.key) };
+    // Edit answers: now driving
+    openNewTrip({ editingTripId: t.id }); state.draft.answers.transport = 'drive'; commitDraft();
+    const t2 = findTrip(t.id);
+    const driving = { answers: q_answers(t2), matches: keys(), list: f_list(t2, buildList(t2)).map(s => s.key),
+      saved: clone(t2.quiz) };
+    SUGGESTIONS.splice(SUGGESTIONS.findIndex(s => s.key === 'a-test-redeye'), 1);
+    return { flying, driving };
+  }, CALIBRATION);
+  eq(r.flying.answers, { flight: 'redeye', outdoors: ['none'] },
+    'bugs is hidden by outdoors none; bad option, wrong kind and a personal-only question dropped');
+  assert(r.flying.matches.includes('a-test-redeye') && !r.flying.visible.includes('bugs'));
+  eq(r.driving.answers, { outdoors: ['none'] });
+  assert(!r.driving.matches.includes('a-test-redeye') && !r.driving.list.includes('a-test-redeye'),
+    'a hidden answer unlocks nothing');
+  eq(r.driving.saved.flight, 'redeye', 'the saved answer is kept, in case the trip goes back to flying');
 });
 
 test('quiz: each trip type sees 10 to 20 questions; keys and options are well formed', async ({ page }) => {

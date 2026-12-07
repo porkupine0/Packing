@@ -2223,7 +2223,7 @@ function f_extra(s) {
 // the suggestions that apply to this trip and aren't hidden (on the trip, skipped, or never)
 function f_list(trip, list) {
   const items = listItems(list), onTrip = items.concat(list.removed).map(i => i.id);
-  const q = trip.quiz || {}, type = trip.answers.tripType || 'work';
+  const q = q_answers(trip), type = trip.answers.tripType || 'work';   // only answers that count (Q section)
   const c = { a: trip.answers, nights: tripNights(trip), list, items, meds: items.filter(i => i.kit === 'meds'), q, type,
     work: type === 'work', place: trip.place || null, fc: dFacts(trip),
     abroad: q.intl === 'yes' || !!(trip.place && trip.place.country && trip.place.country !== HOME_COUNTRY) };
@@ -2279,7 +2279,8 @@ ACTIONS.fNever = el => {
 // Amendment 4: the quiz's results page. Suggestions that read a quiz answer and now apply (hidden ones left out),
 // and adding several at once for this trip only, as the same Extras that Add makes.
 function f_quizMatches(trip) {
-  return f_list(trip, buildList(trip)).filter(s => Array.isArray(s.quiz) && s.quiz.some(k => has(trip.quiz, k)));
+  const q = q_answers(trip);
+  return f_list(trip, buildList(trip)).filter(s => Array.isArray(s.quiz) && s.quiz.some(k => has(q, k)));
 }
 function f_addMany(trip, keys) {
   let n = 0;
@@ -2365,9 +2366,24 @@ const QUIZ = [
   { key: 'downtime', text: 'Downtime plans?', kind: 'multi', only: ['none'],
     options: { read: 'Reading', watch: 'Shows or movies', games: 'Games', none: 'None' }, show: q_any },
 ];
-// the questions this trip sees now, given its type and the answers so far
+// The answers that count: only for questions the trip sees now, and only known options. Walked in QUIZ order, so a
+// question's show() sees the earlier answers that count (bugs after outdoors). An answer to a question that is now
+// hidden (flight after switching to Drive) stays saved but counts for nothing.
+function q_answers(trip) {
+  const saved = trip.quiz || {}, q = {};
+  const c = { a: trip.answers, type: trip.answers.tripType || 'work', q, nights: tripNights(trip) };
+  QUIZ.forEach(x => {
+    if (!has(saved, x.key) || !x.show(c)) return;
+    const v = saved[x.key];
+    if (x.kind === 'one') { if (typeof v === 'string' && has(x.options, v)) q[x.key] = v; return; }
+    const ok = arr(v).filter(o => has(x.options, o));
+    if (ok.length) q[x.key] = ok;
+  });
+  return q;
+}
+// the questions this trip sees now, given its type and the answers that count
 function q_ctx(trip) {
-  return { a: trip.answers, type: trip.answers.tripType || 'work', q: trip.quiz || {}, nights: tripNights(trip) };
+  return { a: trip.answers, type: trip.answers.tripType || 'work', q: q_answers(trip), nights: tripNights(trip) };
 }
 function q_visible(trip) { const c = q_ctx(trip); return QUIZ.filter(x => x.show(c)); }
 function quizCardHtml(trip) { return ''; }   // chat Q: the checklist card

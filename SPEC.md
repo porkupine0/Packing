@@ -416,6 +416,9 @@ personal or vacation trips; the quiz ends on a results page with matches pre-tic
 - `trip.quiz` and `draft.quiz`: `{ questionKey: optionKey | [optionKey, ...] }`, string values only. Unanswered means
   absent (unknown), never a default. Defaulted to `{}` in `migrate()`, dropped when empty. Copy carries it; a new trip
   starts with `{}`; Edit answers leaves it alone.
+- Only answers that count are read: `q_answers(trip)` keeps answers to questions the trip sees now (walked in `QUIZ`
+  order, so `bugs` follows `outdoors`) with known options. A hidden question's saved answer (`flight` after
+  switching to Drive) stays saved but unlocks nothing. `c.q`, `f_quizMatches` and "k of N answered" all use it.
 - Forecast: each day may carry `uv` (daily max UV index) and the forecast may carry `elev` (metres, from Open-Meteo's
   `elevation`). Both are kept only when they are numbers, so old forecasts save back unchanged. `dFacts(trip)` → null,
   or `{ hi, lo, pop, uv, elev }` over the forecast days inside the trip's dates (`uv`/`elev` null when unknown).

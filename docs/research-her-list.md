@@ -1,6 +1,6 @@
 # Research R1: a women's profile, plus beach and cruise lists
 
-Status: DRAFT 1 (sections are pushed as they are finished). Research only: no app code. Written against commit
+Status: complete first version (sections A to G). Research only: no app code. Written against commit
 `bee8cf08` (branch `claude/pack-v4`): `RULES` (37 rules), the 27-question `QUIZ` (Amendment 5, G2) and the 130-entry
 `SUGGESTIONS` catalog (its shape, not its final content; another chat is rewriting it).
 
@@ -603,8 +603,8 @@ dark inside cabin, the ship-time watch, the door stop alarm, the TSA breast milk
 54. islands.com, "Cruise Ship Dress Codes Explained": https://www.islands.com/1968359/cruise-ship-dress-code-explained-what-pack/ (summary only)
 55. Cruise cabin helpers (magnetic hooks, non-surge power strips, lanyards): islands.com https://www.islands.com/1638290/what-to-pack-for-a-cruise/ , rd.com magnetic hooks (https://rd.com/?p=614354) and thetravel.com https://www.thetravel.com/cruise-packing-tips/ (summaries only)
 
-Counts: 55 numbered entries (some group two or three pages of one host). **Opened: 0. Summary-only: 55** (11 of these were also
-tried by fetch and failed; titles only for 11 more).
+Counts: 55 numbered entries (some group two or three pages of one host). **Opened: 0. Summary-only: 55** (a fetch was tried and failed for
+entries 7, 8, 26, 34, 35, 36, 41, 42 and 44; entries marked "title only" give no summary text).
 
 ### G3. Ideas with no source (unverified, flagged as such)
 
@@ -640,8 +640,9 @@ tried by fetch and failed; titles only for 11 more).
    silently; consider hiding by key instead.
 8. **Cruise-line policies.** Power strips with surge protection and irons or steamers are suggested as gated off (E), but I
    could not open any cruise line page. Recommend soft wording ("most lines ban...") and a "check your line" `why`.
-9. **Calibration limit.** The existing rule: at most 25 suggestions with no answers. Her always-on entries are the same nine
-   `f_always` ones minus `belt`, `casual-shoes` and `sleepwear`, so about 14. None of D is `f_always` (all are gated).
+9. **Calibration limit.** The existing rule: at most 25 suggestions with no answers. His list shows 17 with no answers; on hers the
+   gates in E (`belt`, `casual-shoes`, `beard-trimmer`) and same-name hiding (`sleepwear`) remove about four, so at most 17 and
+   probably 13 or 14. None of D is `f_always` (all are gated).
 10. **Beach and cruise questions are for anyone.** F1 adds 8 questions to the quiz. They could go in a dedicated "Beach" or
     "Cruise" step only after `vacation` is answered; `formal` and `embark` should be asked after `portdays`.
 11. **Scale of her base list.** 47 base rows (25 shared, 22 new) against 37 on his list. Several are 0 on a short trip.
@@ -654,7 +655,7 @@ tried by fetch and failed; titles only for 11 more).
 | section | count |
 |---|---|
 | A: base list | 25 shared ids, 12 existing ids dropped, 22 new base rows (47 base rows) |
-| B: answer mappings | 27 quiz rows + 10 core-answer rows |
+| B: answer mappings | 27 quiz rows + 15 core-answer rows |
 | C: questions | 15 (10 about her, 5 about this trip); 46 rule rows unlocked |
 | D: suggestion-only entries | 42 |
 | E: catalog changes | 7 gates, 4 rewordings, 3 extensions, 2 count changes |

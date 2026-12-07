@@ -2736,20 +2736,20 @@ const bc_has = (k, keys, msg) => keys.forEach(x => assert(f_has(k, x), msg + ': 
 const bc_not = (k, keys, msg) => keys.forEach(x => assert(!f_has(k, x), msg + ': unexpected ' + x));
 
 test('beach and cruise: counts follow the days, the nights and their unanswered guesses', async ({ page }) => {
-  // beach: swimsuits min(4, ceil(days / 2) + 1), sunscreen min(3, ceil(days / 3)), cover-ups min(2, ceil(days / 3))
+  // beach: swimsuits min(3, ceil(days / 2) + 1), sunscreen min(3, ceil(days / 3)), cover-ups min(2, ceil(days / 3))
   const row = k => [k['swimsuit'], k['sunscreen'], k['cover-up']];
   eq(row(await bc_keys(page, 5, { sea: 'beach', beachdays: '4' })), [3, 2, 2], '4 beach days');
   eq(row(await bc_keys(page, 5, { sea: 'beach', beachdays: '1' })), [2, 1, 1], '1 beach day');
-  eq(row(await bc_keys(page, 9, { sea: 'beach', beachdays: '5' })), [4, 2, 2], '5+ beach days');
-  eq(row(await bc_keys(page, 5, { sea: 'beach' })), [4, 2, 2], 'unanswered: a day a night (5)');
+  eq(row(await bc_keys(page, 9, { sea: 'beach', beachdays: '5' })), [3, 2, 2], '5+ beach days');
+  eq(row(await bc_keys(page, 5, { sea: 'beach' })), [3, 2, 2], 'unanswered: a day a night (5)');
   eq(row(await bc_keys(page, 3, { sea: 'beach' })), [3, 1, 1], 'unanswered, 3 nights');
   eq(row(await bc_keys(page, 1, { sea: 'beach' })), [2, 1, 1], 'unanswered, a one-night trip is one day');
-  // cruise: swimsuits min(4, ceil(nights / 3) + 1), sunscreen min(3, ceil(nights / 4)); formal nights his only
+  // cruise: swimsuits min(3, ceil(nights / 3) + 1), sunscreen min(3, ceil(nights / 4)); formal nights his only
   const cr = await bc_keys(page, 7, { sea: 'cruise', portdays: '4', formal: 'two', cabin: 'inside',
     excursions: ['snorkel', 'tour'], embark: 'same' }, { transport: 'fly', bags: ['checked', 'carryon'] });
-  eq([cr['swimsuit'], cr['sunscreen'], cr['formal-night']], [5, 2, 2], 'a 7-night cruise, same-day boarding adds one suit');
+  eq([cr['swimsuit'], cr['sunscreen'], cr['formal-night']], [3, 2, 2], 'a 7-night cruise: three suits at most');
   const cb = await bc_keys(page, 7, { sea: 'cruise', embark: 'before' }, { transport: 'fly' });
-  eq([cb['swimsuit'], cb['formal-night']], [4, 2], 'day before: no extra suit; unanswered formal on 7 nights is 2');
+  eq([cb['swimsuit'], cb['formal-night']], [3, 2], 'day before: the same suits; unanswered formal on 7 nights is 2');
   eq((await bc_keys(page, 3, { sea: 'cruise' }))['formal-night'], 1, 'unanswered formal on 3 nights is 1');
   eq((await bc_keys(page, 4, { sea: 'cruise', formal: 'one' }))['formal-night'], 1);
   const none = await bc_keys(page, 4, { sea: 'cruise', formal: 'none' });
@@ -2757,7 +2757,7 @@ test('beach and cruise: counts follow the days, the nights and their unanswered 
   bc_has(none, ['smart-casual-dinner'], 'formal none');
   // both: the larger of the two
   const both = await bc_keys(page, 7, { sea: 'both', beachdays: '1' });
-  eq([both['swimsuit'], both['sunscreen']], [4, 2], 'both: the cruise nights win');
+  eq([both['swimsuit'], both['sunscreen']], [3, 2], 'both: the cruise nights win');
   // ports: unanswered days = max(1, nights - 2) decide the watch and the crossbody bag
   bc_has(await bc_keys(page, 7, { sea: 'cruise' }), ['ship-time-watch', 'crossbody-zip'], '7 nights, 5 port days');
   bc_not(await bc_keys(page, 3, { sea: 'cruise' }), ['ship-time-watch', 'crossbody-zip'], '3 nights, 1 port day');
@@ -2826,7 +2826,7 @@ test('beach and cruise: ports, excursions, cabin and boarding day', async ({ pag
   bc_has(same, ['carryon-change', 'boarding-docs'], 'same day');
   bc_has(before, ['carryon-change'], 'the day before');
   bc_not(unk, ['carryon-change'], 'unanswered');
-  assert(same['swimsuit'] === before['swimsuit'] + 1, 'same day: one more suit for the carry-on');
+  eq(same['swimsuit'], before['swimsuit'], 'same day: no extra suit (one rides in the carry-on)');
   // a made-up item in the kit makes the prescription labels row show on a cruise, flying or not
   const t = await page.evaluate(() => {
     const t = __trip({ start: '2027-03-02', end: '2027-03-07', transport: 'drive', tripType: 'leisure' },

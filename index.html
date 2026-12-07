@@ -2545,11 +2545,10 @@ const SUGGESTIONS = [
     hideIf: ['sleepwear'] },
   { key: 'laundry-bag', name: 'Laundry bag', cat: 'clothes', order: CLOTHES, when: f_always,
     why: 'Keeps worn clothes apart' },
-  // Amendment 6: one drying while one is worn; a same-day boarding adds one for the carry-on (the pool opens early)
+  // Amendment 6: one drying while one is worn, at most three (on a same-day boarding one rides in the carry-on)
   { key: 'swimsuit', name: 'Swimsuit', cat: 'water', order: CLOTHES, when: f_swim, why: 'Pool, beach or lake time',
-    count: c => f_seaCount(c, d => Math.min(4, Math.ceil(d / 2) + 1), n => Math.min(4, Math.ceil(n / 3) + 1)) +
-      (f_cruise(c) && qIs(c, 'embark', 'same') ? 1 : 0),
-    quiz: ['fitness', 'outdoors', 'pool', 'sea', 'beachdays', 'embark'] },
+    count: c => f_seaCount(c, d => Math.min(3, Math.ceil(d / 2) + 1), n => Math.min(3, Math.ceil(n / 3) + 1)),
+    quiz: ['fitness', 'outdoors', 'pool', 'sea', 'beachdays'] },
   // Amendment 6: on her profile her list already has walking shoes (and sandals when hot)
   { key: 'casual-shoes', name: 'Casual shoes', cat: 'clothes', order: CLOTHES, when: c => !c.her,
     why: 'A comfortable pair for off hours' },

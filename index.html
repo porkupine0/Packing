@@ -385,6 +385,10 @@ const TRIP_TYPES = { work: 'Business', leisure: 'Leisure', both: 'Both' };
 const OLD_TRIP_TYPES = { personal: 'leisure', vacation: 'leisure' };
 const hasWork = a => (a.tripType || 'work') !== 'leisure';
 const HOME_COUNTRY = 'United States';   // a place in another country counts as abroad
+// Amendment 6 (H1): whose list this phone builds. Absent reads as him, today's list; her is the women's list. Saved
+// once chosen, so the home screen stops asking. Device-level today; round 7 (family) makes it per person, which is
+// why rules and suggestions read c.her and c.q from whoOf(), never state.
+const PROFILES = { him: "Men's", her: "Women's" };
 
 // ---- the master list (SPEC §3). Ids are stable forever: never rename one, add a new id instead.
 // c = { a: answers, nights, packedDays, mornings }. order: bag preference, or a function of c that returns one.
@@ -434,6 +438,138 @@ const RULES = [
     count: c => c.mornings + 1 },
   { id: 'glasses', name: 'Glasses', order: CLOTHES, kit: 'toiletry', beyond: true, count: () => 1 },
 ];
+
+// ---- Amendment 6 (H2): the women's list, built instead of RULES when the profile is her. Its own table: an id is
+// shared with RULES only where it is the same item with the same name, and a new item gets a new id (never one of the
+// owner's). Ids are stable forever, as in RULES. Here c also has her (true) and q: the trip's quiz answers that count
+// plus the About-you answers (me_ keys, SPEC H4). Read answers only through ruleIs(c, key, option); a rule never
+// reads state. An answer-unlocked row appears without a tap (H3): that is the point of answering.
+const ruleIs = (c, key, opt) => { const v = c.q && c.q[key]; return Array.isArray(v) ? v.includes(opt) : v === opt; };
+const sameRule = id => RULES.find(r => r.id === id);
+const leisureDays = c => c.work ? Math.max(0, c.nights - c.a.workDays) : c.nights;
+const hasWx = (c, w) => c.a.weather.includes(w);
+const H_TODO = () => 0;   // a row whose count the her-rules chat writes (SPEC H3); none may remain at merge
+const HER_RULES = [
+  // clothes
+  { id: 'work-tops', name: 'Work tops', order: CLOTHES, multi: true,
+    count: c => c.work ? Math.ceil(c.a.workDays * 0.75) : 0 },
+  { id: 'casual-tops', name: 'Casual tops', order: CLOTHES, multi: true,
+    count: c => Math.max(1, Math.ceil(leisureDays(c) * 0.75) + (c.work ? 1 : 0)) },
+  { id: 'work-bottoms', name: 'Work pants or skirts', order: CLOTHES, multi: true,
+    count: c => c.work ? Math.min(3, Math.ceil(c.a.workDays / 2)) : 0 },
+  sameRule('jeans'),
+  { id: 'casual-bottoms', name: 'Casual bottoms (shorts, skirt or pants)', order: CLOTHES,
+    count: c => leisureDays(c) >= 2 ? 1 : 0 },
+  { id: 'dress-up-outfit', name: 'Dress or dressy outfit', order: CLOTHES,
+    count: c => anyNight(c.a, ['bizcasual', 'business']) ? 1 : 0 },
+  { id: 'blazer', name: 'Blazer or dressy jacket', order: CLOTHES,
+    count: c => c.work || anyNight(c.a, ['business']) ? 1 : 0 },
+  { id: 'light-layer', name: 'Cardigan or light wrap', order: CLOTHES, count: () => 1 },
+  { id: 'workout-tops', name: 'Workout tops', order: CLOTHES, multi: true, count: c => c.a.workoutsThere },
+  { id: 'workout-bottoms', name: 'Workout bottoms', order: CLOTHES, multi: true, count: c => c.a.workoutsThere },
+  { id: 'sports-bra', name: 'Sports bras', order: CLOTHES, multi: true, count: c => c.a.workoutsThere },
+  sameRule('gym-shoes'),
+  sameRule('socks'),
+  sameRule('underwear'),
+  { id: 'bras', name: 'Bras', order: CLOTHES, multi: true, count: c => Math.min(3, Math.max(1, Math.ceil(c.nights / 2))) },
+  { id: 'sleepwear', name: 'Sleepwear', order: CLOTHES, count: () => 1 },
+  { id: 'tights', name: 'Tights', order: CLOTHES,
+    count: c => anyNight(c.a, ['business']) || (anyNight(c.a, ['bizcasual']) && hasWx(c, 'cold')) ? 1 : 0 },
+  { id: 'dressy-shoes', name: 'Dressy shoes', order: CLOTHES,
+    count: c => c.work || anyNight(c.a, ['bizcasual', 'business']) ? 1 : 0 },
+  { id: 'comfy-shoes', name: 'Comfortable walking shoes', order: CLOTHES, count: () => 1 },
+  { id: 'boots', name: 'Boots or warm shoes', order: CLOTHES, count: c => hasWx(c, 'cold') ? 1 : 0 },
+  { id: 'sandals', name: 'Sandals', order: CLOTHES, count: c => hasWx(c, 'hot') ? 1 : 0 },
+  { id: 'sun-hat', name: 'Sun hat', order: CLOTHES, count: c => hasWx(c, 'hot') ? 1 : 0 },
+  sameRule('warm-jacket'),
+  sameRule('gloves'),
+  sameRule('umbrella'),
+  sameRule('sunglasses'),
+  // tech and bags
+  { id: 'purse', name: 'Purse or crossbody bag', order: TECH, count: () => 1 },
+  { id: 'earbuds', name: 'Earbuds or headphones', order: TECH, count: () => 1 },
+  { id: 'phone-charger', name: 'Phone charger', order: TECH, last: true, count: () => 1 },
+  sameRule('computer'),
+  sameRule('mouse'),
+  sameRule('charger'),
+  sameRule('headset'),
+  sameRule('business-cards'),
+  sameRule('portable-charger'),
+  sameRule('snacks'),
+  sameRule('liquids-bag'),
+  sameRule('toiletries'),
+  // toiletry kit
+  sameRule('deodorant'),
+  sameRule('toothpaste'),
+  sameRule('toothbrush'),
+  { id: 'hairbrush', name: 'Hairbrush or comb', order: CLOTHES, kit: 'toiletry', count: () => 1 },
+  { id: 'hair-ties', name: 'Hair ties and clips', order: CLOTHES, kit: 'toiletry', count: () => 1 },
+  { id: 'face-wash', name: 'Face wash', order: CLOTHES, kit: 'toiletry', count: () => 1 },
+  { id: 'face-moisturizer', name: 'Moisturizer', order: CLOTHES, kit: 'toiletry', count: () => 1 },
+  // ---- rows that answers unlock (SPEC H3). Ids pinned: the catalog's hideIf lists name them. Counts: her-rules chat.
+  // glasses or contacts (me_vision)
+  Object.assign({}, sameRule('contacts'), { count: H_TODO }),
+  Object.assign({}, sameRule('glasses'), { count: H_TODO }),
+  { id: 'contact-solution', name: 'Contact lens solution', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'lens-case', name: 'Lens case', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'spare-glasses', name: 'Backup glasses', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  // hair (me_hair_tools, me_hair_care)
+  { id: 'hair-dryer', name: 'Hair dryer', order: CLOTHES, count: H_TODO },
+  { id: 'flat-iron', name: 'Flat iron', order: CLOTHES, count: H_TODO },
+  { id: 'curling-iron', name: 'Curling iron or wand', order: CLOTHES, count: H_TODO },
+  { id: 'heat-protectant', name: 'Heat protectant spray', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'shampoo-conditioner', name: 'Shampoo and conditioner', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'hair-styling', name: 'Styling products', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'leave-in', name: 'Leave-in conditioner or hair oil', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'wide-tooth-comb', name: 'Wide-tooth comb', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'claw-clips', name: 'Claw clips', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  // makeup and skin (me_makeup, me_skin, me_skin_needs, me_sun)
+  { id: 'makeup-bag', name: 'Makeup bag', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'makeup-remover', name: 'Makeup remover', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'makeup-brushes', name: 'Makeup brushes or sponge', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'touch-up-kit', name: 'Touch-up kit for your purse', order: TECH, count: H_TODO },
+  { id: 'skin-serum', name: 'Face serum', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'eye-cream', name: 'Eye cream', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'night-moisturizer', name: 'Night moisturizer or mask', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'hand-cream', name: 'Hand cream', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'spot-patches', name: 'Spot patches', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'gentle-wipes', name: 'Gentle fragrance-free wipes', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'face-sunscreen', name: 'Face sunscreen (SPF 30 or higher)', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  // nails and jewelry (me_nails, me_jewelry)
+  { id: 'nail-kit', name: 'Nail kit (file, clippers, polish remover wipes)', order: CLOTHES, kit: 'toiletry',
+    count: H_TODO },
+  { id: 'press-on-kit', name: 'Spare press-ons and glue', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'jewelry-pouch', name: 'Jewelry pouch', order: TECH, count: H_TODO },
+  { id: 'dressy-jewelry', name: 'Dressy earrings and necklace', order: TECH, count: H_TODO },
+  // nursing or pumping (me_nursing, optional)
+  { id: 'breast-pump', name: 'Breast pump', order: TECH, count: H_TODO },
+  { id: 'pump-parts', name: 'Spare pump parts and cleaning wipes', order: TECH, count: H_TODO },
+  { id: 'milk-bags', name: 'Milk storage bags and a small cooler bag', order: TECH, count: H_TODO },
+  { id: 'pump-power', name: 'Pump charger or batteries', order: TECH, count: H_TODO },
+  { id: 'nursing-pads', name: 'Nursing pads', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'nursing-cover', name: 'Nursing cover or wrap', order: TECH, count: H_TODO },
+  // this trip (workwear, heels, occasion, underlayers, and the cruise's formal nights)
+  { id: 'uniform-tops', name: 'Uniform or company tops', order: CLOTHES, multi: true, count: H_TODO },
+  { id: 'foldable-shoes', name: 'Foldable flats to change into', order: CLOTHES, count: H_TODO },
+  { id: 'heel-grips', name: 'Heel grips or cushions', order: CLOTHES, count: H_TODO },
+  { id: 'cocktail-dress', name: 'Cocktail dress or dressy jumpsuit', order: CLOTHES, multi: true, count: H_TODO },
+  { id: 'formal-gown', name: 'Formal gown', order: CLOTHES, count: H_TODO },
+  { id: 'evening-bag', name: 'Clutch or evening bag', order: TECH, count: H_TODO },
+  { id: 'garment-bag', name: 'Garment bag', order: CLOTHES, count: H_TODO },
+  { id: 'strapless-bra', name: 'Strapless or backless bra', order: CLOTHES, count: H_TODO },
+  { id: 'shapewear-slip', name: 'Slip or shapewear', order: CLOTHES, count: H_TODO },
+  // period (optional; the answer is never copied to another trip)
+  { id: 'period-products', name: 'Period products', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'period-underwear', name: 'Spare or period underwear', order: CLOTHES, count: H_TODO },
+  { id: 'period-purse-kit', name: 'A few period products for your purse', order: TECH, count: H_TODO },
+  { id: 'heat-patch', name: 'Heating patch', order: TECH, kit: 'meds', count: H_TODO },
+];
+// Amendment 6: who the list is for, read once per build. Today one device-level profile; round 7 makes it per person.
+// her: the women's list. me: the About-you answers that count (only on her profile, else empty).
+function whoOf() {
+  const her = state.profile === 'her';
+  return { her, me: her ? q_me() : {} };
+}
 
 // ---- small helpers
 const has = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k);
@@ -493,7 +629,8 @@ function firstAnswers(nights) {
     weather: [], bags: DEFAULT_BAGS.slice(), tripType: 'work' };
 }
 function freshState() {
-  return { v: 1, trips: [], standing: emptyStanding(), draft: null, view: { name: 'home', tripId: null } };
+  return { v: 1, trips: [], standing: emptyStanding(), draft: null, view: { name: 'home', tripId: null }, profile: null,
+    me: {} };
 }
 let state = freshState();
 // screen-only memory, never saved
@@ -621,7 +758,7 @@ function migrateQuiz(x, answers) {
       if (a.length) out[k] = a;
     }
   });
-  return migrateQuizA4(out, answers);
+  return migrateQuizA6(migrateQuizA4(out, answers));
 }
 // Amendment 5: Amendment 4's answers keep counting. A personal or vacation trip becomes leisure; `kind` gains vacation
 // (a vacation trip) and event (a real event answer), so those questions still show. stomach and allergies yes move
@@ -639,6 +776,16 @@ function migrateQuizA4(out, answers) {
     delete out.stomach;
     delete out.allergies;
   }
+  return out;
+}
+// Amendment 6: beach and cruise moved out of `vacation` into their own question, `sea`, asked on every trip. Runs once:
+// an answer already in sea wins, and vacation keeps its other options (or goes, if none are left).
+function migrateQuizA6(out) {
+  const v = arr(out.vacation), beach = v.includes('beach'), cruise = v.includes('cruise');
+  if (!beach && !cruise) return out;
+  if (!has(out, 'sea')) out.sea = beach && cruise ? 'both' : beach ? 'beach' : 'cruise';
+  const rest = v.filter(o => o !== 'beach' && o !== 'cruise');
+  if (rest.length) out.vacation = rest; else delete out.vacation;
   return out;
 }
 function migrateTrip(t) {
@@ -681,7 +828,25 @@ function migrate(raw) {
     standing: migrateStanding(s.standing),
     draft: isObj(s.draft) ? migrateDraft(s.draft) : null,
     view: { name: str(view.name) || 'home', tripId: str(view.tripId) || null },
+    profile: oneOf(s.profile, PROFILES, null),   // Amendment 6: absent until chosen, and then read as him
+    me: migrateMe(s.me),                        // Amendment 6: About-you answers, her profile only
   };
+}
+// Amendment 6 (H4): About-you answers, { me_key: optionKey | [optionKey, ...] }, checked for shape only (like the quiz),
+// so an answer is never lost to a later change of the questions. q_me() reads only the ones that count.
+function migrateMe(x) {
+  const out = {};
+  if (!isObj(x)) return out;
+  Object.keys(x).forEach(k => {
+    if (!/^me_[a-z0-9_]{1,30}$/.test(k)) return;
+    const v = x[k];
+    if (typeof v === 'string' && v) out[k] = v;
+    else if (Array.isArray(v)) {
+      const a = v.filter((o, i) => typeof o === 'string' && o && v.indexOf(o) === i);
+      if (a.length) out[k] = a;
+    }
+  });
+  return out;
 }
 
 // ---- cleanState(s): a copy of a migrated state for saving, without empty or unknown fields.
@@ -753,6 +918,9 @@ function cleanState(s) {
   if (s.view && s.view.name && s.view.name !== 'home') {
     out.view = s.view.tripId ? { name: s.view.name, tripId: s.view.tripId } : { name: s.view.name };
   }
+  if (s.profile) out.profile = s.profile;
+  const me = compact(migrateMe(s.me));
+  if (me) out.me = me;
   return out;
 }
 
@@ -831,10 +999,13 @@ function extraItem(x, source, trip) {
 // kit is null or a KITS key; scheduleLabel is null unless the item has a schedule.
 function buildList(trip) {
   const a = trip.answers, nights = tripNights(trip), takes = a.bags;
-  const c = { a, nights, packedDays: nights, mornings: nights, work: hasWork(a) };
+  // Amendment 6: her and q come from whoOf(); q is the trip's quiz answers that count plus the About-you answers
+  const who = whoOf();
+  const c = { a, nights, packedDays: nights, mornings: nights, work: hasWork(a), her: who.her,
+    q: Object.assign({}, who.me, q_answers(trip)) };
   const st = trip.standing || emptyStanding(), ov = trip.overlay || emptyOverlay();
   const stLast = st.last || {}, ovLast = ov.last || {};
-  let items = RULES.map(r => ({
+  let items = (c.her ? HER_RULES : RULES).map(r => ({
     id: r.id, name: r.name, order: typeof r.order === 'function' ? r.order(c) : r.order,
     count: Math.max(0, r.count(c) | 0), last: !!r.last, consumable: !!r.consumable, multi: !!r.multi, extra: null,
     kit: r.kit || null, scheduleLabel: null,
@@ -1434,7 +1605,7 @@ SCREENS.settings = function () {
       '<button class="btn" data-act="restoreCancel">Cancel</button>' +
       '<button class="btn primary" data-act="restoreConfirm">Replace</button></div></div>' : '') +
     (ui.msg ? '<p class="msg' + (ui.msgBad ? ' bad' : '') + '" role="status">' + esc(ui.msg) + '</p>' : '') +
-    '</div>' + setupHtml() + settingsExtrasC() +
+    '</div>' + q_settingsHtml() + setupHtml() + settingsExtrasC() +
     '<h2>About</h2><div class="card"><p style="margin:0">Pack List v' + APP_VERSION + '. A packing checklist for ' +
     'work trips. Works offline; nothing leaves this phone unless you back it up.</p></div>' +
     '</main>';
@@ -1681,6 +1852,7 @@ SCREENS.home = function () {
   if (!state.trips.length) {
     h += '<div class="empty"><b>Ready for a trip?</b>Answer a few questions and get your packing list.</div>';
   }
+  h += q_homeHtml();   // Amendment 6: the Q section's profile chooser on a new phone (empty when not needed)
   if (s.upcoming.length) h += '<h2 class="sec-h">Coming up and now</h2>' + s.upcoming.map(b_cardHtml).join('');
   if (s.past.length) h += '<h2 class="sec-h">Past</h2>' + s.past.map(b_cardHtml).join('');
   return h + '</main>';
@@ -1707,7 +1879,7 @@ function copyTrip(id) {
   if (!t) return;
   b_menu = b_confirm = null;
   openNewTrip({ name: t.name, answers: clone(t.answers), overlay: clone(t.overlay), copiedFrom: t.id,
-    place: clone(t.place), quiz: clone(t.quiz || {}) });
+    place: clone(t.place), quiz: q_copyable(t.quiz) });   // Amendment 6: nocopy answers stay behind
 }
 // Repack: the built list again, with its own ticks in trip.repacked. Consumables are skipped, `last` items go to the
 // end under their own heading, and the bag groups are the ones this trip takes (empty ones are left out).
@@ -2211,10 +2383,12 @@ ACTIONS.dOfferNo = el => {
 // trip.suggestSkipped (keys skipped on this trip) and state.standing.never (keys never to suggest again). An added
 // suggestion is an Extra with id 'r-' + key. A renders suggestedHtml(trip, list) on the checklist, above Removed.
 function suggestedHtml(trip, list) { return f_html(trip, list); }
-// Catalog (B5, Amendment 4). { key, name, cat, kit? | order, when(c), why, quiz?, count? }. count(c), when there, is
+// Catalog (B5, Amendment 4). { key, name, cat, kit? | order, when(c), why, quiz?, count?, hideIf? }. hideIf (Amendment 6)
+// lists base-list ids (RULES, HER_RULES) or 'r-' + key: the entry hides while one of them is live. count(c), when there, is
 // how many to pack on this trip (Amendment 5); "Every trip" saves 1. cat is a CATS key; quiz lists the
 // QUIZ keys `when` reads (directly, through a helper, or through c.abroad, which reads intl). c = f_ctx(trip, list) =
-// { a: answers, nights, list, items, meds, q: quiz answers that count, type, work, leisure, abroad, place, fc: dFacts(trip)
+// { a: answers, nights, list, items, meds, q: quiz answers that count (plus About-you me_ answers on her profile), her
+// (Amendment 6: the women's list), type, work, leisure, abroad, place, fc: dFacts(trip)
 // or null, elev: the forecast's elevation in meters or null }. Unanswered quiz questions are unknown: qIs is false for them, so a quiz-gated entry needs a matching answer.
 // Keep it short when nothing is known: an entry with no quiz, weather or place gate shows on every trip.
 // Keys are stable forever (r- ids and "never" keys are saved on the phone). Generic over-the-counter products only:
@@ -2255,8 +2429,15 @@ const f_high = c => qIs(c, 'altitude', 'yes') || f_atLeast(c.elev, 1500);       
 const f_ski = c => qIs(c, 'snow', 'ski') || qIs(c, 'snow', 'board') || qIs(c, 'snow', 'both');   // snow
 const f_snowTime = c => f_ski(c) || f_out(c, 'snow');                               // snow, outdoors
 const f_skiDays = c => [5, 4, 3, 2, 1].find(n => qIs(c, 'skidays', String(n))) || Math.max(1, c.nights);   // skidays
-const f_sunny = c => f_hot(c) || f_atLeast(f_fc(c, 'uv'), 6) || f_high(c) ||        // altitude, outdoors, vacation, snow
-  f_out(c, 'water', 'golf', 'hike', 'game') || f_vac(c, 'beach', 'cruise', 'theme') || f_snowTime(c);
+// Amendment 6: beach and cruise are their own question (sea), asked on every trip
+const f_beach = c => qIs(c, 'sea', 'beach') || qIs(c, 'sea', 'both');                // sea
+const f_cruise = c => qIs(c, 'sea', 'cruise') || qIs(c, 'sea', 'both');              // sea
+const f_sea = c => f_beach(c) || f_cruise(c);                                       // sea
+// formal nights on a cruise: the answer, else two on six nights or more and one on a shorter cruise (lines vary)
+const f_formalNights = c => qIs(c, 'formal', 'none') ? 0 : qIs(c, 'formal', 'two') ? 2 : qIs(c, 'formal', 'one') ? 1 :
+  c.nights >= 6 ? 2 : 1;                                                            // formal
+const f_sunny = c => f_hot(c) || f_atLeast(f_fc(c, 'uv'), 6) || f_high(c) ||   // altitude, outdoors, vacation, sea, snow
+  f_out(c, 'water', 'golf', 'hike', 'game') || f_vac(c, 'theme') || f_sea(c) || f_snowTime(c);
 const f_bugs = c => qIs(c, 'bugs', 'yes') || (f_outside(c) && f_warm(c));          // bugs, outdoors
 const f_longFlight = c => qIs(c, 'flight', 'long') || qIs(c, 'flight', 'redeye');  // flight
 const f_kids = c => f_who(c, 'kids', 'baby');                                     // who
@@ -2264,8 +2445,8 @@ const f_drinks = c => qIs(c, 'drinks', 'once') || qIs(c, 'drinks', 'most');     
 const f_run = c => qIs(c, 'fitness', 'run') || f_out(c, 'run');                   // fitness, outdoors
 const f_walk = c => qIs(c, 'around', 'transit') || f_work(c, 'conference') ||      // around, work, vacation
   f_vac(c, 'city', 'theme');
-const f_swim = c => f_out(c, 'water') || qIs(c, 'fitness', 'swim') ||               // outdoors, fitness, vacation, pool
-  f_vac(c, 'beach', 'cruise') || qIs(c, 'pool', 'yes');
+const f_swim = c => f_out(c, 'water') || qIs(c, 'fitness', 'swim') ||               // outdoors, fitness, sea, pool
+  f_sea(c) || qIs(c, 'pool', 'yes');
 const f_snowy = c => f_snowTime(c) || (f_cold(c) && f_outside(c));                 // snow, outdoors
 const f_flyChecked = c => f_fly(c) && c.a.bags.includes('checked');
 // Amendment 5 snow gear (F3). f_carThere: a car at the mountain, driving or a rental after flying (around).
@@ -2279,15 +2460,17 @@ const f_skis = c => qIs(c, 'snow', 'ski') || qIs(c, 'snow', 'both');            
 const f_carryOn = ['carryon', 'backpack', 'checked'];   // boots fly in the cabin
 const SUGGESTIONS = [
   // ---- the original 27 (B5); keys stay forever, their when and wording may change
-  { key: 'sleepwear', name: 'Sleepwear', cat: 'sleep', order: CLOTHES, when: f_always, why: 'Something to sleep in' },
+  { key: 'sleepwear', name: 'Sleepwear', cat: 'sleep', order: CLOTHES, when: f_always, why: 'Something to sleep in',
+    hideIf: ['sleepwear'] },
   { key: 'laundry-bag', name: 'Laundry bag', cat: 'clothes', order: CLOTHES, when: f_always,
     why: 'Keeps worn clothes apart' },
   { key: 'swimsuit', name: 'Swimsuit', cat: 'water', order: CLOTHES, when: f_swim, why: 'Pool, beach or lake time',
-    quiz: ['fitness', 'outdoors', 'pool', 'vacation'] },
-  { key: 'casual-shoes', name: 'Casual shoes', cat: 'clothes', order: CLOTHES, when: f_always,
+    quiz: ['fitness', 'outdoors', 'pool', 'sea'] },
+  // Amendment 6: on her profile her list already has walking shoes (and sandals when hot)
+  { key: 'casual-shoes', name: 'Casual shoes', cat: 'clothes', order: CLOTHES, when: c => !c.her,
     why: 'A comfortable pair for off hours' },
   // a Business night puts the rule's Belt on the list, and a live item with the same name hides this one
-  { key: 'belt', name: 'Belt', cat: 'clothes', order: CLOTHES, when: f_always, why: 'For the jeans' },
+  { key: 'belt', name: 'Belt', cat: 'clothes', order: CLOTHES, when: c => !c.her, why: 'For the jeans' },
   { key: 'lint-roller', name: 'Lint roller', cat: 'clothes', order: CLOTHES, when: f_dress, why: 'For the dress-up nights' },
   { key: 'travel-steamer', name: 'Travel steamer', cat: 'clothes', order: CLOTHES, when: f_dress,
     why: 'For the dress-up nights' },
@@ -2313,13 +2496,13 @@ const SUGGESTIONS = [
     when: c => f_cold(c) || f_high(c) || f_snowTime(c), why: 'Cold wind, dry air or mountain sun',
     quiz: ['altitude', 'outdoors', 'snow'] },
   { key: 'sunscreen', name: 'Sunscreen', cat: 'outdoors', kit: 'toiletry', when: f_sunny,
-    why: 'Strong sun: heat, high UV, altitude or time outside', quiz: ['altitude', 'outdoors', 'snow', 'vacation'] },
+    why: 'Strong sun: heat, high UV, altitude or time outside', quiz: ['altitude', 'outdoors', 'sea', 'snow', 'vacation'] },
   { key: 'hand-sanitizer', name: 'Hand sanitizer', cat: 'toiletry', kit: 'toiletry', when: f_always, why: 'Handy on the road' },
   { key: 'floss', name: 'Floss', cat: 'toiletry', kit: 'toiletry', when: f_always, why: 'Not in the toiletry kit yet' },
   { key: 'razor', name: 'Razor', cat: 'toiletry', kit: 'toiletry', when: f_always, why: 'Not in the toiletry kit yet' },
   { key: 'nail-clippers', name: 'Nail clippers', cat: 'toiletry', kit: 'toiletry', when: c => c.nights >= 4,
-    why: 'A longer trip (4+ nights)' },
-  { key: 'beard-trimmer', name: 'Beard trimmer', cat: 'toiletry', kit: 'toiletry', when: c => c.nights >= 4,
+    why: 'A longer trip (4+ nights)', hideIf: ['nail-kit'] },
+  { key: 'beard-trimmer', name: 'Beard trimmer', cat: 'toiletry', kit: 'toiletry', when: c => !c.her && c.nights >= 4,
     why: 'A longer trip (4+ nights)' },
   { key: 'band-aids', name: 'Band-aids', cat: 'meds', kit: 'meds', when: f_always, why: 'A few for blisters and cuts' },
   { key: 'sharps-container', name: 'Travel sharps container', cat: 'meds', kit: 'meds',
@@ -2341,11 +2524,11 @@ const SUGGESTIONS = [
   { key: 'pen', name: 'Pen', cat: 'forgot', order: TECH, when: c => c.abroad || (!c.work && f_fly(c)),
     why: 'For forms on the road and at customs', quiz: ['intl'] },
   { key: 'bookings', name: 'Booking confirmations', cat: 'forgot', order: TECH,
-    when: c => qIs(c, 'around', 'rental') || qIs(c, 'stay', 'rental') || f_vac(c, 'cruise'),
-    why: 'Rental and booking numbers at hand', quiz: ['around', 'stay', 'vacation'] },
+    when: c => qIs(c, 'around', 'rental') || qIs(c, 'stay', 'rental') || f_cruise(c),
+    why: 'Rental and booking numbers at hand', quiz: ['around', 'stay', 'sea'] },
   { key: 'cash-tips', name: 'Small bills for tips', cat: 'forgot', order: TECH,
-    when: c => qIs(c, 'stay', 'hotel') || f_vac(c, 'cruise'), why: 'For housekeeping and bell staff',
-    quiz: ['stay', 'vacation'] },
+    when: c => qIs(c, 'stay', 'hotel') || f_cruise(c), why: 'For housekeeping and bell staff',
+    quiz: ['stay', 'sea'] },
   { key: 'insurance-card', name: 'Health insurance card', cat: 'forgot', order: TECH,
     when: c => f_kids(c) || f_out(c, 'hike') || f_snowTime(c), why: 'Kids, trails or the slopes',
     quiz: ['outdoors', 'snow', 'who'] },
@@ -2354,7 +2537,7 @@ const SUGGESTIONS = [
   { key: 'compression-socks', name: 'Compression socks', cat: 'travel', order: CLOTHES,
     when: c => f_longFlight(c) || qIs(c, 'drive', 'long'), why: 'A long flight or drive', quiz: ['flight', 'drive'] },
   { key: 'plane-layer', name: 'Warm layer for the plane', cat: 'travel', order: CLOTHES, when: f_longFlight,
-    why: 'Long flights get cold', quiz: ['flight'] },
+    why: 'Long flights get cold', quiz: ['flight'], hideIf: ['light-layer'] },
   { key: 'gum', name: 'Gum or mints', cat: 'travel', order: TECH,
     when: c => f_fly(c) || f_work(c, 'clients', 'conference'), why: 'Ear pressure and close conversations',
     quiz: ['work'] },
@@ -2363,8 +2546,8 @@ const SUGGESTIONS = [
   { key: 'eye-drops', name: 'Eye drops', cat: 'travel', kit: 'toiletry', when: c => f_longFlight(c) || f_high(c),
     why: 'Dry cabin or mountain air', quiz: ['flight', 'altitude'] },
   { key: 'motion-sickness', name: 'Motion sickness tablets', cat: 'travel', kit: 'meds',
-    when: c => qIs(c, 'health', 'motion') || f_vac(c, 'cruise') || (f_kids(c) && qIs(c, 'drive', 'long')),
-    why: 'Motion sickness, a boat, or kids on a long drive', quiz: ['health', 'vacation', 'who', 'drive'] },
+    when: c => qIs(c, 'health', 'motion') || f_cruise(c) || (f_kids(c) && qIs(c, 'drive', 'long')),
+    why: 'Motion sickness, a boat, or kids on a long drive', quiz: ['health', 'sea', 'who', 'drive'] },
   { key: 'transit-card', name: 'Transit card or app', cat: 'travel', order: TECH, when: c => qIs(c, 'around', 'transit'),
     why: 'Set it up before you arrive', quiz: ['around'] },
   { key: 'headphone-splitter', name: 'Headphone splitter', cat: 'travel', order: TECH,
@@ -2399,8 +2582,8 @@ const SUGGESTIONS = [
     when: c => f_drinks(c) || f_event(c, 'wedding', 'party'), why: 'Nights out or a party', quiz: ['drinks', 'event'] },
   // sun and outdoors
   { key: 'after-sun', name: 'Aloe after-sun gel', cat: 'outdoors', kit: 'toiletry',
-    when: c => f_vac(c, 'beach') || (f_out(c, 'water') && f_hot(c)), why: 'Long hours in the sun',
-    quiz: ['vacation', 'outdoors'] },
+    when: c => f_beach(c) || (f_out(c, 'water') && f_hot(c)), why: 'Long hours in the sun',
+    quiz: ['sea', 'outdoors'] },
   { key: 'hiking-shoes', name: 'Hiking shoes', cat: 'outdoors', order: CLOTHES,
     when: c => f_out(c, 'hike') || f_vac(c, 'parks'), why: 'Trails planned', quiz: ['outdoors', 'vacation'] },
   { key: 'headlamp', name: 'Headlamp', cat: 'outdoors', order: TECH, when: c => f_out(c, 'hike') || f_vac(c, 'mountains', 'parks'),
@@ -2416,15 +2599,15 @@ const SUGGESTIONS = [
     when: c => f_hot(c) && (f_outside(c) || f_vac(c, 'theme')), why: 'Hot days outside', quiz: ['outdoors', 'vacation'] },
   // pool and beach
   { key: 'flip-flops', name: 'Flip-flops', cat: 'water', order: CLOTHES, when: f_swim, why: 'Pool deck, beach or showers',
-    quiz: ['fitness', 'outdoors', 'pool', 'vacation'] },
+    quiz: ['fitness', 'outdoors', 'pool', 'sea'] },
   { key: 'beach-towel', name: 'Beach towel', cat: 'water', order: CLOTHES,
-    when: c => f_vac(c, 'beach') || (f_out(c, 'water') && !qIs(c, 'stay', 'hotel')),
-    why: 'Rentals and beaches rarely have one', quiz: ['vacation', 'outdoors', 'stay'] },
+    when: c => f_beach(c) || (f_out(c, 'water') && !qIs(c, 'stay', 'hotel')),
+    why: 'Rentals and beaches rarely have one', quiz: ['sea', 'outdoors', 'stay'] },
   { key: 'phone-pouch', name: 'Waterproof phone pouch', cat: 'water', order: TECH,
-    when: c => f_out(c, 'water') || f_vac(c, 'beach', 'cruise', 'theme'), why: 'Keeps the phone dry',
-    quiz: ['outdoors', 'vacation'] },
-  { key: 'cover-up', name: 'Cover-up or rash guard', cat: 'water', order: CLOTHES, when: c => f_vac(c, 'beach', 'cruise'),
-    why: 'Shade between swims', quiz: ['vacation'] },
+    when: c => f_out(c, 'water') || f_sea(c) || f_vac(c, 'theme'), why: 'Keeps the phone dry',
+    quiz: ['outdoors', 'sea', 'vacation'] },
+  { key: 'cover-up', name: 'Cover-up or rash guard', cat: 'water', order: CLOTHES, when: f_sea,
+    why: 'Shade between swims', quiz: ['sea'] },
   // cold, rain and snow
   { key: 'ski-socks', name: 'Ski socks', cat: 'ski', order: CLOTHES, when: f_ski, count: f_skiDays,
     why: 'A fresh pair for each day on the mountain', quiz: ['snow', 'skidays'] },
@@ -2455,7 +2638,7 @@ const SUGGESTIONS = [
   { key: 'nasal-saline', name: 'Saline nasal spray', cat: 'high', kit: 'toiletry', when: f_high,
     why: 'Mountain air is dry', quiz: ['altitude'] },
   { key: 'moisturizer', name: 'Moisturizer', cat: 'high', kit: 'toiletry', when: c => f_high(c) || f_longFlight(c),
-    why: 'Dry mountain or cabin air', quiz: ['altitude', 'flight'] },
+    why: 'Dry mountain or cabin air', quiz: ['altitude', 'flight'], hideIf: ['face-moisturizer'] },
   { key: 'warm-layer', name: 'Fleece or warm layer', cat: 'high', order: CLOTHES,
     when: c => (f_high(c) || f_vac(c, 'mountains')) && !f_ski(c), why: 'Mountain evenings get cold',
     quiz: ['altitude', 'vacation', 'snow'] },
@@ -2534,17 +2717,19 @@ const SUGGESTIONS = [
     when: c => f_event(c, 'show') || f_out(c, 'game'), why: 'Loud crowds and speakers', quiz: ['event', 'outdoors'] },
   // city, parks and cruises
   { key: 'walking-shoes', name: 'Comfortable walking shoes', cat: 'trip', order: CLOTHES, when: f_walk,
-    why: 'A lot of walking ahead', quiz: ['around', 'work', 'vacation'] },
+    why: 'A lot of walking ahead', quiz: ['around', 'work', 'vacation'], hideIf: ['comfy-shoes'] },
   { key: 'tote-bag', name: 'Foldable tote bag', cat: 'trip', order: CLOTHES,
-    when: c => f_vac(c, 'beach', 'city', 'theme', 'cruise') || qIs(c, 'home', 'gifts'),
-    why: 'For the beach, shops, souvenirs or gifts', quiz: ['vacation', 'home'] },
+    when: c => f_vac(c, 'city', 'theme') || f_sea(c) || qIs(c, 'home', 'gifts'),
+    why: 'For the beach, shops, souvenirs or gifts', quiz: ['vacation', 'sea', 'home'] },
   { key: 'handheld-fan', name: 'Handheld fan', cat: 'trip', order: TECH,
     when: c => f_vac(c, 'theme') || (f_hot(c) && f_out(c, 'game')), why: 'Long waits in the heat',
     quiz: ['vacation', 'outdoors'] },
-  { key: 'cruise-lanyard', name: 'Lanyard for the cruise card', cat: 'trip', order: TECH, when: c => f_vac(c, 'cruise'),
-    why: 'You carry the card everywhere on board', quiz: ['vacation'] },
-  { key: 'formal-night', name: 'Formal night outfit', cat: 'trip', order: CLOTHES, when: c => f_vac(c, 'cruise'),
-    why: 'Most cruises have one', quiz: ['vacation'] },
+  { key: 'cruise-lanyard', name: 'Lanyard for the cruise card', cat: 'trip', order: TECH, when: f_cruise,
+    why: 'You carry the card everywhere on board', quiz: ['sea'] },
+  // Amendment 6: his formal wear; on her profile her list has the cocktail dress row instead
+  { key: 'formal-night', name: 'Formal night outfit', cat: 'trip', order: CLOTHES,
+    when: c => !c.her && f_cruise(c) && f_formalNights(c) > 0, count: f_formalNights,
+    why: 'A dark suit or jacket for formal nights (check your line)', quiz: ['sea', 'formal'] },
   // fitness
   { key: 'grip-socks', name: 'Grip socks', cat: 'fitness', order: CLOTHES, when: c => qIs(c, 'fitness', 'class'),
     why: 'Many studios require them', quiz: ['fitness'] },
@@ -2674,6 +2859,10 @@ const SUGGESTIONS = [
   { key: 'offline-maps', name: 'Offline maps downloaded', cat: 'outdoors', order: TECH,
     when: c => f_out(c, 'hike') || f_vac(c, 'parks'), why: 'Trails and parks often have no signal',
     quiz: ['outdoors', 'vacation'] },
+  // ==== Amendment 6 block: her catalog (chat H-cat). New entries for her profile go between these two lines. ====
+  // ==== end her catalog ====
+  // ==== Amendment 6 block: beach and cruise (chat BC). New entries for the sea answers go between these lines. ====
+  // ==== end beach and cruise ====
 ];
 const f_never = () => state.standing.never || [];   // tolerant of a bare standing object
 const f_ui = { open: false, choosing: null };   // screen-only memory, never saved
@@ -2686,21 +2875,24 @@ function f_extra(s, n) {
 }
 // the context every `when` gets (Amendment 4 E2)
 function f_ctx(trip, list) {
-  const items = listItems(list);
-  const q = q_answers(trip), type = trip.answers.tripType || 'work';   // only answers that count (Q section)
+  const items = listItems(list), who = whoOf();
+  // only answers that count (Q section); Amendment 6: plus the About-you answers (me_ keys) on her profile
+  const q = Object.assign({}, who.me, q_answers(trip)), type = trip.answers.tripType || 'work';
   const fc = trip.forecast;
   return { a: trip.answers, nights: tripNights(trip), list, items, meds: items.filter(i => i.kit === 'meds'), q, type,
+    her: who.her,
     work: type !== 'leisure', leisure: type !== 'work', place: trip.place || null, fc: dFacts(trip),
     elev: fc && typeof fc.elev === 'number' ? fc.elev : null,
     abroad: q.intl === 'yes' || !!(trip.place && trip.place.country && trip.place.country !== HOME_COUNTRY) };
 }
 const f_name = s => String(s || '').trim().toLowerCase();
 // the suggestions that apply to this trip and aren't hidden: on the trip (its r- id, live or removed), a live item with
-// the same name, skipped, or never
+// the same name, a live item whose id is in the entry's hideIf (Amendment 6), skipped, or never
 function f_list(trip, list) {
   const c = f_ctx(trip, list), onTrip = c.items.concat(list.removed).map(i => i.id);
-  const names = c.items.map(i => f_name(i.name));
+  const names = c.items.map(i => f_name(i.name)), live = c.items.map(i => i.id);
   return SUGGESTIONS.filter(s => !onTrip.includes('r-' + s.key) && !names.includes(f_name(s.name)) &&
+    !(s.hideIf || []).some(id => live.includes(id)) &&
     !trip.suggestSkipped.includes(s.key) && !f_never().includes(s.key) && s.when(c));
 }
 const f_cat = s => has(CATS, s.cat) ? s.cat : 'forgot';
@@ -2799,6 +2991,8 @@ ACTIONS.fUndoNever = el => { state.standing.never = f_never().filter(k => k !== 
 // fc: dFacts(trip) or null, elev: the forecast's elevation in meters or null, months: the calendar months (1-12) the
 // trip's dates touch }. In a multi question an `only` option is exclusive: it clears the others and the others clear
 // it. A neutral option (rideshare, office, no) unlocks nothing; it is there so every trip has an answer.
+// Amendment 6 flags: part 'me' (About you: asked once, saved in state.me, never in a trip's quiz), optional (left out of
+// "k of N answered"), nocopy (Copy trip leaves the answer behind). show(c) also gets her (the women's list) and me.
 const q_any = () => true;
 const q_work = c => c.work;         // Business and Both
 const q_leisure = c => c.leisure;   // Leisure and Both
@@ -2811,6 +3005,16 @@ const q_snowSeason = c => !c.months.length || c.a.weather.includes('cold') ||
   c.months.some(m => q_south(c) ? m >= 4 && m <= 11 : m >= 10 || m <= 5) ||
   !!(c.fc && typeof c.fc.lo === 'number' && c.fc.lo <= 32);
 const q_skiing = c => q_picked(c, 'snow', 'ski', 'board', 'both');
+// Amendment 6
+const q_beach = c => q_picked(c, 'sea', 'beach', 'both');
+const q_cruise = c => q_picked(c, 'sea', 'cruise', 'both');
+const q_her = c => c.her;
+// something dressy is planned: a work trip, a dressy night, an occasion, a wedding or party, a cruise formal night.
+// Answers only: a show() never reads the built list.
+const q_dressy = c => anyNight(c.a, ['bizcasual', 'business']) || q_picked(c, 'occasion', 'cocktail', 'gown') ||
+  q_picked(c, 'event', 'wedding', 'party') || q_picked(c, 'formal', 'one', 'two');
+const q_herDressy = c => c.her && (c.work || q_dressy(c));
+const q_herDress = c => c.her && q_dressy(c);
 const QUIZ = [
   { key: 'intl', text: 'Leaving the country?', kind: 'one', options: { yes: 'Yes', no: 'No' },
     show: c => !(c.place && c.place.country) },   // the place's country already says
@@ -2829,6 +3033,9 @@ const QUIZ = [
   { key: 'work', text: 'What does the work look like?', kind: 'multi',
     options: { office: 'Office days', conference: 'Conference or trade show', site: 'Site visit or field work',
       present: 'Presenting', clients: 'Meeting clients' }, show: q_work },
+  { key: 'workwear', text: 'What do you wear to work there?', kind: 'one',
+    options: { casual: 'Casual (jeans are fine)', bizcasual: 'Business casual', suit: 'Business formal',
+      uniform: 'A uniform or company top' }, show: c => c.her && c.work },
   { key: 'kind', text: 'What is the trip for?', kind: 'multi',
     options: { visit: 'Visiting family or friends', vacation: 'Vacation', event: 'An event (wedding, party, game)' },
     show: q_leisure },
@@ -2839,8 +3046,37 @@ const QUIZ = [
     options: { wedding: 'Wedding', funeral: 'Funeral', party: 'Birthday or holiday', show: 'Concert or game' },
     show: c => q_leisure(c) && q_picked(c, 'kind', 'event') },
   { key: 'vacation', text: 'What kind of vacation?', kind: 'multi',
-    options: { beach: 'Beach', city: 'City', mountains: 'Mountains', parks: 'National parks', theme: 'Theme park',
-      cruise: 'Cruise' }, show: c => q_leisure(c) && q_picked(c, 'kind', 'vacation') },
+    options: { city: 'City', mountains: 'Mountains', parks: 'National parks', theme: 'Theme park' },
+    show: c => q_leisure(c) && q_picked(c, 'kind', 'vacation') },
+  // Amendment 6: beach and cruise, on every trip, with follow-ups like the ski ones (migrateQuizA6 moved old answers)
+  { key: 'sea', text: 'Beach or cruise?', kind: 'one',
+    options: { beach: 'Beach', cruise: 'Cruise', both: 'Both', no: 'No' }, show: q_any },
+  { key: 'beachdays', text: 'Days at the beach?', kind: 'one',
+    options: { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5+' }, show: q_beach },
+  { key: 'beachsetup', text: 'What is the beach like?', kind: 'one',
+    options: { resort: 'Resort or hotel beach, with towels and chairs', public: 'Public beach' }, show: q_beach },
+  { key: 'beachact', text: 'What will you do there?', kind: 'multi', only: ['none'],
+    options: { snorkel: 'Snorkel', paddle: 'Paddleboard or kayak', surf: 'Surf or bodyboard', boat: 'A boat or island day',
+      games: 'Beach games', none: 'Just relax' }, show: q_beach },
+  { key: 'portdays', text: 'Days in port?', kind: 'one',
+    options: { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5+' }, show: q_cruise },
+  { key: 'excursions', text: 'Plans in port?', kind: 'multi', only: ['none'],
+    options: { snorkel: 'Snorkel or swim', beach: 'A beach day', hike: 'Hike or zip line', tour: 'City or food tour',
+      boat: 'Boat or whale watching', none: 'Just walk around' }, show: q_cruise },
+  { key: 'cabin', text: 'Your cabin?', kind: 'one', options: { inside: 'Inside, no window', window: 'Window or balcony' },
+    show: q_cruise },
+  { key: 'formal', text: 'Formal nights?', kind: 'one',
+    options: { none: 'None, or skipping them', one: 'One', two: 'Two or more' }, show: q_cruise },
+  { key: 'embark', text: 'Flying in on boarding day?', kind: 'one',
+    options: { before: 'No, the day before', same: 'Yes, the same day' }, show: c => q_cruise(c) && c.a.transport === 'fly' },
+  // Amendment 6: her trip questions (her profile only). They read answers, never the built list.
+  { key: 'occasion', text: 'Anything dressy planned?', kind: 'multi', only: ['none'],
+    options: { cocktail: 'Cocktail or semi-formal', gown: 'Formal or black tie', none: 'No' }, show: q_her },
+  { key: 'heels', text: 'Dressy shoes?', kind: 'one',
+    options: { heels: 'Heels', flats: 'Flats or a low heel', none: 'None, my walking shoes will do' }, show: q_herDressy },
+  { key: 'underlayers', text: 'Anything special under a dress?', kind: 'multi', only: ['none'],
+    options: { strapless: 'Strapless or backless bra', slip: 'Slip or shapewear', none: 'Nothing special' },
+    show: q_herDress },
   { key: 'snow', text: 'Skiing or snowboarding?', kind: 'one',
     options: { ski: 'Skiing', board: 'Snowboarding', both: 'Both', no: 'No' }, show: q_snowSeason },
   { key: 'skidays', text: 'Days on the mountain?', kind: 'one',
@@ -2877,6 +3113,32 @@ const QUIZ = [
     options: { gifts: 'Gifts or shopping', bottles: 'Wine or other bottles', none: 'No' }, show: q_any },
   { key: 'downtime', text: 'Downtime plans?', kind: 'multi', only: ['none'],
     options: { read: 'Reading', watch: 'Shows or movies', games: 'Games', none: 'None' }, show: q_any },
+  // optional, asked last, never copied to another trip; its answer stays on this phone (SPEC H5)
+  { key: 'period', text: 'Plan for a period on this trip?', kind: 'one',
+    options: { likely: 'Likely', maybe: 'It could start', no: 'Not expected' }, show: q_her, optional: true, nocopy: true },
+  // ---- Amendment 6 (H4): About you, her profile. part 'me': asked once (not in a trip's quiz), saved in state.me,
+  // and read on every trip through c.q like a trip answer. Keys start me_.
+  { key: 'me_vision', part: 'me', text: 'Glasses or contacts?', kind: 'one',
+    options: { none: 'Neither', glasses: 'Glasses', contacts: 'Contacts', both: 'Both' }, show: q_her },
+  { key: 'me_hair_tools', part: 'me', text: 'Hair tools you bring?', kind: 'multi', only: ['none'],
+    options: { dryer: 'Hair dryer', straight: 'Flat iron', curl: 'Curling iron or wand', none: 'None' }, show: q_her },
+  { key: 'me_hair_care', part: 'me', text: 'Your hair on trips?', kind: 'multi', only: ['none'],
+    options: { shampoo: 'My own shampoo and conditioner', style: 'Styling products', leavein: 'Leave-in or oil',
+      long: 'Long or thick hair', none: 'Hotel products are fine' }, show: q_her },
+  { key: 'me_makeup', part: 'me', text: 'Makeup on trips?', kind: 'one',
+    options: { none: 'None', light: 'A few basics', full: 'Full routine' }, show: q_her },
+  { key: 'me_skin', part: 'me', text: 'Skincare routine?', kind: 'one',
+    options: { basic: 'Basic: wash and moisturize', full: 'Several steps' }, show: q_her },
+  { key: 'me_skin_needs', part: 'me', text: 'Anything your skin needs?', kind: 'multi', only: ['none'],
+    options: { dry: 'Dry skin', breakouts: 'Breakouts', sensitive: 'Sensitive skin', none: 'No' }, show: q_her },
+  { key: 'me_sun', part: 'me', text: 'Sun protection?', kind: 'multi', only: ['none'],
+    options: { face: 'Sunscreen on my face every day', burns: 'I burn easily', none: 'Neither' }, show: q_her },
+  { key: 'me_nails', part: 'me', text: 'Nails?', kind: 'one',
+    options: { bare: 'Natural', polish: 'Polish or gel', press: 'Press-ons or extensions' }, show: q_her },
+  { key: 'me_jewelry', part: 'me', text: 'Jewelry on trips?', kind: 'one',
+    options: { none: 'None', everyday: 'A few everyday pieces', dressy: 'Everyday and dressy' }, show: q_her },
+  { key: 'me_nursing', part: 'me', text: 'Nursing or pumping?', kind: 'one',
+    options: { none: 'No', pump: 'Pumping', nurse: 'Nursing' }, show: q_her, optional: true },
 ];
 // the calendar months (1-12) a trip's dates touch, in order; none without dates
 function tripMonths(trip) {
@@ -2892,9 +3154,10 @@ function tripMonths(trip) {
 // the context show(c) gets, with q as the answers that count so far
 function q_base(trip, q) {
   const type = trip.answers.tripType || 'work', fc = trip.forecast;
+  const who = whoOf();
   return { a: trip.answers, type, work: type !== 'leisure', leisure: type !== 'work', q: q || {},
     nights: tripNights(trip), place: trip.place || null, fc: dFacts(trip),
-    elev: fc && typeof fc.elev === 'number' ? fc.elev : null, months: tripMonths(trip) };
+    elev: fc && typeof fc.elev === 'number' ? fc.elev : null, months: tripMonths(trip), her: who.her, me: who.me };
 }
 // The answers that count: only for questions the trip sees now, and only known options. Walked in QUIZ order, so a
 // question's show() sees the earlier answers that count (bugs after outdoors). An answer to a question that is now
@@ -2902,7 +3165,7 @@ function q_base(trip, q) {
 function q_answers(trip) {
   const saved = trip.quiz || {}, q = {}, c = q_base(trip, q);
   QUIZ.forEach(x => {
-    if (!has(saved, x.key) || !x.show(c)) return;
+    if (x.part === 'me' || !has(saved, x.key) || !x.show(c)) return;
     const v = saved[x.key];
     if (x.kind === 'one') { if (typeof v === 'string' && has(x.options, v)) q[x.key] = v; return; }
     const ok = arr(v).filter(o => has(x.options, o));
@@ -2912,10 +3175,35 @@ function q_answers(trip) {
 }
 // the questions this trip sees now, given its type and the answers that count
 function q_ctx(trip) { return q_base(trip, q_answers(trip)); }
-function q_visible(trip) { const c = q_ctx(trip); return QUIZ.filter(x => x.show(c)); }
+function q_visible(trip) { const c = q_ctx(trip); return QUIZ.filter(x => x.part !== 'me' && x.show(c)); }
+// Amendment 6 (H4): the About-you answers that count: her profile, known keys and options only
+function q_me() {
+  const saved = state.me || {}, out = {};
+  if (state.profile !== 'her') return out;
+  QUIZ.forEach(x => {
+    if (x.part !== 'me' || !has(saved, x.key)) return;
+    const v = saved[x.key];
+    if (x.kind === 'one') { if (typeof v === 'string' && has(x.options, v)) out[x.key] = v; return; }
+    const ok = arr(v).filter(o => has(x.options, o));
+    if (ok.length) out[x.key] = ok;
+  });
+  return out;
+}
+// Amendment 6: a trip's answers for Copy trip, without the nocopy ones (the period answer)
+function q_copyable(quiz) {
+  const out = clone(quiz || {});
+  QUIZ.forEach(x => { if (x.nocopy) delete out[x.key]; });
+  return out;
+}
+// Amendment 6 hooks, filled by the About-you chat: Settings' "Your list" block (profile, About you) and the home
+// screen's chooser on a phone with no trips and no profile yet. Each returns '' when it has nothing to show.
+function q_settingsHtml() { return ''; }
+function q_homeHtml() { return ''; }
 // ---- the checklist card
 function quizCardHtml(trip) {
-  const n = q_visible(trip).length, k = Object.keys(q_answers(trip)).length;
+  // Amendment 6: optional questions (the period one) never count as unanswered
+  const vis = q_visible(trip).filter(x => !x.optional), ans = q_answers(trip);
+  const n = vis.length, k = vis.filter(x => has(ans, x.key)).length;
   const act = k === 0 ? 'Start' : k < n ? 'Continue' : 'Retake';
   return '<section class="card q-card"><div class="q-text"><b>Planning quiz · optional</b><span>' +
     (k ? k + ' of ' + n + ' answered' : n + ' quick questions about this trip') + '</span></div>' +

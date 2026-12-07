@@ -5,8 +5,11 @@ Its Amendment 1 (at the end) overrides anything above it: bags are a question, a
 trip?", and chat D owns destination and weather. Amendment 2 (after it) overrides both: work tech, kits, scheduled
 counts, the setup code and chat F's suggestions. Amendment 3 adds moving items into and out of the pack-last
 group. Amendment 4 adds the trip type, the optional planning quiz (chat Q) and the big suggestions catalog
-(chat F2). Amendment 5 (last) makes the purpose Business / Leisure / Both, rewrites the question table (skiing and
-snowboarding, days on the mountain), and adds scaled suggestion counts.
+(chat F2). Amendment 5 makes the purpose Business / Leisure / Both, rewrites the question table (skiing and
+snowboarding, days on the mountain), and adds scaled suggestion counts. Amendment 6 (last) adds the Men's / Women's
+profile (`HER_RULES`, About-you answers, her trip questions) and "Beach or cruise?" with its follow-ups.
+**Her profile:** the women's list is generic. Never put a real person's name or own items in the repo, a commit or a
+test. The period and nursing questions are optional; their answers stay on the phone.
 **Privacy (hard rule):** the owner's own medicine and supplement list lives only on their phone (it arrives as a
 setup code): never put its items, doses or schedules in the repo or a commit message, and never word anything as the
 owner's own medicine. The one exception (owner's choice, Amendment 4): the `SUGGESTIONS` catalog may name common
@@ -60,13 +63,19 @@ and `quizCardHtml(trip)` (A renders it on the checklist under D's weather card).
   standing `never` ([], in `state.standing` and in each trip's snapshot). Amendment 3 added `overlay.last` and
   `standing.last` (`{}`, values `'in'`/`'out'`, in `state.standing` and each trip's snapshot). Amendment 4 added
   `answers.tripType` (`'work'`, left out of the save when work), `trip.quiz` and `draft.quiz` (`{}`), and the
-  forecast's per-day `uv` and `elev` (kept only when they are numbers). `tests/fixtures/save-v1.json` is a real save from the v1 build; it must keep loading and
+  forecast's per-day `uv` and `elev` (kept only when they are numbers). Amendment 6 added `state.profile` (`'him'` or
+  `'her'`; absent until chosen, read as him) and `state.me` (About-you answers, `me_` keys; `{}`). `tests/fixtures/save-v1.json` is a real save from the v1 build; it must keep loading and
   must save back byte-for-byte equal (`cleanState(migrate(v1)) = v1`).
 - **Never store the built list.** `buildList(trip)`: rules → `trip.standing` (remove, delta, add, last) →
   `trip.overlay` (counts, removed, extras, bags, last) → drop zero counts → groups (pack-last, toiletry kit, meds kit,
   then one per bag taken) plus `removed`. Built items carry `kit` and `scheduleLabel` (null unless scheduled), and
   `last` with `lastHome` (without this trip's move) and `lastDefault` (the item's own rule).
 - Item ids are stable forever. Never rename one; add a new id.
+- **Profile (Amendment 6):** `buildList` uses `HER_RULES` instead of `RULES` when the profile is her. `whoOf()` gives
+  `{ her, me }`; `buildList`, `f_ctx` and `q_base` read it, never a rule. A rule's `c` has `her` and `q` (About-you
+  answers plus `q_answers(trip)`); read answers only with `ruleIs(c, key, opt)`. A `HER_RULES` id is shared with `RULES`
+  only for the same item with the same name. An answer may add a row to her list without a tap (SPEC H3). With no
+  profile or him, every list must stay exactly as it was.
 - Trip purpose (`TRIP_TYPES`: work "Business", leisure, both; Amendment 5), asked first on the new-trip screen.
   `hasWork(a)` is true for Business and Both. On Leisure trips the work-days question is hidden and `c.work` is false,
   which leaves out work-shirts, computer, mouse, charger, headset and business-cards. `workDays` is kept. Saved
@@ -156,8 +165,13 @@ and `quizCardHtml(trip)` (A renders it on the checklist under D's weather card).
 - `QUIZ` is pinned by SPEC (Amendment 5, G2): reword text and labels freely, but never change a key or an option key
   (the catalog and the owner's saved answers use them). `show(c)` gets `q_base(trip, q)` = `{ a, type, work, leisure,
   q, nights, place, fc, elev, months }`; `only` options are exclusive. `skidays` option keys are digits; a one-choice question with all-digit keys shows as one row of number buttons (`q_compact`).
-- Answers live in `trip.quiz` (`{ key: option | [options] }`, unanswered = absent). Copy carries them. Read them
-  through `q_answers(trip)`: only visible questions and known options count.
+- Answers live in `trip.quiz` (`{ key: option | [options] }`, unanswered = absent). Copy carries them (not `nocopy`
+  ones: `q_copyable`). Read them through `q_answers(trip)`: only visible questions and known options count.
+- Amendment 6: `QUIZ` rows may have `part: 'me'` (About you: `me_` keys, asked once, saved in `state.me`, never in a
+  trip's quiz; `q_me()` gives the ones that count), `optional` (left out of k of N) and `nocopy`. `q_base` adds `her` and
+  `me`. A `show(c)` reads answers only, never the built list. `sea` (beach, cruise, both, no) is asked on every trip; its
+  follow-ups are beachdays, beachsetup, beachact, portdays, excursions, cabin, formal, embark. Her trip questions:
+  workwear, occasion, heels, underlayers, period. Hooks: `q_settingsHtml()` (Settings) and `q_homeHtml()` (home).
 - Results come from F's `f_quizMatches(trip)` and are added with `f_addMany(trip, keys)` (this trip only).
 - Screen-only state is `q_ui` (`{ tripId, step, ticks }`; ticks store the unticked rows). Actions: `qStart`, `qPick`,
   `qSkip`, `qBack`, `qTick`, `qAdd`, `qDone` (the top bar's "List"). Continue starts at the first unanswered visible
@@ -184,8 +198,12 @@ and `quizCardHtml(trip)` (A renders it on the checklist under D's weather card).
 - An entry's `quiz` must list exactly the quiz keys its `when` reads, including through helpers and `c.abroad`
   (`intl`), and what `count` reads; a test enforces it. Every question and non-neutral option unlocks or rescales
   something. Keep it short when nothing is known: the calibration trip with no answers shows 17 suggestions (the test
-  allows 25 for Business, Leisure and Both). Entries with `when: f_always`: sleepwear, laundry-bag,
-  casual-shoes, belt (hidden by a live Belt), hand-sanitizer, floss, razor, band-aids, outlet-sweep.
+  allows 25 for Business, Leisure and Both). Entries with `when: f_always`: sleepwear, laundry-bag, hand-sanitizer,
+  floss, razor, band-aids, outlet-sweep; casual-shoes and belt (hidden by a live Belt) show on his profile only.
+- Amendment 6: `c.her`; About-you answers are in `c.q` (list their `me_` keys in `quiz`). `hideIf: [ids]` hides an
+  entry while a named base-list id or `'r-' + key` is live; use it rather than relying on a matching name. Beach and
+  cruise read `sea` through `f_beach`, `f_cruise`, `f_sea`; `f_formalNights`. No `why` states a cruise line's or a
+  place's rule as fact ("check your line").
 
 ## Tests
 Shared helpers at the top of `tests/run.js`; in-page helpers `__reset()`, `__trip(partialAnswers, extra)` and

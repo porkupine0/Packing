@@ -578,3 +578,119 @@ Asked in this order; `show(c)` gets `q_base(trip, q)` = `{ a, type, work, leisur
   migrate to leisure and a vacation keeps its vacation answers; migrating again changes nothing.
 - Counts: the row shows the count, Just this trip saves it, the quiz results save it, Every trip saves 1; the
   unanswered-days guess. The question-shape test allows digit option keys.
+
+## Amendment 6 (owner's ask on 2026-12-07; overrides anything above it)
+
+The owner asked for a beach or cruise option with the right items; a way to pack for family members; and a women's
+list they can send to a family member, where choosing it changes the toiletries, makeup, clothes and shoes, with its own
+researched questions. Their answers: family members inside a trip is the next round (round 7), and her profile ships
+first; her routine questions are answered once ("About you"), and trip-specific ones join the trip quiz on her profile
+only; "Beach or cruise?" is its own question on every trip, with follow-ups and scaled counts; go live on main after
+tests and sign-off, as before.
+
+Research: `docs/research-her-list.md` on branch `claude/research-her-list`. No source page could be opened from the
+build container; every source was a search-result summary. So no `why` states a policy as fact (cruise-line bans,
+reef-safe sunscreen rules, how many formal nights a line has): say "check your line" or "lines vary".
+
+### H1. Profile (coordinator)
+- `state.profile`: `'him'` (today's list) or `'her'` (the women's list); absent until chosen and read as him. Saved once
+  chosen, so the home screen stops asking. `PROFILES = { him: "Men's", her: "Women's" }`.
+- `state.me`: the About-you answers (H4). `migrateMe` keeps `me_` keys with string or string-list values (shape only, so
+  no answer is lost to a later change of questions); `cleanState` writes it only when filled.
+- `whoOf()` returns `{ her, me }`: `me` holds only the About-you answers that count (`q_me()`: her profile, known keys
+  and options). `buildList`, `f_ctx` and `q_base` read it once; no rule, entry or `show(c)` reads `state`. Round 7 makes
+  this per person.
+- How the profile is chosen: Settings' "Your list" block and a non-blocking chooser on the home screen of a phone with
+  no trips and no profile (`q_settingsHtml()`, `q_homeHtml()`, chat AY).
+
+### H2. Her list (`HER_RULES`, coordinator seam; counts by chat HR)
+- Its own table, built instead of `RULES` on her profile. An id is shared with `RULES` only for the same item with the
+  same name (a test checks); a new item gets a new id, never one of the owner's own (work shirts, hair pomade, iPad, and
+  so on). Ids are stable forever and pinned now, because catalog `hideIf` lists name them.
+- In `buildList`, `c` gains `her` and `q` (the About-you answers plus `q_answers(trip)`). Rules read answers only through
+  `ruleIs(c, key, option)`, never raw `trip.quiz`, so a hidden question's stale answer never moves the list.
+- `RULES` is untouched: with no profile or `him`, every list is what it was (checked against a 2,304-trip snapshot).
+- Her golden trip (research A3): 3 nights Business, 3 work days, 3 workouts, one Business night, drive, carry-on and
+  backpack → work tops 3, casual tops 1, work pants or skirts 2, jeans, dress or dressy outfit, blazer, cardigan,
+  workout tops 3, workout bottoms 3, sports bras 3, gym shoes, socks 6, underwear 6, bras 2, sleepwear, tights, dressy
+  shoes, walking shoes; toiletry kit (deodorant, toothpaste, toothbrush, hairbrush, hair ties, face wash,
+  moisturizer); purse, earbuds, work tech, portable charger, snacks; toiletry bag and phone charger packed last.
+
+### H3. Rows that answers unlock (chat HR)
+- An About-you or her trip answer can add a row to her base list with no tap. This is deliberate, unlike the catalog
+  (a suggestion always needs a tap), and those rows are not on the quiz results page (`f_quizMatches` lists
+  suggestions only). Unanswered is unknown and adds nothing; each question has a neutral option.
+- The rows and what unlocks them follow the research's C2 table: `me_vision` (glasses, contacts, solution, lens case,
+  backup glasses); `me_hair_tools` (dryer, but not on a hotel stay; flat iron; curling iron; heat protectant);
+  `me_hair_care` (shampoo and conditioner, styling, leave-in, also on a beach or cruise trip; wide-tooth comb and claw
+  clips for long hair); `me_makeup` (bag, remover, touch-up kit; brushes for full); `me_skin` full (serum, eye cream,
+  night moisturizer); `me_skin_needs` (hand cream, spot patches, gentle wipes); `me_sun` (face sunscreen; burns adds
+  the sun hat on every trip); `me_nails` (nail kit, press-on kit); `me_jewelry` (pouch; dressy jewelry on a dressy
+  night or occasion); `me_nursing` (pump, parts, milk bags, pump power; nursing pads and cover); `workwear` (casual:
+  no blazer unless a Business night, 1 work bottom; suit: blazer, tights, dressy shoes; uniform: uniform tops instead
+  of work tops and bottoms); `heels` (heels: foldable flats and heel grips; none: no dressy shoes); `occasion`
+  (cocktail: cocktail dress and evening bag; gown: gown, garment bag and evening bag; either replaces the dress or
+  dressy outfit); `underlayers` (strapless bra, slip or shapewear); `period` (likely or maybe: period products, spare
+  underwear, a purse kit; likely also the heating patch); a cruise's formal nights (cocktail dress, count = formal
+  nights, with the evening bag).
+
+### H4. About you (coordinator pins the questions; chat AY builds the flow)
+- `QUIZ` rows with `part: 'me'` and keys starting `me_`: `me_vision`, `me_hair_tools`, `me_hair_care`, `me_makeup`,
+  `me_skin`, `me_skin_needs`, `me_sun`, `me_nails`, `me_jewelry`, `me_nursing` (optional). Asked once in an About-you
+  flow on her profile, saved in `state.me`, read on every trip through `c.q`. Never in a trip's quiz, never per trip,
+  never copied.
+
+### H5. Her trip questions (coordinator pins them; on her profile only)
+- `workwear` (Business or Both), `occasion`, `heels` (a work trip or something dressy), `underlayers` (something
+  dressy), and `period` last. "Something dressy" reads answers only: a business-casual or Business night, an
+  `occasion`, a wedding or party, a cruise formal night. **No `show(c)` reads the built list** (a test stubs it).
+- New flags on `QUIZ` rows: `optional` (left out of "k of N answered": `period`, `me_nursing`), `nocopy` (Copy trip
+  leaves the answer behind: `period`). Copy uses `q_copyable(quiz)`.
+- The period question: plain wording, optional, its answer stays on this phone; rows say "Period products", and no row
+  names a dose or a drug.
+
+### H6. Beach or cruise (for anyone; coordinator seam, chat BC)
+
+| key | question | kind | options | shown when |
+|---|---|---|---|---|
+| sea | Beach or cruise? | one | beach, cruise, both, no | always (after vacation) |
+| beachdays | Days at the beach? | one | 1–5 ("5+") | sea is beach or both |
+| beachsetup | What is the beach like? | one | resort (towels and chairs), public | sea is beach or both |
+| beachact | What will you do there? | multi, only none | snorkel, paddle, surf, boat, games, none | sea is beach or both |
+| portdays | Days in port? | one | 1–5 ("5+") | sea is cruise or both |
+| excursions | Plans in port? | multi, only none | snorkel, beach, hike, tour, boat, none | sea is cruise or both |
+| cabin | Your cabin? | one | inside, window | sea is cruise or both |
+| formal | Formal nights? | one | none, one, two | sea is cruise or both |
+| embark | Flying in on boarding day? | one | before, same | sea is cruise or both, and flying |
+
+- `vacation` loses `beach` and `cruise`; `migrateQuizA6` moves them into `sea` once (an answer already in `sea` wins).
+- Helpers: `f_beach`, `f_cruise`, `f_sea`, `f_formalNights` (the answer; unanswered, 2 on six nights or more, else 1).
+  Counts: beach days = the answer (5 for "5+"), unanswered `max(1, nights)`; port days = the answer, unanswered
+  `max(1, nights - 2)`. `formal-night` is his only, with `count: f_formalNights`; her list has the cocktail dress.
+- Neutral options: `beachsetup: resort` and `cabin: window` may unlock nothing (resort removes beach towels and chairs).
+
+### H7. Catalog seams (coordinator)
+- `hideIf: [ids]` on an entry: hidden while any named base-list id (or `'r-' + key`) is live. Same-name hiding stays,
+  but new pairs use `hideIf` (a test checks every named id exists). Already set: sleepwear, moisturizer
+  (face-moisturizer), walking-shoes (comfy-shoes), plane-layer (light-layer), nail-clippers (nail-kit). Hidden on her
+  profile: beard-trimmer, belt, casual-shoes, formal-night.
+- `c.her` in `f_ctx`; the About-you answers sit in `c.q`, read with `qIs` like any answer and listed in `quiz`.
+- Two marked blocks at the end of `SUGGESTIONS`: her catalog (HC) and beach and cruise (BC).
+
+### H8. Chats
+- **HR, her rules** (A section's `HER_RULES` and A tests; Opus, medium): counts for every pinned row, empty
+  `a_HER_TODO`, her golden trip, each answer's rows.
+- **HC, her catalog** (its F block; Sonnet, medium): the research's D entries that are not beach or cruise, and the E
+  changes to razor, going-out-outfit, pain-reliever and eye-drops.
+- **BC, beach and cruise** (its F block; Sonnet, medium): F2 and F3, plus the beach and sun entries shared with D, and
+  every change to an existing entry for the sea answers.
+- **AY, About-you flow** (Q section, Q styles; Opus, medium): the About-you screen, Settings' "Your list" block, the
+  home chooser, the About-you nudge on her trips' quiz card.
+- Each chat removes its own keys from `f_PENDING`; no chat asserts a total entry or category count.
+
+### H9. Tests (coordinator seams)
+- Profile: absent and him build today's list, her builds hers; profile and About-you answers save, reload and count
+  only on her profile. Her table: unique ids, shared ids keep their names, none of the owner's own ids, row shape.
+- `sea` migration; no `show(c)` reads the list; optional questions stay out of k of N; Copy drops `nocopy` answers.
+- `hideIf` hides while a named id is live, and every named id exists. The unlock test also counts a changed base-list
+  row, on either profile. The quiz-reads test runs with `her` false and true.

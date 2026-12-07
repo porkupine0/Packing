@@ -1,6 +1,8 @@
 # Pack List
 
 A phone-first packing checklist for 3–4 day work trips. `SPEC.md` is the full brief; read it before changing rules or data.
+Its Amendment 1 (at the end) overrides anything above it: bags are a question, adding asks "just this trip or every
+trip?", and chat D owns destination and weather.
 Served by GitHub Pages from `main` at porkupine0.github.io/Packing/. No build step, no external requests.
 
 ## Files
@@ -15,15 +17,18 @@ Served by GitHub Pages from `main` at porkupine0.github.io/Packing/. No build st
 - Local server for the service worker: `npx http-server -p 8080` and open http://localhost:8080/.
 
 ## Section map
-CSS: `/* ==== A: core styles ==== */`, `/* ==== B: trips styles ==== */`, `/* ==== C: notes styles ==== */`.
-JS, in this order: `// ==== A: core ====`, `// ==== B: trips ====`, `// ==== C: notes ====`, `// ==== boot ====`.
+CSS: `/* ==== A: core styles ==== */`, `/* ==== B: trips styles ==== */`, `/* ==== C: notes styles ==== */`,
+`/* ==== D: weather styles ==== */`.
+JS, in this order: `// ==== A: core ====`, `// ==== B: trips ====`, `// ==== C: notes ====`, `// ==== D: weather ====`,
+`// ==== boot ====`.
 Keep the markers exactly, and the 3 padding lines between sections. Each chat edits only its own sections.
 
 Inside A: master list `RULES` → helpers → dates → state and `migrate()` → `cleanState()` → `save()`/`loadState()`
 → `buildList()` → drafts (`makeDraft`, `openNewTrip`, `commitDraft`) → router and events → shared markup
 (`topbar`, `stepper`, `seg`, `progressBar`) → new-trip screen → checklist → settings → test helpers.
 B holds `SCREENS.home`, `tripActionsB(trip)`, `copyTrip(id)`. C holds `tripActionsC(trip)`, `suggestionsHtml(draft)`,
-`settingsExtrasC()`. Boot loads state and does the first `render()` after B and C have registered.
+`settingsExtrasC()`. D holds `weatherHtml(draft)` (top of the Weather question) and `weatherCardHtml(trip)` (checklist,
+under the header). Boot loads state and does the first `render()` after B, C and D have registered.
 
 ## How it works
 - **Router:** `state.view = { name, tripId }`; `SCREENS[name]()` returns HTML. `go(name, tripId)` saves and renders.
@@ -42,6 +47,13 @@ B holds `SCREENS.home`, `tripActionsB(trip)`, `copyTrip(id)`. C holds `tripActio
 - **Never store the built list.** `buildList(trip)`: rules → `trip.standing` (remove, delta, add) → `trip.overlay`
   (counts, removed, extras) → drop zero counts → groups (pack-last, Suitcase, Backpack) plus `removed`.
 - Item ids are stable forever. Never rename one; add a new id.
+- Bags: `answers.bags` is a non-empty subset of `checked`, `carryon`, `backpack`. A rule's `order` is a bag preference
+  (`CLOTHES` or `TECH`); an item goes to the first bag the trip takes. Extras prefer their own `bag`, then fall back
+  through their class order. `overlay.bags[id]` moves an item while that bag is taken. One group per bag taken, even
+  if empty. Old saves' `'suitcase'` bag reads as `'carryon'`.
+- "+ Add item": Just this trip → `trip.overlay.extras`; Every trip → the same Extra in `state.standing.add` and in
+  this trip's `trip.standing.add`.
+- `place` and `forecast` (draft and trip) default to `null`; D fills them.
 - Standing changes apply to future trips only: `state.standing` is deep-copied onto `trip.standing` when a trip is
   created, and `buildList` reads only that copy. `standing.delta` is applied but no UI writes it.
 - Count overrides are absolute and only apply to items the rules include; an override shows "edited" with reset.
@@ -52,5 +64,6 @@ B holds `SCREENS.home`, `tripActionsB(trip)`, `copyTrip(id)`. C holds `tripActio
 ## Tests
 Shared helpers at the top of `tests/run.js`; in-page helpers `__reset()`, `__trip(partialAnswers, extra)` and
 `__today('YYYY-MM-DD')`. Tests run at 390×844 in the America/Denver time zone and fail on any page or console error.
-Sections `// ==== A tests ====`, `// ==== B tests ====`, `// ==== C tests ====`; prefix constants `b_` / `c_`.
+Sections `// ==== A tests ====`, `// ==== B tests ====`, `// ==== C tests ====`, `// ==== D tests ====`; prefix
+constants `b_` / `c_` / `d_`.
 Check layout changes with Playwright screenshots at 390×844; don't commit screenshots.

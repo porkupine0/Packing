@@ -33,8 +33,7 @@ Inside A: master list `RULES` → helpers → dates → state and `migrate()` �
 (`topbar`, `stepper`, `seg`, `progressBar`) → new-trip screen → checklist → settings → setup code → test helpers.
 B holds `SCREENS.home`, `tripActionsB(trip)`, `copyTrip(id)`. C holds `tripActionsC(trip)`, `suggestionsHtml(draft)`,
 `settingsExtrasC()`. D holds `weatherHtml(draft)` (top of the Weather question) and `weatherCardHtml(trip)` (checklist,
-under the header). F holds `suggestedHtml(trip, list)` (a stub returning `''` until chat F fills it; A renders it on
-the checklist above Removed). Boot loads state and does the first `render()` after B, C, D and F have registered.
+under the header). F holds `suggestedHtml(trip, list)` (A renders it on the checklist above Removed). Boot loads state and does the first `render()` after B, C, D and F have registered.
 
 ## How it works
 - **Router:** `state.view = { name, tripId }`; `SCREENS[name]()` returns HTML. `go(name, tripId)` saves and renders.
@@ -121,9 +120,15 @@ the checklist above Removed). Boot loads state and does the first `render()` aft
 - Tests stub both hosts with the real responses in `tests/fixtures/`; expected `Failed to load resource` console lines
   are filtered by `d_failed(errors)` in the tests that expect a failed request.
 
-## F: suggestions (Amendment 2, B5; chat F builds it)
-- F owns the `F` CSS and JS sections and `// ==== F tests ====`; prefix `f_`. E left only the seams: the stub
-  `suggestedHtml(trip, list)` and the data fields `trip.suggestSkipped` and `state.standing.never` (both string keys).
+## F: suggestions (Amendment 2, B5)
+- F owns the `F` CSS and JS sections and `// ==== F tests ====`; prefix `f_`. Data: `trip.suggestSkipped` and
+  `state.standing.never` (both string keys). Screen-only memory is `f_ui`; helpers `f_list`, `f_html`, `f_extra`,
+  `f_never`, `f_neverHtml`; actions `fToggle`, `fAdd`, `fAddSave`, `fSkip`, `fNever`, `fUndoNever`.
+- `SUGGESTIONS` is the catalog: `{ key, name, kit?|order, when(ctx), why }`, keys in kebab-case. Never put a medicine
+  name in it. The section is collapsed by default, hidden when empty, and its toggle uses `.f-toggle`.
+- Add opens Just this trip / Every trip (Every trip writes both standing copies, with duplicate guards). Skip is this
+  trip only. Don't suggest again goes to `state.standing.never` and is undone from C's Standing changes list, where F
+  added a marked block (`f_neverHtml()`, and `standingCountC()` counts never entries).
 - An added suggestion becomes an Extra with id `'r-' + key`; hidden when that id is on the trip (built list or
   Removed), when the key is in `trip.suggestSkipped`, or in `state.standing.never`. F adds no fields.
 

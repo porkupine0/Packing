@@ -155,7 +155,7 @@ and `quizCardHtml(trip)` (A renders it on the checklist under D's weather card).
 ## Q: planning quiz (Amendment 4, E3)
 - `QUIZ` is pinned by SPEC (Amendment 5, G2): reword text and labels freely, but never change a key or an option key
   (the catalog and the owner's saved answers use them). `show(c)` gets `q_base(trip, q)` = `{ a, type, work, leisure,
-  q, nights, place, fc, elev, months }`; `only` options are exclusive. `skidays` option keys are digits.
+  q, nights, place, fc, elev, months }`; `only` options are exclusive. `skidays` option keys are digits; a one-choice question with all-digit keys shows as one row of number buttons (`q_compact`).
 - Answers live in `trip.quiz` (`{ key: option | [options] }`, unanswered = absent). Copy carries them. Read them
   through `q_answers(trip)`: only visible questions and known options count.
 - Results come from F's `f_quizMatches(trip)` and are added with `f_addMany(trip, keys)` (this trip only).
@@ -173,15 +173,18 @@ and `quizCardHtml(trip)` (A renders it on the checklist under D's weather card).
   `f_skiDays`.
 - The original 27 keys stay forever. A suggestion is hidden by its `r-` id, Skip, Never, or a live item with the same
   name (case-insensitive; removed items don't count).
-- 130 entries in 21 categories: forgot, travel, health, night, outdoors, water, cold, high (altitude), work, abroad,
-  stay, family, event, trip (city, parks and cruises), fitness, sleep, downtime, photos, clothes, toiletry, meds. In
+- 166 entries in 22 categories (Amendment 5): forgot, travel, health, night, outdoors, water, cold, ski (skiing and
+  snowboarding), high (altitude), work, abroad, stay, family, event, trip (city, parks and cruises), fitness, sleep,
+  downtime, photos, clothes, toiletry, meds. Snow gear: `f_ski`, `f_snowTime`, `f_skiDays`, `f_ownGear`, `f_ownBoots`,
+  `f_board`, `f_skis`, `f_carThere`. In
   the section an unknown `cat` falls back to `forgot`.
 - `f_ctx(trip, list)` builds `c`; `f_hot`, `f_cold`, `f_rain` combine the weather answers with D's thresholds on `c.fc`.
   Bug spray: `bugs` yes, or an outdoors answer with a forecast high of 70°F or more. Altitude: `altitude` yes or
   `elev >= 1500`.
 - An entry's `quiz` must list exactly the quiz keys its `when` reads, including through helpers and `c.abroad`
-  (`intl`); a test enforces it. Keep it short when nothing is known: the calibration trip with no answers shows 17
-  suggestions (the test allows 25 for each trip type). Entries with `when: f_always`: sleepwear, laundry-bag,
+  (`intl`), and what `count` reads; a test enforces it. Every question and non-neutral option unlocks or rescales
+  something. Keep it short when nothing is known: the calibration trip with no answers shows 17 suggestions (the test
+  allows 25 for Business, Leisure and Both). Entries with `when: f_always`: sleepwear, laundry-bag,
   casual-shoes, belt (hidden by a live Belt), hand-sanitizer, floss, razor, band-aids, outlet-sweep.
 
 ## Tests

@@ -564,6 +564,15 @@ Asked in this order; `show(c)` gets `q_base(trip, q)` = `{ a, type, work, leisur
   for `kind`; the snow follow-ups wait for `snow`; `golf` and `bugs` wait for `outdoors`; `intl` hides with a place
   country, `altitude` with a forecast elevation, `snow` out of season, `laundry` under 4 nights; numeric options.
 
+### G5b. As built (2026-12-07)
+- Q2: results rows show the count; a one-choice question whose option keys are all digits (`skidays`) shows as one row
+  of number buttons (`q_compact`), labelled "5+" with the aria-label "5 or more".
+- F3: 166 entries in 22 categories; the new `ski` "Skiing and snowboarding" sits after `cold`. Six snow groups (the sixth
+  is flying with own gear). Boot items gate on `skigear` own or boots; skis, board and poles on own only; the helmet
+  shows unless `skigear` is `all` (also when unanswered). Per-day counts: ski socks, hand and toe warmers, energy bars;
+  base layers 2 from 4 mountain days. Motion sickness no longer shows for a long drive alone (health motion, a cruise,
+  or kids on a long drive). Calibration with nothing known: 17; Both is the widest list and stays at most 25.
+
 ### G6. Tests (coordinator seams)
 - Purpose: Leisure leaves out the six work items, Both keeps them; summary; the new-trip choices; personal and vacation
   migrate to leisure and a vacation keeps its vacation answers; migrating again changes nothing.

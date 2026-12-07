@@ -1997,7 +1997,159 @@ test('catalog: the open section groups rows under category headings in CATS orde
 //
 //
 // ==== Q tests ====
-// chat Q: quiz tests here, constants prefixed q_
+// A small test catalog, so nothing here depends on F2's catalog: cats 'forgot' and 'health' exist in CATS, 'zzz-none' doesn't.
+const q_CAL = { start: '2027-01-30', end: '2027-02-02', transport: 'drive' };
+const q_CATALOG = `[
+  { key: 'q-one', name: 'Quiz thing one', cat: 'forgot', order: CLOTHES, why: 'w1', quiz: ['drinks'], when: c => qIs(c, 'drinks', 'most') },
+  { key: 'q-two', name: 'Quiz thing two', cat: 'health', order: CLOTHES, why: 'w2', quiz: ['outdoors'], when: c => qIs(c, 'outdoors', 'hike') },
+  { key: 'q-three', name: 'Quiz thing three', cat: 'zzz-none', order: CLOTHES, why: 'w3', quiz: ['drinks'], when: c => qIs(c, 'drinks', 'most') },
+]`;
+async function q_catalog(page) {
+  await page.evaluate(src => { window.__q_saved = SUGGESTIONS.slice();
+    SUGGESTIONS.splice(0, SUGGESTIONS.length, ...eval(src)); render(); }, q_CATALOG);
+}
+const q_open = async (page, answers, quiz) => {
+  await page.evaluate(([a, z]) => { const t = __trip(a, { quiz: z }); go('trip', t.id); }, [Object.assign({}, q_CAL, answers), quiz || {}]);
+};
+const q_saved = page => page.evaluate(() => curTrip().quiz);
+const q_pick = (page, key, opt) => page.locator('[data-act="qPick"][data-id="' + key + '"][data-arg="' + opt + '"]').click();
+const q_heading = page => textOf(page, '.q-h');
+
+test('quiz card: counts, Start, Continue and Retake', async ({ page }) => {
+  await q_open(page, {});
+  const n = await page.evaluate(() => q_visible(curTrip()).length);
+  assert(n >= 10 && n <= 20, 'count ' + n);
+  const card = await textOf(page, '.q-card');
+  assert(card.includes('Planning quiz · optional') && card.includes(n + ' quick questions'), card);
+  eq(await textOf(page, '.q-card .btn'), 'Start');
+  await page.locator('[data-act="qStart"]').click();
+  eq(await page.evaluate(() => state.view.name), 'quiz');
+  await q_pick(page, 'intl', 'no');
+  await page.locator('[data-act="qBack"]').click();       // to question 1
+  await page.locator('[data-act="qBack"]').click();       // off the first step: back to the checklist
+  eq(await page.evaluate(() => state.view.name), 'trip');
+  assert((await textOf(page, '.q-card')).includes('1 of ' + n + ' answered'));
+  eq(await textOf(page, '.q-card .btn'), 'Continue');
+  // answering can reveal more questions (bugs after outdoors), so answer until the list stops growing
+  const n2 = await page.evaluate(() => { const t = curTrip();
+    for (let i = 0; i < 5; i++) q_visible(t).forEach(x => q_set(t, x.key, x.kind === 'one' ? Object.keys(x.options)[0] : [Object.keys(x.options)[0]]));
+    update(); return q_visible(t).length; });
+  assert((await textOf(page, '.q-card')).includes(n2 + ' of ' + n2 + ' answered'), await textOf(page, '.q-card'));
+  eq(await textOf(page, '.q-card .btn'), 'Retake');
+  await page.locator('[data-act="qStart"]').click();
+  eq(await page.locator('.q-opt[aria-pressed="true"]').count(), 1, 'retake starts at question 1 with its answer shown');
+  assert((await textOf(page, '.bar-label')).includes('Question 1 of'));
+});
+
+test('quiz steps: one-choice moves on and clears; multi has Next and only options', async ({ page }) => {
+  await q_open(page, {});
+  await page.locator('[data-act="qStart"]').click();
+  assert((await q_heading(page)).startsWith('Leaving'), await q_heading(page));
+  eq(await page.locator('[data-act="qSkip"][data-arg="next"]').count(), 0, 'no Next on a one-choice step');
+  await q_pick(page, 'intl', 'yes');                       // moves on
+  assert((await textOf(page, '.bar-label')).includes('Question 2 of'));
+  await page.locator('[data-act="qBack"]').click();
+  await q_pick(page, 'intl', 'yes');                       // tapping the selected one clears it, stays
+  eq(await q_saved(page), {});
+  assert((await textOf(page, '.bar-label')).includes('Question 1 of'));
+  await page.locator('[data-act="qSkip"]:not([data-arg])').click();   // Skip leaves it unanswered
+  eq(await q_saved(page), {});
+  // walk to the multi question "outdoors"
+  await page.evaluate(() => { q_ui.step = q_visible(curTrip()).findIndex(x => x.key === 'outdoors'); render(); });
+  assert(await page.locator('[data-act="qSkip"][data-arg="next"]').count() === 1, 'Next on a multi step');
+  await q_pick(page, 'outdoors', 'hike'); await q_pick(page, 'outdoors', 'golf');
+  eq(await q_saved(page), { outdoors: ['hike', 'golf'] });
+  assert((await q_heading(page)).startsWith('Time outdoors'), 'stays on a multi step');
+  await q_pick(page, 'outdoors', 'none');
+  eq(await q_saved(page), { outdoors: ['none'] }, 'only clears the others');
+  await q_pick(page, 'outdoors', 'water');
+  eq(await q_saved(page), { outdoors: ['water'] }, 'others clear only');
+  await q_pick(page, 'outdoors', 'water');
+  eq(await q_saved(page), {}, 'unticking the last one leaves it unanswered');
+  await q_pick(page, 'outdoors', 'hike');
+  await page.locator('[data-act="qSkip"][data-arg="next"]').click();
+  assert((await q_heading(page)).startsWith('Bugs'), 'bugs follows outdoors: ' + await q_heading(page));
+});
+
+test('quiz: answers save as picked and survive a reload', async ({ page }) => {
+  await q_open(page, {});
+  await page.locator('[data-act="qStart"]').click();
+  await q_pick(page, 'intl', 'no');
+  await q_pick(page, 'stay', 'hotel').catch(() => {});
+  await page.evaluate(() => { q_ui.step = 3; });
+  await page.reload();
+  eq((await q_saved(page)).intl, 'no');
+  await page.evaluate(() => go('trip', state.trips[0].id));
+  assert((await textOf(page, '.q-card')).includes('1 of'));
+  eq(await textOf(page, '.q-card .btn'), 'Continue');
+  await page.locator('[data-act="qStart"]').click();
+  assert((await textOf(page, '.bar-label')).includes('Question 2 of'), 'continues at the first unanswered question');
+});
+
+test('quiz: questions appear and disappear with earlier answers', async ({ page }) => {
+  await q_open(page, {});
+  const keys = () => page.evaluate(() => q_visible(curTrip()).map(x => x.key));
+  assert(!(await keys()).includes('bugs'));
+  await page.evaluate(() => { q_set(curTrip(), 'outdoors', ['hike']); update(); });
+  assert((await keys()).includes('bugs'), 'bugs after outdoors');
+  await page.evaluate(() => { q_set(curTrip(), 'bugs', 'yes'); q_set(curTrip(), 'outdoors', ['none']); update(); });
+  assert(!(await keys()).includes('bugs'));
+  eq(await page.evaluate(() => q_answers(curTrip()).bugs), undefined, 'a hidden answer counts for nothing');
+  // a step index past the shrunken list is clamped to the results page, never past the end
+  await page.evaluate(() => { q_ui.tripId = curTrip().id; q_ui.step = 99; go('quiz', curTrip().id); });
+  assert((await q_heading(page)).startsWith('Nothing') || (await q_heading(page)).startsWith('Suggested'), await q_heading(page));
+});
+
+test('quiz: each trip type sees its own questions', async ({ page }) => {
+  const r = {};
+  for (const type of ['work', 'personal', 'vacation']) {
+    r[type] = await page.evaluate(([t, a]) => q_visible(__trip(Object.assign({}, a, { tripType: t }))).map(x => x.key),
+      [type, q_CAL]);
+  }
+  assert(r.work.includes('work') && !r.work.includes('who') && !r.work.includes('vacation'), 'work');
+  assert(!r.personal.includes('work') && r.personal.includes('who') && r.personal.includes('event') && !r.personal.includes('vacation'), 'personal');
+  assert(!r.vacation.includes('work') && r.vacation.includes('who') && r.vacation.includes('vacation'), 'vacation');
+  [r.work, r.personal, r.vacation].forEach(l => assert(l.length >= 10 && l.length <= 20, 'size ' + l.length));
+});
+
+test('quiz results: tick, untick, add to this trip only', async ({ page }) => {
+  await q_catalog(page);
+  await q_open(page, {}, { drinks: 'most', outdoors: ['hike'] });
+  await page.evaluate(() => { q_ui.tripId = curTrip().id; q_ui.step = 99; go('quiz', curTrip().id); });
+  eq(await page.locator('.q-wrap .row').count(), 3, 'every match shows, including the unknown category');
+  eq(await page.locator('.q-wrap .row.done').count(), 3, 'all ticked');
+  assert((await textOf(page, '.q-add')).includes('Add 3 to my list'));
+  const rowsText = await page.locator('.q-wrap .row .name').allTextContents();
+  assert(rowsText.some(t => t.includes('Quiz thing three')), 'unknown category not dropped');
+  assert((await page.locator('.q-cat').allTextContents()).includes('Other'), 'Other group');
+  await page.locator('[data-act="qTick"][data-id="q-two"]').click();
+  assert((await textOf(page, '.q-add')).includes('Add 2 to my list'));
+  eq(await page.evaluate(() => curTrip().overlay.extras.length), 0, 'nothing added without a tap');
+  await page.locator('[data-act="qAdd"]').click();
+  const r = await page.evaluate(() => ({ view: state.view.name, ex: curTrip().overlay.extras.map(e => e.id).sort(),
+    standing: state.standing.add.length, tstanding: curTrip().standing.add.length }));
+  eq(r, { view: 'trip', ex: ['r-q-one', 'r-q-three'], standing: 0, tstanding: 0 });
+  await page.evaluate(() => { q_ui.step = 99; go('quiz', curTrip().id); });
+  eq(await page.locator('.q-wrap .row').count(), 1, 'added ones are no longer matches; the unticked one remains');
+});
+
+test('quiz results: nothing matched, and nothing ticked', async ({ page }) => {
+  await q_catalog(page);
+  await q_open(page, {}, { drinks: 'no' });
+  await page.evaluate(() => { q_ui.tripId = curTrip().id; q_ui.step = 99; go('quiz', curTrip().id); });
+  assert((await textOf(page, '.q-wrap')).includes('Nothing to add'));
+  eq(await page.locator('[data-act="qAdd"]').count(), 0);
+  await page.locator('[data-act="qDone"].btn').click();
+  eq(await page.evaluate(() => [state.view.name, curTrip().overlay.extras.length]), ['trip', 0]);
+  await page.evaluate(() => { q_set(curTrip(), 'drinks', 'most'); q_ui.step = 99; go('quiz', curTrip().id); });
+  await page.locator('[data-act="qTick"]').nth(0).click();
+  await page.locator('[data-act="qTick"]').nth(0).click().catch(() => {});
+  await page.evaluate(() => { f_quizMatches(curTrip()).forEach(m => { q_ui.ticks[m.key] = false; }); render(); });
+  assert((await textOf(page, '.q-wrap')).includes('Nothing ticked'));
+  eq(await page.locator('[data-act="qAdd"]').count(), 0);
+  await page.locator('[data-act="qDone"].btn').click();
+  eq(await page.evaluate(() => [state.view.name, curTrip().overlay.extras.length]), ['trip', 0], 'nothing added');
+});
 //
 //
 //

@@ -318,7 +318,29 @@ svg { display: block; }
 /*  */
 /*  */
 /* ==== Q: quiz styles ==== */
-/* chat Q fills this in */
+.q-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px;
+  padding: 10px 14px; }
+.q-text { display: flex; flex-direction: column; font-size: 14px; color: var(--muted); }
+.q-text b { font-size: 16px; color: var(--text); }
+.q-card .btn { flex: none; min-height: 40px; padding: 0 16px; }
+.q-h { font-size: 22px; margin: 18px 0 6px; line-height: 1.25; }
+.q-sub { margin: 0 0 12px; }
+.q-opts { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.q-opt { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 8px 14px; text-align: left;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px; font-size: 17px; }
+.q-opt[aria-pressed="true"] { border-color: var(--accent); background: var(--card2); font-weight: 650; }
+.q-mark { flex: none; width: 24px; height: 24px; border: 2px solid var(--faint); display: grid; place-items: center; }
+.q-mark.one { border-radius: 50%; }
+.q-mark.multi { border-radius: 7px; }
+.q-mark svg { width: 15px; height: 15px; }
+.q-opt[aria-pressed="true"] .q-mark { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.q-nav { display: flex; gap: 8px; margin-top: 18px; }
+.q-nav .btn { flex: 1; }
+.q-nav .btn.primary { flex: 1.5; }
+.q-cat { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 18px 4px 6px; }
+.q-wrap .row.done .name { color: var(--text); text-decoration: none; }
+.q-why { display: block; text-decoration: none; font-size: 12px; color: var(--faint); }
+.q-add, .q-none { margin-top: 18px; }
 /*  */
 /*  */
 /*  */
@@ -2695,7 +2717,135 @@ function q_ctx(trip) {
   return { a: trip.answers, type: trip.answers.tripType || 'work', q: q_answers(trip), nights: tripNights(trip) };
 }
 function q_visible(trip) { const c = q_ctx(trip); return QUIZ.filter(x => x.show(c)); }
-function quizCardHtml(trip) { return ''; }   // chat Q: the checklist card
+// ---- the checklist card
+function quizCardHtml(trip) {
+  const n = q_visible(trip).length, k = Object.keys(q_answers(trip)).length;
+  const act = k === 0 ? 'Start' : k < n ? 'Continue' : 'Retake';
+  return '<section class="card q-card"><div class="q-text"><b>Planning quiz · optional</b><span>' +
+    (k ? k + ' of ' + n + ' answered' : n + ' quick questions about this trip') + '</span></div>' +
+    '<button class="btn' + (k ? '' : ' primary') + '" data-act="qStart" data-id="' + esc(trip.id) + '">' + act +
+    '</button></section>';
+}
+// ---- screen-only memory: step is an index into q_visible(trip); step === length is the results page.
+// ticks holds only the results rows the owner unticked (false); everything else counts as ticked.
+const q_ui = { tripId: null, step: 0, ticks: {} };
+function q_state(trip) {
+  if (q_ui.tripId !== trip.id) Object.assign(q_ui, { tripId: trip.id, step: 0, ticks: {} });
+  const n = q_visible(trip).length;
+  q_ui.step = Math.max(0, Math.min(q_ui.step, n));
+  return n;
+}
+function q_set(trip, key, v) {
+  if (!trip.quiz) trip.quiz = {};
+  if (v == null || (Array.isArray(v) && !v.length)) delete trip.quiz[key]; else trip.quiz[key] = v;
+}
+function q_optBtn(x, o, on) {
+  return '<button class="q-opt" data-act="qPick" data-id="' + esc(x.key) + '" data-arg="' + esc(o) +
+    '" aria-pressed="' + on + '"><span class="q-mark ' + x.kind + '">' + (on ? ICONS.check : '') + '</span><span>' +
+    esc(x.options[o]) + '</span></button>';
+}
+function q_groups(matches) {
+  const out = [];
+  Object.keys(CATS).forEach(c => {
+    const rows = matches.filter(m => m.cat === c);
+    if (rows.length) out.push({ title: CATS[c], rows });
+  });
+  const rest = matches.filter(m => !has(CATS, m.cat));
+  if (rest.length) out.push({ title: 'Other', rows: rest });
+  return out;
+}
+function q_ticked(trip) { return f_quizMatches(trip).filter(m => q_ui.ticks[m.key] !== false); }
+function q_resultsHtml(trip) {
+  const matches = f_quizMatches(trip), ticked = matches.filter(m => q_ui.ticks[m.key] !== false).length;
+  let h = '<h2 class="q-h">Suggested for you</h2>';
+  if (!matches.length) {
+    return h + '<p class="muted">Nothing to add from your answers. You can still pick from Suggested on your list.</p>' +
+      '<button class="btn big primary" data-act="qDone">Back to my list</button>' +
+      '<div class="q-nav"><button class="btn" data-act="qBack">Back</button></div>';
+  }
+  h += '<p class="hint q-sub">Based on your answers. Untick anything you don\'t want.</p>';
+  h += q_groups(matches).map(g => '<h3 class="q-cat">' + esc(g.title) + '</h3><ul class="rows">' + g.rows.map(m => {
+    const on = q_ui.ticks[m.key] !== false;
+    return '<li class="row' + (on ? ' done' : '') + '"><button class="tick" data-act="qTick" data-id="' + esc(m.key) +
+      '" aria-pressed="' + on + '"><span class="check">' + (on ? ICONS.check : '') + '</span><span class="name">' +
+      esc(m.name) + (m.why ? '<span class="q-why">' + esc(m.why) + '</span>' : '') + '</span></button></li>';
+  }).join('') + '</ul>').join('');
+  h += ticked
+    ? '<button class="btn big primary q-add" data-act="qAdd">Add ' + ticked + ' to my list</button>'
+    : '<p class="muted q-none">Nothing ticked.</p><button class="btn big primary q-add" data-act="qDone">Back to my list</button>';
+  return h + '<div class="q-nav"><button class="btn" data-act="qBack">Back</button></div>';
+}
+SCREENS.quiz = function () {
+  const trip = curTrip();
+  if (!trip) return SCREENS.home();
+  const n = q_state(trip), vis = q_visible(trip), step = q_ui.step;
+  const left = backBtn('qDone', 'List');
+  if (step >= n) return topbar('Planning quiz', left) + '<main class="wrap q-wrap">' + q_resultsHtml(trip) + '</main>';
+  const x = vis[step], ans = q_answers(trip)[x.key], cur = Array.isArray(ans) ? ans : ans ? [ans] : [];
+  return topbar('Planning quiz', left) + '<main class="wrap q-wrap">' + progressBar({ done: step + 1, total: n + 1 }) +
+    '<div class="bar-label">Question <b>' + (step + 1) + '</b> of <b>' + n + '</b></div>' +
+    '<h2 class="q-h">' + esc(x.text) + '</h2>' +
+    (x.kind === 'multi' ? '<p class="hint q-sub">Pick all that apply.</p>' : '') +
+    '<div class="q-opts">' + Object.keys(x.options).map(o => q_optBtn(x, o, cur.includes(o))).join('') + '</div>' +
+    '<div class="q-nav"><button class="btn" data-act="qBack">Back</button>' +
+    '<button class="btn" data-act="qSkip">Skip</button>' +
+    (x.kind === 'multi' ? '<button class="btn primary" data-act="qSkip" data-arg="next">Next</button>' : '') +
+    '</div></main>';
+};
+ACTIONS.qStart = el => {
+  const trip = findTrip(el.dataset.id);
+  if (!trip) return;
+  Object.assign(q_ui, { tripId: trip.id, step: 0, ticks: {} });
+  const vis = q_visible(trip), a = q_answers(trip), first = vis.findIndex(x => !has(a, x.key));
+  // Continue picks up at the first unanswered question; Start and Retake begin at the first
+  if (Object.keys(a).length && first > 0) q_ui.step = first;
+  go('quiz', trip.id);
+};
+ACTIONS.qPick = el => {
+  const trip = curTrip(), x = trip && QUIZ.find(q => q.key === el.dataset.id), o = el.dataset.arg;
+  if (!x || !has(x.options, o)) return;
+  q_state(trip);
+  const saved = q_answers(trip)[x.key];
+  if (x.kind === 'one') {
+    if (saved === o) q_set(trip, x.key, null);
+    else { q_set(trip, x.key, o); q_ui.step++; }
+  } else {
+    const cur = arr(saved), only = arr(x.only);
+    let next;
+    if (cur.includes(o)) next = cur.filter(v => v !== o);
+    else if (only.includes(o)) next = [o];
+    else next = cur.filter(v => !only.includes(v)).concat(o);
+    q_set(trip, x.key, next);
+  }
+  update();
+};
+ACTIONS.qSkip = () => {
+  const trip = curTrip();
+  if (!trip) return;
+  q_state(trip);
+  q_ui.step++;
+  render();
+};
+ACTIONS.qBack = () => {
+  const trip = curTrip();
+  if (!trip) return;
+  q_state(trip);
+  if (q_ui.step === 0) { go('trip', trip.id); return; }
+  q_ui.step--;
+  render();
+};
+ACTIONS.qTick = el => {
+  const k = el.dataset.id;
+  if (q_ui.ticks[k] === false) delete q_ui.ticks[k]; else q_ui.ticks[k] = false;
+  render();
+};
+ACTIONS.qAdd = () => {
+  const trip = curTrip();
+  if (!trip) return;
+  f_addMany(trip, q_ticked(trip).map(m => m.key));
+  go('trip', trip.id);
+};
+ACTIONS.qDone = () => { const t = curTrip(); go(t ? 'trip' : 'home', t && t.id); };
 //
 //
 //

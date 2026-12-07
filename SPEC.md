@@ -597,9 +597,14 @@ reef-safe sunscreen rules, how many formal nights a line has): say "check your l
   chosen, so the home screen stops asking. `PROFILES = { him: "Men's", her: "Women's" }`.
 - `state.me`: the About-you answers (H4). `migrateMe` keeps `me_` keys with string or string-list values (shape only, so
   no answer is lost to a later change of questions); `cleanState` writes it only when filled.
-- `whoOf()` returns `{ her, me }`: `me` holds only the About-you answers that count (`q_me()`: her profile, known keys
-  and options). `buildList`, `f_ctx` and `q_base` read it once; no rule, entry or `show(c)` reads `state`. Round 7 makes
-  this per person.
+- `whoOf(trip)` returns `{ her, me }`: `me` holds only the About-you answers that count (`q_me()`: her profile, known
+  keys and options). `buildList`, `f_ctx` and `q_base` read it once; no rule, entry or `show(c)` reads `state`. Round 7
+  makes this per person (the `trip` argument is for that). Read live on purpose: changing the profile or an About-you
+  answer rebuilds every trip's list, past ones too, unlike standing changes (new trips only), so an answer given from
+  a trip applies to that trip.
+- `dressyPlanned(c)` (A section): something dressy is planned, from answers only (a business-casual or Business night,
+  an `occasion`, a wedding or party, a cruise unless `formal` is none). `heels` and `underlayers` show on it and her
+  dressy rows count on it, so the question and the rows always agree.
 - How the profile is chosen: Settings' "Your list" block and a non-blocking chooser on the home screen of a phone with
   no trips and no profile (`q_settingsHtml()`, `q_homeHtml()`, chat AY).
 

@@ -2324,6 +2324,10 @@ test('catalog: every count(c) is 1 to 30 for every skidays answer', async ({ pag
   });
   eq(r, []);
 });
+// ==== Amendment 6 test block: her catalog (chat HC). Its tests go between these two lines. ====
+// ==== end her catalog tests ====
+// ==== Amendment 6 test block: beach and cruise (chat BC). Its tests go between these two lines. ====
+// ==== end beach and cruise tests ====
 //
 //
 //

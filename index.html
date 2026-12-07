@@ -447,6 +447,12 @@ const RULES = [
 const ruleIs = (c, key, opt) => { const v = c.q && c.q[key]; return Array.isArray(v) ? v.includes(opt) : v === opt; };
 const sameRule = id => RULES.find(r => r.id === id);
 const leisureDays = c => c.work ? Math.max(0, c.nights - c.a.workDays) : c.nights;
+// something dressy is planned, from answers only: a business-casual or Business night, an occasion, a wedding or party,
+// or a cruise (unless its formal nights are none). The quiz's heels and underlayers questions show on it, and her
+// dressy rows count on it, so the two always agree. Works on a rule's c and on a show(c).
+const dressyPlanned = c => anyNight(c.a, ['bizcasual', 'business']) || ruleIs(c, 'occasion', 'cocktail') ||
+  ruleIs(c, 'occasion', 'gown') || ruleIs(c, 'event', 'wedding') || ruleIs(c, 'event', 'party') ||
+  ((ruleIs(c, 'sea', 'cruise') || ruleIs(c, 'sea', 'both')) && !ruleIs(c, 'formal', 'none'));
 const hasWx = (c, w) => c.a.weather.includes(w);
 const H_TODO = () => 0;   // a row whose count the her-rules chat writes (SPEC H3); none may remain at merge
 const HER_RULES = [
@@ -475,8 +481,7 @@ const HER_RULES = [
   { id: 'sleepwear', name: 'Sleepwear', order: CLOTHES, count: () => 1 },
   { id: 'tights', name: 'Tights', order: CLOTHES,
     count: c => anyNight(c.a, ['business']) || (anyNight(c.a, ['bizcasual']) && hasWx(c, 'cold')) ? 1 : 0 },
-  { id: 'dressy-shoes', name: 'Dressy shoes', order: CLOTHES,
-    count: c => c.work || anyNight(c.a, ['bizcasual', 'business']) ? 1 : 0 },
+  { id: 'dressy-shoes', name: 'Dressy shoes', order: CLOTHES, count: c => c.work || dressyPlanned(c) ? 1 : 0 },
   { id: 'comfy-shoes', name: 'Comfortable walking shoes', order: CLOTHES, count: () => 1 },
   { id: 'boots', name: 'Boots or warm shoes', order: CLOTHES, count: c => hasWx(c, 'cold') ? 1 : 0 },
   { id: 'sandals', name: 'Sandals', order: CLOTHES, count: c => hasWx(c, 'hot') ? 1 : 0 },
@@ -564,9 +569,11 @@ const HER_RULES = [
   { id: 'period-purse-kit', name: 'A few period products for your purse', order: TECH, count: H_TODO },
   { id: 'heat-patch', name: 'Heating patch', order: TECH, kit: 'meds', count: H_TODO },
 ];
-// Amendment 6: who the list is for, read once per build. Today one device-level profile; round 7 makes it per person.
-// her: the women's list. me: the About-you answers that count (only on her profile, else empty).
-function whoOf() {
+// Amendment 6: who the list is for, read once per build. Today one device-level profile; round 7 makes it per person
+// (hence the trip argument, unused for now). her: the women's list. me: the About-you answers that count (only on her
+// profile, else empty). Read live, on purpose: changing the profile or an About-you answer rebuilds every trip's list,
+// past ones too (unlike standing changes, which only reach new trips), so an answer given from a trip applies to it.
+function whoOf(trip) {
   const her = state.profile === 'her';
   return { her, me: her ? q_me() : {} };
 }
@@ -1000,7 +1007,7 @@ function extraItem(x, source, trip) {
 function buildList(trip) {
   const a = trip.answers, nights = tripNights(trip), takes = a.bags;
   // Amendment 6: her and q come from whoOf(); q is the trip's quiz answers that count plus the About-you answers
-  const who = whoOf();
+  const who = whoOf(trip);
   const c = { a, nights, packedDays: nights, mornings: nights, work: hasWork(a), her: who.her,
     q: Object.assign({}, who.me, q_answers(trip)) };
   const st = trip.standing || emptyStanding(), ov = trip.overlay || emptyOverlay();
@@ -2875,7 +2882,7 @@ function f_extra(s, n) {
 }
 // the context every `when` gets (Amendment 4 E2)
 function f_ctx(trip, list) {
-  const items = listItems(list), who = whoOf();
+  const items = listItems(list), who = whoOf(trip);
   // only answers that count (Q section); Amendment 6: plus the About-you answers (me_ keys) on her profile
   const q = Object.assign({}, who.me, q_answers(trip)), type = trip.answers.tripType || 'work';
   const fc = trip.forecast;
@@ -3011,8 +3018,7 @@ const q_cruise = c => q_picked(c, 'sea', 'cruise', 'both');
 const q_her = c => c.her;
 // something dressy is planned: a work trip, a dressy night, an occasion, a wedding or party, a cruise formal night.
 // Answers only: a show() never reads the built list.
-const q_dressy = c => anyNight(c.a, ['bizcasual', 'business']) || q_picked(c, 'occasion', 'cocktail', 'gown') ||
-  q_picked(c, 'event', 'wedding', 'party') || q_picked(c, 'formal', 'one', 'two');
+const q_dressy = dressyPlanned;   // A section: shared with her dressy rows
 const q_herDressy = c => c.her && (c.work || q_dressy(c));
 const q_herDress = c => c.her && q_dressy(c);
 const QUIZ = [
@@ -3154,7 +3160,7 @@ function tripMonths(trip) {
 // the context show(c) gets, with q as the answers that count so far
 function q_base(trip, q) {
   const type = trip.answers.tripType || 'work', fc = trip.forecast;
-  const who = whoOf();
+  const who = whoOf(trip);
   return { a: trip.answers, type, work: type !== 'leisure', leisure: type !== 'work', q: q || {},
     nights: tripNights(trip), place: trip.place || null, fc: dFacts(trip),
     elev: fc && typeof fc.elev === 'number' ? fc.elev : null, months: tripMonths(trip), her: who.her, me: who.me };

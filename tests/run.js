@@ -2234,6 +2234,100 @@ test('quiz results: nothing matched, and nothing ticked', async ({ page }) => {
   await page.locator('[data-act="qDone"].btn').click();
   eq(await page.evaluate(() => [state.view.name, curTrip().overlay.extras.length]), ['trip', 0], 'nothing added');
 });
+
+// ---- Q2 tests: the 27-question table, scaled counts, the compact days row
+const q_keysOf = (page, a, extra) => page.evaluate(([a, e]) => q_visible(__trip(a, e)).map(x => x.key), [a, extra || {}]);
+const q_JULY = { start: '2027-07-10', end: '2027-07-13', transport: 'drive' };
+const q_PLACE = (lat, country) => ({ name: 'Testville', region: 'Testland', country: country || '', lat, lon: 10 });
+const q_FC = (elev, day) => ({ fetchedAt: '2027-01-01T00:00:00Z', elev, days: [{ date: day || '2027-07-10', hi: 70, lo: 50, pop: 10 }] });
+
+test('quiz: follow-up questions appear only after their parents', async ({ page }) => {
+  const k = (a, e) => q_keysOf(page, Object.assign({ tripType: 'leisure' }, q_CAL, a), e);
+  let r = await k({}, { quiz: { kind: ['event'] } });
+  assert(r.includes('event') && !r.includes('vacation'), 'event only');
+  r = await k({}, { quiz: { kind: ['vacation'] } });
+  assert(r.includes('vacation') && !r.includes('event'), 'vacation only');
+  r = await k({}, { quiz: { kind: ['visit'] } });
+  assert(!r.includes('vacation') && !r.includes('event'), 'neither');
+  // a Business trip has no kind, so no event or vacation even with a stray saved answer
+  r = await q_keysOf(page, Object.assign({ tripType: 'work' }, q_CAL), { quiz: { kind: ['event', 'vacation'] } });
+  assert(!r.includes('event') && !r.includes('vacation') && !r.includes('kind'), 'work');
+  for (const [snow, on] of [['ski', 1], ['board', 1], ['both', 1], ['no', 0]]) {
+    r = await k({}, { quiz: { snow } });
+    assert(r.includes('skidays') === !!on && r.includes('skigear') === !!on, 'snow ' + snow);
+  }
+  r = await k({}, {});
+  assert(!r.includes('skidays') && !r.includes('skigear'), 'no snow answer');
+  r = await k({}, { quiz: { outdoors: ['golf'] } });
+  assert(r.includes('golf') && r.includes('bugs'), 'golf and bugs after outdoors');
+  r = await k({}, { quiz: { outdoors: ['hike'] } });
+  assert(!r.includes('golf') && r.includes('bugs'), 'hike: bugs not golf');
+  assert(r.length <= 27, 'at most 27: ' + r.length);
+});
+
+test('quiz: snow stops counting when it goes to no', async ({ page }) => {
+  await page.evaluate(() => { window.__q_saved = SUGGESTIONS.slice();
+    SUGGESTIONS.splice(0, SUGGESTIONS.length, { key: 'q-skis', name: 'Ski thing', cat: 'cold', order: CLOTHES, why: 'w',
+      quiz: ['snow', 'skidays'], when: c => qIs(c, 'snow', 'ski') }); });
+  await q_open(page, q_JULY, { snow: 'ski', skidays: '3' });
+  await page.evaluate(() => { curTrip().answers.weather = ['cold']; update(); });
+  eq(await page.evaluate(() => f_quizMatches(curTrip()).length), 1);
+  await page.evaluate(() => { q_set(curTrip(), 'snow', 'no'); update(); });
+  eq(await page.evaluate(() => [q_answers(curTrip()).skidays, f_quizMatches(curTrip()).length]), [undefined, 0]);
+});
+
+test('quiz: intl, altitude, snow and laundry visibility', async ({ page }) => {
+  const k = (a, e) => q_keysOf(page, Object.assign({ tripType: 'leisure' }, a), e);
+  assert((await k(q_CAL)).includes('intl'), 'intl with no place');
+  assert(!(await k(q_CAL, { place: q_PLACE(40, 'France') })).includes('intl'), 'intl hidden with a country');
+  assert((await k(q_CAL)).includes('altitude'), 'altitude asked');
+  assert(!(await k(q_CAL, { forecast: q_FC(1600) })).includes('altitude'), 'elevation known');
+  assert(!(await k(q_CAL, { forecast: q_FC(1600, '2030-01-01') })).includes('altitude'), 'elevation known even if days miss');
+  assert(!(await k(q_JULY)).includes('snow'), 'July, no place');
+  assert(!(await k(q_JULY, { place: q_PLACE(40) })).includes('snow'), 'July, north');
+  assert((await k(q_JULY, { place: q_PLACE(-33) })).includes('snow'), 'July, south');
+  assert((await k(Object.assign({ weather: ['cold'] }, q_JULY))).includes('snow'), 'July, cold');
+  assert((await k({ start: '2027-12-10', end: '2027-12-13', transport: 'drive' })).includes('snow'), 'December');
+  const nodates = await page.evaluate(() => { const t = __trip({ tripType: 'leisure', transport: 'drive' }); t.start = ''; t.end = '';
+    return q_visible(t).map(x => x.key); });
+  assert(nodates.includes('snow'), 'no dates');
+  assert(!(await k(q_CAL)).includes('laundry'), '3 nights: no laundry');
+  assert((await k({ start: '2027-01-30', end: '2027-02-03', transport: 'drive' })).includes('laundry'), '4 nights: laundry');
+});
+
+test('quiz: compact days row, full ski walk, counted result row', async ({ page }) => {
+  await page.evaluate(() => { window.__q_saved = SUGGESTIONS.slice();
+    SUGGESTIONS.splice(0, SUGGESTIONS.length, { key: 'q-socks', name: 'Ski socks', cat: 'cold', order: CLOTHES, why: 'warm',
+      quiz: ['snow'], when: c => qIs(c, 'snow', 'ski'), count: () => 4 }); });
+  await q_open(page, { tripType: 'leisure', start: '2027-01-30', end: '2027-02-02', transport: 'drive' });
+  await page.locator('[data-act="qStart"]').click();
+  const pick = { intl: 'no', drive: 'short', stay: 'hotel', pool: 'no', kind: null, who: null, snow: 'ski', skidays: '3',
+    skigear: 'own', bugs: 'no', altitude: 'no', drinks: 'no', tz: 'none', sleep: 'fine', photos: 'phone' };
+  for (let i = 0; i < 40; i++) {
+    const key = await page.evaluate(() => { const t = curTrip(), v = q_visible(t); return q_ui.step < v.length ? v[q_ui.step].key : null; });
+    if (!key) break;
+    if (key === 'skidays') {
+      eq(await page.locator('.q-num').count(), 5);
+      const b = await page.locator('.q-num').first().boundingBox();
+      assert(b.height >= 44 && b.width >= 44, 'target size ' + b.width + 'x' + b.height);
+      eq(await page.locator('.q-num[data-arg="5"]').getAttribute('aria-label'), '5 or more');
+      await page.screenshot({ path: '/tmp/q-skidays.png' });
+    }
+    if (key === 'snow') await page.screenshot({ path: '/tmp/q-snow.png' });
+    if (key === 'skigear') await page.screenshot({ path: '/tmp/q-skigear.png' });
+    if (pick[key]) await q_pick(page, key, pick[key]);
+    else await page.locator('[data-act="qSkip"]:not([data-arg])').click();
+  }
+  assert((await q_heading(page)).startsWith('Suggested'), 'results: ' + await q_heading(page));
+  eq((await q_saved(page)).skidays, '3');
+  eq(await textOf(page, '.q-wrap .row .q-n'), '4');
+  assert((await textOf(page, '.q-wrap .row .name')).includes('4 Ski socks'), await textOf(page, '.q-wrap .row .name'));
+  await page.screenshot({ path: '/tmp/q-results.png' });
+  await page.locator('[data-act="qAdd"]').click();
+  const r = await page.evaluate(() => ({ ex: curTrip().overlay.extras.map(e => [e.id, e.count]), st: state.standing.add.length }));
+  eq(r, { ex: [['r-q-socks', 4]], st: 0 });
+  await page.evaluate(() => { SUGGESTIONS.splice(0, SUGGESTIONS.length, ...window.__q_saved); });
+});
 //
 //
 //

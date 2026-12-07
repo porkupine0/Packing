@@ -230,3 +230,50 @@ self.addEventListener("fetch", e => {
   if (/fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) e.respondWith(fresh(req, FONTS));
 });
 ```
+
+---
+
+## Amendment 1 (owner's answers on 2026-12-07; this overrides anything above it)
+
+### A1. Bags are a question
+- New answer **`answers.bags`**: a non-empty subset of `'checked' | 'carryon' | 'backpack'`, shown as "Checked suitcase", "Carry-on" and "Backpack".
+  - First trip: `['carryon','backpack']` (the owner's usual setup). After that, the last trip's answer.
+  - It is question 2 on the new-trip screen ("What are you taking?"), right after "Where to?".
+- In the §3 table, **`bag` becomes a preference order.** Each item goes to the first bag in its order that the trip takes:
+  - Clothes, shoes, toiletries, liquids bag, warm jacket and gloves: `['checked','carryon','backpack']`.
+  - Former backpack items (tech, book, business cards, snacks, umbrella, sunglasses): `['backpack','carryon','checked']`.
+- **Extras** (one-off or standing) keep `bag` as their preferred bag. If that bag isn't taken on a trip, they fall back through the same order as their class: checked or carry-on → the clothes order, backpack → the tech order. An item never disappears because its bag isn't taken.
+- New per-trip tweak **"move to another bag"**: `trip.overlay.bags = { [itemId]: bag }`. It only offers bags the trip takes. If the bag is later untaken, the item falls back as above.
+- Groups in order: pack-last, Checked suitcase, Carry-on, Backpack. Empty bag groups still show, with their "+ Add item" row.
+- **Quart bag** rule changes to `transport === 'fly' && !bags.includes('checked') ? 1 : 0`. With a checked bag, toiletries ride in it.
+- **Golden test:** `bags:['carryon','backpack']`. The "Suitcase" group is now **"Carry-on"**, and the pack-last labels read "(Carry-on)" / "(Backpack)". Add tests:
+  - all three bags (clothes go to Checked, Carry-on is empty);
+  - backpack only (everything goes to Backpack);
+  - checked + backpack with flying (no quart bag);
+  - a move tweak, and its fallback when the bag is untaken;
+  - an extra whose bag isn't taken.
+- The §4 Draft and Trip shapes gain `answers.bags` and `overlay.bags`. `migrate()` gives old trips `bags:['carryon','backpack']` and `overlay.bags:{}`.
+
+### A2. Adding items is easy and asks "just this trip or every trip?"
+- Every bag group ends with an always-visible **"+ Add item"** row (not hidden behind edit). Tapping it opens an inline form (name, count defaulting to 1, bag defaulting to that group) with two buttons: **Just this trip** and **Every trip**.
+  - Just this trip → `trip.overlay.extras`.
+  - Every trip → the same Extra (same id) goes into **both** `state.standing.add` (future trips) **and** this trip's `trip.standing.add` snapshot, so it shows on this trip now. A tests this.
+- Removal stays as §4 says (per trip, with "put back"). C's "Always skip" is the only lasting removal.
+- C's Standing changes list in Settings is where "every trip" items are seen and undone. Undo removes it from `state.standing` only, which affects future trips.
+
+### A3. Destination and weather (a new chat **D** builds it; A only lays the seams)
+- **Data:** `draft.place` and `trip.place` are `{ name, region, country, lat, lon } | null`, and `draft.forecast` and `trip.forecast` are `{ fetchedAt, days: [{ date, hi, lo, pop }], suggests: ['cold'|'rain'|'hot'], declined: ['cold'|'rain'|'hot'] } | null`. Both default to `null` in `migrate()`. B's copy carries `place` (not `forecast`).
+- **Sections:** add `/* ==== D: weather styles ==== */`, `// ==== D: weather ====` (after C, before boot) and `// ==== D tests ====`.
+- **Stubs in the D section:**
+  - `weatherHtml(draft)` returns `''`. A renders it at the top of the Weather question block.
+  - `weatherCardHtml(trip)` returns `''`. A renders it on the checklist, under the header.
+- D's rules, for reference (D implements them; A doesn't):
+  - The city search runs on a button.
+  - Forecasts come from Open-Meteo, which needs no key. Thresholds: low ≤ 40°F or high ≤ 50°F on any day = cold; high ≥ 85°F = hot; precipitation probability ≥ 50% = rain.
+  - A draft may pre-select the weather chips, with a visible "from the forecast" note. An existing trip only gets offers ("Rain now in the forecast. Add Umbrella?") and never has a manual choice overwritten.
+  - More than 16 days out, the card says when the forecast opens, and the manual chips work as before.
+  - A failed fetch blocks nothing.
+
+### A4. B and C impacts
+- **Copy (B)** carries `answers.bags`, `overlay.bags` and `place`.
+- **Repack (B)** groups follow the trip's bags.

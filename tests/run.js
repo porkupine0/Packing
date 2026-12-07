@@ -2504,6 +2504,27 @@ test('catalog: every new option unlocks something on its own', async ({ page }) 
 });
 
 // Amendment 6: hideIf names base-list ids or added suggestions; a live one hides the entry
+// Amendment 6 (coordinator, at merge): no suggestion repeats a live row under another name
+test('catalog: the sun hat waits behind his hat, the wedding outfit behind her dress rows', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const keys = t => f_list(t, buildList(t)).map(s => s.key);
+    __reset(); __today('2027-01-20');
+    const beach = { tripType: 'leisure', start: '2027-06-10', end: '2027-06-14' };
+    const him = keys(__trip(beach, { quiz: { sea: 'beach' } }));
+    state.profile = 'her';
+    const her = keys(__trip(beach, { quiz: { sea: 'beach' } }));
+    const wed = q => keys(__trip({ tripType: 'leisure', start: '2027-06-10', end: '2027-06-13' },
+      { quiz: Object.assign({ kind: ['event'], event: ['wedding'] }, q) }));
+    const out = { him, her, wedNone: wed({}), wedCocktail: wed({ occasion: ['cocktail'] }), wedGown: wed({ occasion: ['gown'] }) };
+    state.profile = null;
+    return out;
+  });
+  assert(!r.him.includes('wide-brim-hat'), 'his list already has a hat');
+  assert(r.her.includes('wide-brim-hat'), 'her beach trip in mild weather: a sun hat to add');
+  assert(r.wedNone.includes('wedding-outfit'), 'a wedding with nothing dressy answered');
+  assert(!r.wedCocktail.includes('wedding-outfit') && !r.wedGown.includes('wedding-outfit'), 'her dress row is the outfit');
+});
+
 test('catalog: hideIf hides an entry while a named id is live, and every named id exists', async ({ page }) => {
   const r = await page.evaluate(cal => {
     const known = RULES.concat(HER_RULES).map(x => x.id).concat(SUGGESTIONS.map(s => 'r-' + s.key));
@@ -2788,7 +2809,7 @@ test('beach and cruise: resort or public beach, and what you do there', async ({
   bc_has(await act(['games']), ['beach-games'], 'games');
   assert(f_has(await act(['none']), 'book'), 'just relax: a book');
   bc_not(await act(['games']), ['book', 'water-shoes'], 'games alone');
-  bc_has(await bc_keys(page, 4, { sea: 'beach' }), ['wide-brim-hat', 'sunglasses-sun', 'sarong', 'zip-bags', 'beach-evening-layer',
+  bc_has(await bc_keys(page, 4, { sea: 'beach' }), ['sunglasses-sun', 'sarong', 'zip-bags', 'beach-evening-layer',
     'swimsuit-bag', 'lip-balm', 'water-bottle'], 'every beach trip');
   // unanswered setup: the towel stays (it could be a public beach); reef-safe replaces the plain bottle once added
   bc_has(await bc_keys(page, 4, { sea: 'beach' }), ['beach-towel', 'sunscreen'], 'setup unanswered');
@@ -2847,7 +2868,7 @@ test('beach and cruise: ships hide the power strip and steamer; beach items show
   bc_has(ship, ['cabin-power-strip', 'wrinkle-spray'], 'on a ship');
   // a Business trip that answers only "beach": the beach items still show
   const b = await f_snowKeys(page, Object.assign({}, f_BASE), { sea: 'beach' });
-  bc_has(b, ['swimsuit', 'sunscreen', 'cover-up', 'wide-brim-hat', 'sunglasses-sun', 'sarong', 'flip-flops', 'phone-pouch'],
+  bc_has(b, ['swimsuit', 'sunscreen', 'cover-up', 'sunglasses-sun', 'sarong', 'flip-flops', 'phone-pouch'],
     'Business beach trip');
   eq([b['swimsuit'], b['sunscreen']], [3, 1], 'three nights');
   // "no" and unanswered change nothing

@@ -2804,7 +2804,7 @@ const SUGGESTIONS = [
   { key: 'wedding-gift', name: 'Wedding card and gift', cat: 'event', order: CLOTHES, when: c => f_event(c, 'wedding'),
     why: 'A wedding', quiz: ['event'] },
   { key: 'wedding-outfit', name: 'Wedding outfit', cat: 'event', order: CLOTHES, when: c => f_event(c, 'wedding'),
-    why: 'A wedding', quiz: ['event'] },
+    why: 'A wedding', quiz: ['event'], hideIf: ['cocktail-dress', 'formal-gown'] },   // her dress rows are the outfit
   { key: 'funeral-outfit', name: 'Dark outfit for the service', cat: 'event', order: CLOTHES,
     when: c => f_event(c, 'funeral'), why: 'A funeral', quiz: ['event'] },
   { key: 'party-gift', name: 'Gift and card', cat: 'event', order: CLOTHES, when: c => f_event(c, 'party'),
@@ -3065,7 +3065,7 @@ const SUGGESTIONS = [
   // beach days
   { key: 'wide-brim-hat', name: 'Sun hat', cat: 'outdoors', order: CLOTHES,
     when: c => f_sea(c) || f_out(c, 'water', 'golf', 'hike'),
-    why: 'Face, ears and neck in the sun', hideIf: ['sun-hat'], quiz: ['sea', 'outdoors'] },
+    why: 'Face, ears and neck in the sun', hideIf: ['sun-hat', 'hat'], quiz: ['sea', 'outdoors'] },
   { key: 'sunglasses-sun', name: 'Sunglasses', cat: 'outdoors', order: TECH, when: c => f_sea(c) || f_out(c, 'water'),
     why: 'Glare off sand and water; polarized lenses help', hideIf: ['sunglasses'], quiz: ['sea', 'outdoors'] },
   { key: 'water-shoes', name: 'Water shoes', cat: 'water', order: CLOTHES,

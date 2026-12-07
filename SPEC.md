@@ -723,4 +723,10 @@ reef-safe sunscreen rules, how many formal nights a line has): say "check your l
   water day; the UV shirt needs a sunny trip with the sunburn answer, a beach or water activity, or a beach or cruise
   with UV 8 or more; shoe bags follow a hike or golf; deodorant wipes follow transit or a city or theme-park trip. With
   nothing answered, his suggestions differ from round 5 only by packing cubes on long trips; his built list is unchanged
-  across the 2,304-trip snapshot.
+  across the 2,304-trip snapshot. The sun hat waits behind his Hat row too (`hideIf: ['sun-hat', 'hat']`), and the
+  wedding outfit behind her cocktail dress or gown. Research E's rewords were not needed: cologne is already "Cologne
+  or perfume", and the whys of razor ("Not in the toiletry kit yet") and going-out-outfit ("Nights out planned") read
+  right on either profile (a `why` is static text).
+- Known, left as is: the new-trip form's defaults (workouts there = nights; "Working out the morning you leave?" Yes,
+  which titles the pack-last group "Pack after the gym") are the owner's on both profiles; round 7 (people on a trip)
+  is the place for per-person defaults.

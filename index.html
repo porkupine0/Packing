@@ -485,7 +485,7 @@ const HER_RULES = [
       Math.min(ruleIs(c, 'workwear', 'casual') ? 1 : 3, Math.ceil(c.a.workDays / 2)) },
   sameRule('jeans'),
   { id: 'casual-bottoms', name: 'Casual bottoms (shorts, skirt or pants)', order: CLOTHES,
-    count: c => leisureDays(c) >= 2 ? 1 : 0 },
+    count: c => leisureDays(c) >= 5 ? 2 : leisureDays(c) >= 2 ? 1 : 0 },   // jeans is the first pair
   { id: 'dress-up-outfit', name: 'Dress or dressy outfit', order: CLOTHES,   // a cocktail dress or gown replaces it
     count: c => yes(anyNight(c.a, ['bizcasual', 'business']) && !herOccasion(c) && !cocktailDresses(c)) },
   { id: 'blazer', name: 'Blazer or dressy jacket', order: CLOTHES,

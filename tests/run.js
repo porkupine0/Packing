@@ -1436,6 +1436,8 @@ test('her answers: counts stay sensible across 1, 3, 4 and 7 nights and 0-3 work
       if (at('work-bottoms') > 3 || at('bras') > 3 || at('cocktail-dress') > 2) bad.push(tag + ' too many');
       if (at('sports-bra') !== w || at('workout-tops') !== w) bad.push(tag + ' workout rows');
       if (at('underwear') !== nights + w) bad.push(tag + ' underwear ' + at('underwear'));
+      const bottoms = { 1: 0, 3: 1, 4: 1, 7: 2 }[nights];   // casual bottoms besides jeans on a Leisure trip
+      if (tripType === 'leisure' && at('casual-bottoms') !== bottoms) bad.push(tag + ' casual bottoms');
     }
   eq(bad, []);
 });

@@ -211,6 +211,30 @@ svg { display: block; }
 /*  */
 /*  */
 /* ==== C: notes styles ==== */
+.notes-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px;
+  border-color: rgba(62, 207, 142, .35); }
+.nc-text { display: flex; flex-direction: column; font-size: 14px; }
+.notes-card .btn { flex: none; white-space: nowrap; }
+.nc-text b { font-size: 16px; }
+.notes .nh { margin: -4px 4px 8px; }
+.note-row .flag { font-size: 12px; color: var(--faint); border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; }
+.note-row.flagged .check { background: var(--warn); border-color: var(--warn); color: var(--accent-ink); }
+.note-row.flagged .flag { color: var(--warn); border-color: rgba(242, 178, 76, .5); }
+.notes .row .name { flex: 1; font-size: 16px; padding: 6px 0 6px 14px; }
+.notes .note-row .name { padding: 0; }
+.notes .why, .set .why { display: block; font-size: 12px; color: var(--faint); }
+.notes .rm, .set .undo { color: var(--accent); font-size: 14px; padding: 12px 14px; }
+.forgot-list { margin-bottom: 10px; }
+.forgot-form { display: grid; gap: 10px; }
+.sugs h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 16px 4px 8px; }
+.sug { margin-bottom: 8px; padding: 12px 14px; }
+.sug p { margin: 0 0 10px; }
+.sug .muted { font-size: 14px; }
+.sug-btns { display: flex; gap: 8px; }
+.sug-btns .btn { flex: 1; padding: 0 4px; font-size: 15px; white-space: nowrap; }
+.sug-btns .btn:nth-child(2) { flex: 1.35; }
+.set .rows .row { padding: 6px 0 6px 14px; min-height: 56px; }
+.set .rows .name { flex: 1; font-size: 16px; }
 /*  */
 /*  */
 /*  */
@@ -1196,10 +1220,183 @@ function copyTrip(id) {}
 //
 //
 // ==== C: notes ====
-// Stubs that C (Notes) replaces: the after-trip card, suggestions on the new-trip screen and settings extras.
-function tripActionsC(trip) { return ''; }
-function suggestionsHtml(draft) { return ''; }
-function settingsExtrasC() { return ''; }
+// After-trip notes, suggestions on the next new-trip screen and the standing-changes list.
+// Notes live in trip.notes. A suggestion's choice writes to state.draft (Skip, Add) or state.standing (Always),
+// never to an existing trip, and marks the note handled. Nothing is dropped without a tap.
+const notesUi = { text: '', bag: null };
+function itemNameC(id, trips) {
+  const r = RULES.find(x => x.id === id);
+  if (r) return r.name;
+  for (const t of trips.concat([{ standing: state.standing, overlay: emptyOverlay() }])) {
+    const x = t.standing.add.concat(t.overlay.extras).find(e => e.id === id);
+    if (x) return x.name;
+  }
+  return '';
+}
+// the card on the checklist: on or after the return date
+function tripActionsC(trip) {
+  const done = trip.notes.doneAt;
+  if (!done && todayStr() < trip.end) return '';
+  return '<section class="card notes-card"><div class="nc-text"><b>' + (done ? 'Packing notes saved' : 'How did packing go?') +
+    '</b><span class="muted">' + (done ? 'They shape your next new trip.' : 'Tell me what you didn\'t need or forgot.') +
+    '</span></div><button class="btn' + (done ? '' : ' primary') + '" data-act="openNotes" data-id="' + esc(trip.id) +
+    '">' + (done ? 'Edit notes' : 'Add notes') + '</button></section>';
+}
+ACTIONS.openNotes = el => { notesUi.text = ''; notesUi.bag = null; go('notes', el.dataset.id); };
+function notesBag(trip) {
+  return trip.answers.bags.includes(notesUi.bag) ? notesUi.bag : firstTaken(CLOTHES, trip.answers.bags);
+}
+SCREENS.notes = function () {
+  const trip = curTrip();
+  if (!trip) return SCREENS.home();
+  const items = listItems(buildList(trip)), un = trip.notes.unneeded, bag = notesBag(trip);
+  const rows = items.map(it => {
+    const n = un.find(u => u.itemId === it.id), on = !!n;
+    return '<li class="row note-row' + (on ? ' flagged' : '') + '"><button class="tick" data-act="noteUnneeded" data-id="' +
+      esc(it.id) + '" aria-pressed="' + on + '"' + (n && n.handled ? ' disabled' : '') + '><span class="check">' +
+      (on ? ICONS.check : '') + '</span><span class="name">' + esc(it.label) + '</span>' +
+      '<span class="flag">' + (n && n.handled ? 'handled' : 'didn\'t need') + '</span></button></li>';
+  }).join('');
+  const forgot = trip.notes.forgot.map(f => '<li class="row"><span class="name">' + esc(f.text) +
+    '<span class="why">' + BAGS_SHORT[f.bag] + (f.handled ? ' · handled' : '') + '</span></span>' +
+    (f.handled ? '' : '<button class="rm" data-act="noteDelForgot" data-id="' + esc(f.id) + '" aria-label="Remove ' +
+      esc(f.text) + '">remove</button>') + '</li>').join('');
+  return topbar('Packing notes', backBtn('openTrip', 'Trip', trip.id)) + '<main class="wrap notes">' +
+    '<p class="hint" style="margin:0 4px 6px">' + esc(tripTitle(trip)) + ' · ' + esc(fmtRange(trip.start, trip.end)) + '</p>' +
+    '<section class="group"><h2><span>Didn\'t need</span></h2><p class="hint nh">Tap anything you carried but never used.</p>' +
+    '<ul class="rows">' + (rows || '<li class="row"><span class="name muted">The list is empty.</span></li>') + '</ul></section>' +
+    '<section class="group"><h2><span>Forgot something?</span></h2>' +
+    (forgot ? '<ul class="rows forgot-list">' + forgot + '</ul>' : '') +
+    '<div class="card forgot-form"><input id="note-text" class="text-in" type="text" data-input="noteText" ' +
+    'data-enter="noteAddForgot" maxlength="60" autocomplete="off" placeholder="What did you forget?" value="' +
+    esc(notesUi.text) + '"><div class="add-row">' + seg('noteBag', 'bag', bagChoices(trip.answers.bags), bag).replace(
+      'class="seg"', 'class="seg wide"') + '</div><button class="btn" data-act="noteAddForgot">Add</button></div></section>' +
+    '<button class="btn primary big" data-act="noteDone" style="margin-top:20px">Done</button></main>';
+};
+ACTIONS.noteUnneeded = el => {
+  const t = curTrip(), id = el.dataset.id, un = t.notes.unneeded, i = un.findIndex(u => u.itemId === id);
+  if (i >= 0) { if (!un[i].handled) un.splice(i, 1); } else un.push({ itemId: id, handled: false });
+  update();
+};
+INPUTS.noteText = el => { notesUi.text = el.value; };
+ACTIONS.noteBag = el => { notesUi.bag = el.dataset.arg; render(); };
+function addForgotC(t) {
+  const text = notesUi.text.trim();
+  if (!text) return false;
+  t.notes.forgot.push({ id: newId('f-'), text, bag: notesBag(t), handled: false });
+  notesUi.text = '';
+  return true;
+}
+ACTIONS.noteAddForgot = () => { addForgotC(curTrip()); ui.focus = '#note-text'; update(); };
+ACTIONS.noteDelForgot = el => {
+  const n = curTrip().notes;
+  n.forgot = n.forgot.filter(f => f.id !== el.dataset.id || f.handled);
+  update();
+};
+ACTIONS.noteDone = () => {
+  const t = curTrip();
+  addForgotC(t);
+  t.notes.doneAt = Date.now();
+  go('trip', t.id);
+};
+
+// ---- suggestions. Built from unhandled notes of past trips, newest first (state.trips is newest first).
+// Unneeded items show only while they are on the draft's list; the same item or text said twice shows once.
+function suggestionsC(d) {
+  const trips = state.trips, out = { skip: [], add: [] };
+  const live = listItems(buildList({ start: d.start, end: d.end, answers: d.answers, overlay: d.overlay,
+    standing: state.standing })).map(it => it.id);
+  trips.forEach(t => {
+    t.notes.unneeded.forEach(u => {
+      if (u.handled || out.skip.some(s => s.id === u.itemId) || !live.includes(u.itemId)) return;
+      const name = itemNameC(u.itemId, trips);
+      if (name) out.skip.push({ id: u.itemId, name });
+    });
+    t.notes.forgot.forEach(f => {
+      if (f.handled || !f.text || out.add.some(s => s.text.toLowerCase() === f.text.toLowerCase())) return;
+      out.add.push({ id: f.id, text: f.text, bag: f.bag });
+    });
+  });
+  return out;
+}
+function suggestionsHtml(draft) {
+  if (!draft || draft.editingTripId) return '';
+  const s = suggestionsC(draft);
+  if (!s.skip.length && !s.add.length) return '';
+  const btn = (act, id, label, cls) => '<button class="btn' + (cls ? ' ' + cls : '') + '" data-act="' + act +
+    '" data-id="' + esc(id) + '">' + label + '</button>';
+  return '<section class="sugs"><h2>From your last trips</h2>' + s.skip.map(x => '<div class="card sug" data-sug="skip:' +
+    esc(x.id) + '"><p>Skip <b>' + esc(x.name) + '</b> this time?<span class="muted"> You didn\'t need it.</span></p>' +
+    '<div class="sug-btns">' + btn('sugSkip', x.id, 'Skip', 'primary') + btn('sugAlwaysSkip', x.id, 'Always skip') +
+    btn('sugKeep', x.id, 'Keep', 'ghost') + '</div></div>').join('') +
+    s.add.map(x => '<div class="card sug" data-sug="add:' + esc(x.id) + '"><p>Add <b>' + esc(x.text) +
+      '</b>?<span class="muted"> You forgot it (' + BAGS_SHORT[x.bag] + ').</span></p><div class="sug-btns">' +
+      btn('sugAdd', x.id, 'Add', 'primary') + btn('sugAlwaysAdd', x.id, 'Always add') +
+      btn('sugNo', x.id, 'No', 'ghost') + '</div></div>').join('') + '</section>';
+}
+// every unhandled note that says the same thing is handled together
+function handleUnneededC(itemId) {
+  state.trips.forEach(t => t.notes.unneeded.forEach(u => { if (u.itemId === itemId) u.handled = true; }));
+}
+function handleForgotC(id) {
+  let text = null;
+  state.trips.forEach(t => t.notes.forgot.forEach(f => { if (f.id === id) text = f.text.toLowerCase(); }));
+  state.trips.forEach(t => t.notes.forgot.forEach(f => { if (f.id === id || f.text.toLowerCase() === text) f.handled = true; }));
+}
+function forgotC(id) {
+  for (const t of state.trips) { const f = t.notes.forgot.find(x => x.id === id); if (f) return f; }
+  return null;
+}
+ACTIONS.sugSkip = el => {
+  const r = state.draft.overlay.removed, id = el.dataset.id;
+  if (!r.includes(id)) r.push(id);
+  handleUnneededC(id); update();
+};
+ACTIONS.sugAlwaysSkip = el => {
+  const r = state.standing.remove, id = el.dataset.id;
+  if (!r.includes(id)) r.push(id);
+  handleUnneededC(id); update();
+};
+ACTIONS.sugKeep = el => { handleUnneededC(el.dataset.id); update(); };
+function extraFromNoteC(f) { return { id: newId('x-'), name: f.text, bag: f.bag, count: 1, last: false, consumable: false }; }
+ACTIONS.sugAdd = el => {
+  const f = forgotC(el.dataset.id);
+  if (f) state.draft.overlay.extras.push(extraFromNoteC(f));
+  handleForgotC(el.dataset.id); update();
+};
+ACTIONS.sugAlwaysAdd = el => {
+  const f = forgotC(el.dataset.id);
+  if (f) state.standing.add.push(extraFromNoteC(f));
+  handleForgotC(el.dataset.id); update();
+};
+ACTIONS.sugNo = el => { handleForgotC(el.dataset.id); update(); };
+
+// ---- standing changes (Settings). Undo changes future trips only: trips keep their own snapshot.
+function standingCountC() { return state.standing.add.length + state.standing.remove.length; }
+function settingsExtrasC() {
+  const n = standingCountC();
+  return '<h2>Standing changes</h2><div class="card"><p>Items you always add or always skip on new trips.</p>' +
+    '<button class="btn" data-act="openStanding" style="width:100%">' + (n ? n + ' standing change' + (n === 1 ? '' : 's')
+      : 'No standing changes') + '</button></div>';
+}
+ACTIONS.openStanding = () => go('standing');
+SCREENS.standing = function () {
+  const st = state.standing, trips = state.trips;
+  const row = (name, why, act, id) => '<li class="row" data-standing="' + esc(id) + '"><span class="name">' + esc(name) +
+    '<span class="why">' + why + '</span></span><button class="undo" data-act="' + act + '" data-id="' + esc(id) +
+    '">undo</button></li>';
+  const adds = st.add.map(x => row((x.count > 1 ? x.count + ' ' : '') + x.name, 'Added to every new trip · ' +
+    BAGS_SHORT[x.bag], 'undoAdd', x.id)).join('');
+  const rems = st.remove.map(id => row(itemNameC(id, trips) || id, 'Skipped on every new trip', 'undoRemove', id)).join('');
+  return topbar('Standing changes', backBtn('openSettings', 'Settings')) + '<main class="wrap set">' +
+    '<p class="hint" style="margin:0 4px">Undo applies to your next trips. Trips you already made keep their list.</p>' +
+    (adds ? '<h2>Always add</h2><ul class="rows">' + adds + '</ul>' : '') +
+    (rems ? '<h2>Always skip</h2><ul class="rows">' + rems + '</ul>' : '') +
+    (adds || rems ? '' : '<div class="empty"><b>Nothing here yet</b>Choose “Always skip” or “Always add” on a new trip, ' +
+      'or add an item to every trip.</div>') + '</main>';
+};
+ACTIONS.undoAdd = el => { state.standing.add = state.standing.add.filter(x => x.id !== el.dataset.id); update(); };
+ACTIONS.undoRemove = el => { state.standing.remove = state.standing.remove.filter(x => x !== el.dataset.id); update(); };
 //
 //
 //

@@ -150,6 +150,7 @@ svg { display: block; }
 .row .name .n { font-weight: 700; margin-right: 2px; font-variant-numeric: tabular-nums; }
 .row.done .name { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
 .row .more { display: block; font-size: 13px; color: var(--warn); }
+.row .sched { display: block; font-size: 13px; color: var(--muted); }
 .tag {
   flex: none; font-size: 12px; color: var(--muted); background: var(--card2); border-radius: 6px; padding: 2px 7px;
 }
@@ -203,6 +204,15 @@ svg { display: block; }
 .confirm { margin-top: 12px; border-color: rgba(242, 178, 76, .5); }
 .file-label { position: relative; overflow: hidden; }
 .file-label input { position: absolute; inset: 0; opacity: 0; width: 1px; height: 1px; }
+.code-in { display: block; resize: vertical; min-height: 76px; font: 14px/1.35 ui-monospace, Menlo, monospace;
+  word-break: break-all; }
+.code-in[readonly] { color: var(--muted); }
+.setup-preview { margin-top: 12px; }
+.setup-preview p { margin: 0 0 10px; }
+.setup-preview p b { color: var(--text); }
+.setup-preview .rows { margin-bottom: 10px; }
+.set .setup-preview .row { min-height: 48px; padding: 6px 14px; }
+.setup .why { display: block; font-size: 12px; color: var(--faint); }
 /*  */
 /*  */
 /*  */
@@ -279,6 +289,10 @@ svg { display: block; }
 /*  */
 /*  */
 /*  */
+/* ==== F: suggestions styles ==== */
+/*  */
+/*  */
+/*  */
 </style>
 </head>
 <body>
@@ -290,7 +304,7 @@ svg { display: block; }
 // SPEC.md is the brief. Data shape: SPEC §4. Never store the built list: buildList(trip) derives it every time.
 
 const KEY = 'pack-list-v1';
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '2.0.0';
 const BAGS = { checked: 'Checked suitcase', carryon: 'Carry-on', backpack: 'Backpack' };
 const BAGS_SHORT = { checked: 'Checked', carryon: 'Carry-on', backpack: 'Backpack' };
 const BAG_KEYS = Object.keys(BAGS);
@@ -298,14 +312,20 @@ const BAG_KEYS = Object.keys(BAGS);
 const CLOTHES = ['checked', 'carryon', 'backpack'];
 const TECH = ['backpack', 'carryon', 'checked'];
 const DEFAULT_BAGS = ['carryon', 'backpack'];
+// work tech rides in the carry-on when a bag is checked, else in the backpack (Amendment 2, B1)
+const WORK_TECH = c => c.a.bags.includes('checked') ? ['carryon', 'backpack', 'checked'] : TECH;
+// kits are a flag on an item, not a bag: kit items show in the kit's group, tagged with their bag (B2)
+const KITS = { toiletry: 'Toiletry bag', meds: 'Medicine & supplements' };
+const KIT_ORDER = { toiletry: CLOTHES, meds: TECH };
+const AT = { morning: 'morning', evening: 'evening' };
 const LEVELS = { casual: 'Casual', bizcasual: 'Business casual', business: 'Business' };
 const LEVELS_SHORT = { casual: 'Casual', bizcasual: 'Biz casual', business: 'Business' };
 const TRANSPORT = { drive: 'Drive', fly: 'Fly' };
 const WEATHER = { cold: 'Cold', rain: 'Rain', hot: 'Hot' };
 
 // ---- the master list (SPEC §3). Ids are stable forever: never rename one, add a new id instead.
-// c = { a: answers, nights, packedDays }. order: bag preference. multi: the count can be more than 1, so the row
-// shows it.
+// c = { a: answers, nights, packedDays, mornings }. order: bag preference, or a function of c that returns one.
+// multi: the count can be more than 1, so the row shows it. kit: shows in that kit's group.
 // beyond: not on the owner's original phone note.
 const anyNight = (a, levels) => a.dressNights.some(l => levels.includes(l));
 const RULES = [
@@ -324,13 +344,14 @@ const RULES = [
   { id: 'belt', name: 'Belt', order: CLOTHES, beyond: true, count: c => anyNight(c.a, ['business']) ? 1 : 0 },
   { id: 'jeans', name: 'Jeans', order: CLOTHES, count: () => 1 },
   { id: 'hat', name: 'Hat', order: CLOTHES, count: () => 1 },
-  { id: 'toiletries', name: 'Toiletries', order: CLOTHES, last: true, count: () => 1 },
+  { id: 'toiletries', name: 'Toiletry bag', order: CLOTHES, last: true, count: () => 1 },
   { id: 'ipad', name: 'iPad', order: TECH, last: true, count: () => 1 },
   { id: 'charging-station', name: 'Charging station', order: TECH, last: true, count: () => 1 },
   { id: 'airpods', name: 'AirPods', order: TECH, last: true, count: () => 1 },
-  { id: 'computer', name: 'Computer', order: TECH, count: () => 1 },
-  { id: 'mouse', name: 'Mouse', order: TECH, count: () => 1 },
-  { id: 'charger', name: 'Charger', order: TECH, count: () => 1 },
+  { id: 'computer', name: 'Computer', order: WORK_TECH, count: () => 1 },
+  { id: 'mouse', name: 'Mouse', order: WORK_TECH, count: () => 1 },
+  { id: 'charger', name: 'Charger', order: WORK_TECH, count: () => 1 },
+  { id: 'headset', name: 'Headset', order: WORK_TECH, beyond: true, count: () => 1 },
   { id: 'portable-charger', name: 'Portable charger', order: TECH, count: () => 1 },
   { id: 'devotional', name: 'Devotional book', order: TECH, count: () => 1 },
   { id: 'business-cards', name: 'Business cards', order: TECH, count: () => 1 },
@@ -342,6 +363,13 @@ const RULES = [
   { id: 'gloves', name: 'Gloves', order: CLOTHES, count: c => c.a.weather.includes('cold') ? 1 : 0 },
   { id: 'umbrella', name: 'Umbrella', order: TECH, count: c => c.a.weather.includes('rain') ? 1 : 0 },
   { id: 'sunglasses', name: 'Sunglasses', order: TECH, count: c => c.a.weather.includes('hot') ? 1 : 0 },
+  { id: 'deodorant', name: 'Deodorant', order: CLOTHES, kit: 'toiletry', beyond: true, count: () => 1 },
+  { id: 'toothpaste', name: 'Toothpaste', order: CLOTHES, kit: 'toiletry', beyond: true, count: () => 1 },
+  { id: 'toothbrush', name: 'Toothbrush', order: CLOTHES, kit: 'toiletry', beyond: true, count: () => 1 },
+  { id: 'hair-pomade', name: 'Hair pomade', order: CLOTHES, kit: 'toiletry', beyond: true, count: () => 1 },
+  { id: 'contacts', name: 'Contacts (pairs)', order: CLOTHES, kit: 'toiletry', beyond: true, multi: true,
+    count: c => c.mornings + 1 },
+  { id: 'glasses', name: 'Glasses', order: CLOTHES, kit: 'toiletry', beyond: true, count: () => 1 },
 ];
 
 // ---- small helpers
@@ -350,7 +378,7 @@ const isObj = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 const clone = x => x === undefined ? undefined : JSON.parse(JSON.stringify(x));
 const arr = x => Array.isArray(x) ? x : [];
 const str = x => typeof x === 'string' ? x : '';
-const oneOf = (x, choices, d) => has(choices, x) ? x : d;
+const oneOf = (x, choices, d) => typeof x === 'string' && has(choices, x) ? x : d;
 const uniq = xs => xs.filter((x, i) => xs.indexOf(x) === i);
 const strs = x => uniq(arr(x).filter(s => typeof s === 'string' && s));
 function esc(s) {
@@ -393,7 +421,7 @@ function fmtRange(start, end) {
 }
 
 // ---- state (SPEC §4). Every field B and C use is defined here, with its default in migrate().
-function emptyStanding() { return { add: [], remove: [], delta: {} }; }
+function emptyStanding() { return { add: [], remove: [], delta: {}, never: [] }; }
 function emptyOverlay() { return { counts: {}, removed: [], extras: [] }; }
 function emptyNotes() { return { forgot: [], unneeded: [], doneAt: null }; }
 // answers for the very first trip
@@ -409,6 +437,7 @@ let state = freshState();
 const ui = {
   banner: '', editing: null, add: null, removedOpen: false, follow: {}, focus: null,
   restore: null, msg: '', msgBad: false,
+  setup: null,   // Settings' setup-code box: { text, items (when previewing), msg, bad }
 };
 
 // ---- migrate(raw): fills every optional field with its default. Safe on anything, including old saves.
@@ -430,10 +459,29 @@ function migrateForecast(x) {
     suggests: kinds(x.suggests), declined: kinds(x.declined),
   };
 }
+// A schedule is [{ at: 'morning'|'evening', days: null (every day) | [0..6] (0 = Sunday) }]. An entry that can
+// match nothing is dropped, and a schedule with no entries left is null, so the item counts as before.
+function migrateSchedule(x) {
+  if (!Array.isArray(x)) return null;
+  const out = [];
+  x.filter(isObj).forEach(e => {
+    if (!has(AT, e.at) || typeof e.at !== 'string') return;
+    if (e.days === null || e.days === undefined) { out.push({ at: e.at, days: null }); return; }
+    if (!Array.isArray(e.days)) return;
+    const days = [0, 1, 2, 3, 4, 5, 6].filter(d => e.days.includes(d));
+    if (days.length) out.push({ at: e.at, days });
+  });
+  return out.length ? out : null;
+}
 function migrateExtra(x) {
+  const kit = oneOf(x.kit, KITS, null);
   return {
-    id: str(x.id) || newId('x-'), name: str(x.name).trim() || 'Item', bag: migrateBag(x.bag),
+    id: str(x.id) || newId('x-'), name: str(x.name).trim() || 'Item',
+    // with no bag of its own, a kit item follows its kit (toiletry: clothes order, meds: backpack first), anything
+    // else starts in the carry-on
+    bag: x.bag === 'suitcase' || has(BAGS, x.bag) ? migrateBag(x.bag) : kit ? KIT_ORDER[kit][0] : 'carryon',
     count: int(x.count, 1), last: x.last === true, consumable: x.consumable === true,
+    kit, schedule: migrateSchedule(x.schedule), spare: int(x.spare, 0),
   };
 }
 function migrateExtras(x) {
@@ -450,7 +498,8 @@ function migrateCounts(x, signed) {
 }
 function migrateStanding(x) {
   x = isObj(x) ? x : {};
-  return { add: migrateExtras(x.add), remove: strs(x.remove), delta: migrateCounts(x.delta, true) };
+  return { add: migrateExtras(x.add), remove: strs(x.remove), delta: migrateCounts(x.delta, true),
+    never: strs(x.never) };
 }
 function migrateOverlay(x) {
   x = isObj(x) ? x : {};
@@ -499,6 +548,7 @@ function migrateTrip(t) {
     standing: migrateStanding(t.standing),
     place: migratePlace(t.place),
     forecast: migrateForecast(t.forecast),
+    suggestSkipped: strs(t.suggestSkipped),   // F: suggestion keys skipped on this trip
   };
 }
 function migrateDraft(d) {
@@ -536,7 +586,9 @@ function compact(o) {
   return Object.keys(out).length ? out : undefined;
 }
 function cleanExtra(x) {
-  return compact({ id: x.id, name: x.name, bag: x.bag, count: x.count, last: x.last, consumable: x.consumable });
+  return compact({ id: x.id, name: x.name, bag: x.bag, count: x.count, last: x.last, consumable: x.consumable,
+    kit: x.kit, schedule: x.schedule && x.schedule.map(e => compact({ at: e.at, days: e.days })),
+    spare: x.spare || undefined });
 }
 function cleanOverlay(o) {
   return compact({ counts: o.counts, removed: o.removed, extras: o.extras.map(cleanExtra), bags: o.bags });
@@ -561,12 +613,12 @@ function cleanTrip(t) {
     }),
     copiedFrom: t.copiedFrom,
     standing: cleanStanding(t.standing),
-    place: t.place, forecast: t.forecast,
+    place: t.place, forecast: t.forecast, suggestSkipped: t.suggestSkipped,
   });
   return Object.assign(out, extra);
 }
 function cleanStanding(st) {
-  return compact({ add: st.add.map(cleanExtra), remove: st.remove, delta: st.delta });
+  return compact({ add: st.add.map(cleanExtra), remove: st.remove, delta: st.delta, never: st.never });
 }
 function cleanDraft(d) {
   const out = {
@@ -619,33 +671,68 @@ function loadState() {
 
 // ---- building the list: rules → trip.standing (remove, delta, add) → overlay (counts, removed, extras)
 // → drop zero counts → group. Reads only the trip's own standing snapshot, never state.standing.
-// an extra prefers its own bag, then falls back through its class order: backpack → tech, others → clothes
-function bagOrderFor(bag) { return [bag].concat(bag === 'backpack' ? TECH : CLOTHES); }
+// an extra prefers its own bag, then falls back through its kit's order, or else its class order:
+// backpack → tech, others → clothes
+function bagOrderFor(bag, kit) { return [bag].concat(KIT_ORDER[kit] || (bag === 'backpack' ? TECH : CLOTHES)); }
 function firstTaken(order, takes) { return order.find(b => takes.includes(b)) || takes[0] || order[0]; }
-function extraItem(x, source) {
-  return { id: x.id, name: x.name, order: bagOrderFor(x.bag), count: x.count, last: !!x.last,
-    consumable: !!x.consumable, multi: false, extra: source };
+// Scheduled counts (B3). Evenings away: the leave day to the day before return. Mornings away: the day after
+// leaving to the return day. In time order: each evening, then the next morning.
+function awayTimes(trip) {
+  const out = [], n = tripNights(trip);
+  for (let i = 0; i < n; i++) {
+    out.push({ at: 'evening', day: parseDate(addDays(trip.start, i)).getDay() });
+    out.push({ at: 'morning', day: parseDate(addDays(trip.start, i + 1)).getDay() });
+  }
+  return out;
 }
-// Each item: { id, name, bag, home, moved, count, base, edited, label, last, consumable, multi, extra, order }.
-// bag is where it goes on this trip; home is where it would go without a move tweak.
+// { count, label }: (matching mornings + evenings) × count + spare, or 0 when nothing matches.
+// The label shows what was counted, e.g. "Wed evening, Sun morning" or "Sun, Mon, Tue mornings + 1 spare".
+function scheduleCount(x, trip) {
+  const hits = awayTimes(trip).filter(t => x.schedule.some(e => e.at === t.at && (!e.days || e.days.includes(t.day))));
+  if (!hits.length) return { count: 0, label: '' };
+  const parts = [];
+  hits.forEach(t => {
+    let p = parts.find(q => q.at === t.at);
+    if (!p) parts.push(p = { at: t.at, days: [] });
+    p.days.push(DAY_NAMES[t.day]);
+  });
+  const one = parts.every(p => p.days.length === 1);
+  const label = parts.map(p => p.days.join(', ') + ' ' + p.at + (p.days.length > 1 ? 's' : ''))
+    .join(one ? ', ' : ' · ');
+  const spare = x.spare || 0;
+  return { count: hits.length * x.count + spare,
+    label: (x.count > 1 ? x.count + ' each · ' : '') + label + (spare ? ' + ' + spare + ' spare' : '') };
+}
+function extraItem(x, source, trip) {
+  const kit = has(KITS, x.kit) ? x.kit : null, sched = x.schedule ? scheduleCount(x, trip) : null;
+  return { id: x.id, name: x.name, order: bagOrderFor(x.bag, kit), count: sched ? sched.count : x.count,
+    last: !!x.last, consumable: !!x.consumable, multi: !!sched, extra: source, kit,
+    scheduleLabel: sched ? sched.label : null };
+}
+// Each item: { id, name, bag, home, moved, count, base, edited, label, last, consumable, multi, extra, order, kit,
+// scheduleLabel }. bag is where it goes on this trip; home is where it would go without a move tweak.
+// kit is null or a KITS key; scheduleLabel is null unless the item has a schedule.
 function buildList(trip) {
   const a = trip.answers, nights = tripNights(trip), takes = a.bags;
-  const c = { a, nights, packedDays: nights };
+  const c = { a, nights, packedDays: nights, mornings: nights };
   const st = trip.standing || emptyStanding(), ov = trip.overlay || emptyOverlay();
   let items = RULES.map(r => ({
-    id: r.id, name: r.name, order: r.order, count: Math.max(0, r.count(c) | 0), last: !!r.last,
-    consumable: !!r.consumable, multi: !!r.multi, extra: null,
+    id: r.id, name: r.name, order: typeof r.order === 'function' ? r.order(c) : r.order,
+    count: Math.max(0, r.count(c) | 0), last: !!r.last, consumable: !!r.consumable, multi: !!r.multi, extra: null,
+    kit: r.kit || null, scheduleLabel: null,
   }));
   const removedBy = {};
   st.remove.forEach(id => { removedBy[id] = 'standing'; });
   items.forEach(it => { if (has(st.delta, it.id)) it.count = Math.max(0, it.count + st.delta[it.id]); });
-  st.add.forEach(x => items.push(extraItem(x, 'standing')));
-  ov.extras.forEach(x => items.push(extraItem(x, 'trip')));
+  st.add.forEach(x => items.push(extraItem(x, 'standing', trip)));
+  ov.extras.forEach(x => items.push(extraItem(x, 'trip', trip)));
   items = items.filter((it, i) => items.findIndex(o => o.id === it.id) === i);
   items.forEach(it => {
     it.base = it.count;
-    // a count override is absolute, but it never brings back an item the rules left out
-    it.edited = it.extra !== 'trip' && it.base > 0 && has(ov.counts, it.id) && ov.counts[it.id] !== it.base;
+    // a count override is absolute, but it never brings back an item the rules left out. A trip's own extra keeps
+    // its count on the extra, unless it is scheduled (its count is per dose), so it uses an override too.
+    it.edited = (it.extra !== 'trip' || it.scheduleLabel !== null) && it.base > 0 && has(ov.counts, it.id) &&
+      ov.counts[it.id] !== it.base;
     if (it.edited) it.count = Math.max(0, ov.counts[it.id]);
     it.label = (it.multi || it.count > 1) ? it.count + ' ' + it.name : it.name;
     // a move only counts while the trip takes that bag; otherwise the item goes where it normally would
@@ -660,9 +747,14 @@ function buildList(trip) {
   const lastItems = live.filter(it => it.last).sort((x, y) => BAG_KEYS.indexOf(x.bag) - BAG_KEYS.indexOf(y.bag));
   const groups = [];
   if (lastItems.length) groups.push({ key: 'last', title: lastTitle(trip), items: lastItems });
+  // then the kits (pack-last wins over a kit): the toiletry kit always shows, the meds kit only when it has items
+  Object.keys(KITS).forEach(kit => {
+    const kitItems = live.filter(it => !it.last && it.kit === kit);
+    if (kitItems.length || kit === 'toiletry') groups.push({ key: kit, title: KITS[kit], items: kitItems, kit: true });
+  });
   // one group per bag the trip takes, even when it is empty
   BAG_KEYS.filter(b => takes.includes(b)).forEach(bag => groups.push({ key: bag, title: BAGS[bag],
-    items: live.filter(it => !it.last && it.bag === bag) }));
+    items: live.filter(it => !it.last && !it.kit && it.bag === bag) }));
   const removed = items.filter(it => removedBy[it.id])
     .map(it => Object.assign({}, it, { removedBy: removedBy[it.id] }));
   return { groups, removed };
@@ -779,7 +871,7 @@ function render() {
 }
 function go(name, tripId) {
   state.view = { name, tripId: tripId || null };
-  ui.editing = null; ui.add = null; ui.msg = ''; ui.restore = null;
+  ui.editing = null; ui.add = null; ui.msg = ''; ui.restore = null; ui.setup = null;
   save();
   render();
   window.scrollTo(0, 0);
@@ -977,7 +1069,9 @@ function rowHtml(trip, it, showBag) {
   let h = '<li class="row' + (done ? ' done' : '') + (more ? ' partial' : '') + '" data-item="' + esc(it.id) + '">' +
     '<button class="tick" data-act="tick" data-id="' + esc(it.id) + '" aria-pressed="' + done + '">' +
     '<span class="check">' + (done ? ICONS.check : '') + '</span>' +
-    '<span class="name">' + name + (more ? '<span class="more">pack ' + more + ' more</span>' : '') + '</span>' +
+    '<span class="name">' + name +
+    (it.scheduleLabel ? '<span class="sched">' + esc(it.scheduleLabel) + '</span>' : '') +
+    (more ? '<span class="more">pack ' + more + ' more</span>' : '') + '</span>' +
     (showBag ? '<span class="tag">' + BAGS_SHORT[it.bag] + '</span>' : '') + '</button>' +
     (it.edited ? '<span class="edited">edited<button data-act="resetCount" data-id="' + esc(it.id) +
       '">reset</button></span>' : '') +
@@ -1007,7 +1101,8 @@ function addHtml(trip, key) {
   }
   return '<li class="add-form">' +
     '<input class="text-in" type="text" data-input="addName" data-enter="addSave" maxlength="60" autocomplete="off" ' +
-    'placeholder="' + (key === 'last' ? 'Something to pack last' : 'Item name') + '" value="' + esc(a.name) + '">' +
+    'placeholder="' + (key === 'last' ? 'Something to pack last' : has(KITS, key) ? 'Something for this kit'
+      : 'Item name') + '" value="' + esc(a.name) + '">' +
     '<div class="add-row">' + seg('addBag', 'bag', bagChoices(trip.answers.bags), a.bag) +
     stepper('addStep', 'count', a.count, 1, 99, 'How many') + '</div>' +
     '<div class="add-row two"><button class="btn primary" data-act="addSave" data-arg="trip">Just this trip</button>' +
@@ -1019,7 +1114,8 @@ function groupHtml(trip, g) {
   return '<section class="group ' + g.key + '" data-group="' + g.key + '"><h2><span>' + esc(g.title) + '</span>' +
     (g.items.length ? '<span class="left' + (left ? '' : ' all') + '">' + (left ? left + ' left' : 'all packed') +
       '</span>' : '') + '</h2>' +
-    '<ul class="rows">' + g.items.map(it => rowHtml(trip, it, g.key === 'last')).join('') + addHtml(trip, g.key) +
+    '<ul class="rows">' + g.items.map(it => rowHtml(trip, it, g.key === 'last' || !!g.kit)).join('') +
+    addHtml(trip, g.key) +
     '</ul></section>';
 }
 function removedHtml(trip, removed) {
@@ -1044,7 +1140,8 @@ SCREENS.trip = function () {
     '<div class="sum">' + esc(answersSummary(trip.answers)) + '</div>' +
     progressBar(p) + '<div class="bar-label"><b>' + p.done + '</b> of <b>' + p.total + '</b> packed</div></section>' +
     weatherCardHtml(trip) + tripActionsC(trip) + tripActionsB(trip) +
-    list.groups.map(g => groupHtml(trip, g)).join('') + removedHtml(trip, list.removed) + '</main>';
+    list.groups.map(g => groupHtml(trip, g)).join('') + suggestedHtml(trip, list) + removedHtml(trip, list.removed) +
+    '</main>';
 };
 // a tick records how many were packed; tapping a row that needs more packs the rest
 ACTIONS.tick = el => {
@@ -1058,7 +1155,8 @@ ACTIONS.countStep = el => {
   const trip = curTrip(), it = itemIn(trip, el.dataset.id);
   if (!it) return;
   const n = Math.max(1, it.count + Number(el.dataset.arg));
-  const extra = trip.overlay.extras.find(x => x.id === it.id);
+  // a trip's own extra keeps its count, unless it is scheduled: then its count is per dose, so override the total
+  const extra = trip.overlay.extras.find(x => x.id === it.id && !x.schedule);
   if (extra) extra.count = n;
   else if (n === it.base) delete trip.overlay.counts[it.id];
   else trip.overlay.counts[it.id] = n;
@@ -1092,7 +1190,9 @@ ACTIONS.toggleRemoved = () => { ui.removedOpen = !ui.removedOpen; render(); };
 ACTIONS.addOpen = el => {
   const key = el.dataset.arg;
   const takes = curTrip().answers.bags;
-  ui.add = { group: key, bag: has(BAGS, key) ? key : firstTaken(CLOTHES, takes), count: 1, name: '' };
+  // a kit's form starts on the bag the kit would go in
+  const bag = has(BAGS, key) ? key : firstTaken(has(KITS, key) ? KIT_ORDER[key] : CLOTHES, takes);
+  ui.add = { group: key, bag, count: 1, name: '' };
   ui.editing = null;
   ui.focus = '[data-input="addName"]';
   render();
@@ -1106,7 +1206,8 @@ ACTIONS.addCancel = () => { ui.add = null; render(); };
 ACTIONS.addSave = el => {
   const a = ui.add, name = a ? a.name.trim() : '', trip = curTrip();
   if (!name) { ui.focus = '[data-input="addName"]'; render(); return; }
-  const x = { id: newId('x-'), name, bag: a.bag, count: a.count, last: a.group === 'last', consumable: false };
+  const x = { id: newId('x-'), name, bag: a.bag, count: a.count, last: a.group === 'last', consumable: false,
+    kit: has(KITS, a.group) ? a.group : null, schedule: null, spare: 0 };
   if (el.dataset.arg === 'every') {
     state.standing.add.push(clone(x));
     trip.standing.add.push(clone(x));
@@ -1145,7 +1246,7 @@ SCREENS.settings = function () {
       '<button class="btn" data-act="restoreCancel">Cancel</button>' +
       '<button class="btn primary" data-act="restoreConfirm">Replace</button></div></div>' : '') +
     (ui.msg ? '<p class="msg' + (ui.msgBad ? ' bad' : '') + '" role="status">' + esc(ui.msg) + '</p>' : '') +
-    '</div>' + settingsExtrasC() +
+    '</div>' + setupHtml() + settingsExtrasC() +
     '<h2>About</h2><div class="card"><p style="margin:0">Pack List v' + APP_VERSION + '. A packing checklist for ' +
     'work trips. Works offline; nothing leaves this phone unless you back it up.</p></div>' +
     '</main>';
@@ -1206,10 +1307,128 @@ ACTIONS.restoreConfirm = () => {
   render();
 };
 
+// ---- setup code (Amendment 2, B4): adds every-trip items from a code, merging (Restore replaces).
+// Format: 'PL1.' + base64url(UTF-8 JSON { "v": 1, "items": [Extra, ...] }), no padding. Each item passes
+// migrateExtra; an id is kept when it matches SETUP_ID, else the item gets a new one.
+const SETUP_PREFIX = 'PL1.';
+const SETUP_ID = /^x-[a-z0-9-]{1,40}$/;
+const SETUP_MAX = 100;
+function setupExtras(list) {
+  return migrateExtras(arr(list).filter(isObj).slice(0, SETUP_MAX)
+    .map(x => Object.assign({}, x, { id: SETUP_ID.test(str(x.id)) ? x.id : undefined })));
+}
+function b64urlEncode(text) {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64urlDecode(s) {
+  if (!/^[A-Za-z0-9_-]+$/.test(s)) throw new Error('not base64url');
+  const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
+// items: Extra-like objects. Returns the code text.
+function makeSetupCode(items) {
+  return SETUP_PREFIX + b64urlEncode(JSON.stringify({ v: 1, items: setupExtras(items).map(cleanExtra) }));
+}
+// Returns the code's items as full Extras, or null when the text isn't a working code. Spaces and line breaks
+// from pasting are ignored.
+function readSetupCode(text) {
+  const t = str(text).replace(/\s+/g, '');
+  if (!t.startsWith(SETUP_PREFIX)) return null;
+  let j = null;
+  try { j = JSON.parse(b64urlDecode(t.slice(SETUP_PREFIX.length))); } catch (e) { return null; }
+  if (!isObj(j) || j.v !== 1 || !Array.isArray(j.items)) return null;
+  const items = setupExtras(j.items);
+  return items.length ? items : null;
+}
+// what Add them would do: new items (ids not already every-trip items) and the trips that haven't ended
+function setupPlan(items) {
+  const today = todayStr();
+  return { items: items.filter(x => !state.standing.add.some(o => o.id === x.id)),
+    trips: state.trips.filter(t => t.end >= today), ended: state.trips.filter(t => t.end < today).length };
+}
+// Adds to state.standing.add (future trips) and to the standing snapshot of every trip that hasn't ended, skipping
+// ids already there. Returns the plan it carried out.
+function applySetupCode(items) {
+  const plan = setupPlan(items);
+  plan.items.forEach(x => state.standing.add.push(clone(x)));
+  plan.trips.forEach(t => items.forEach(x => {
+    if (!t.standing.add.some(o => o.id === x.id)) t.standing.add.push(clone(x));
+  }));
+  return plan;
+}
+// "Every morning · 1 spare", "Wed evening, Sun morning": the schedule in words, without dates
+function scheduleWords(x) {
+  if (!x.schedule) return '';
+  const parts = x.schedule.map(e => e.days ? e.days.map(d => DAY_NAMES[d]).join(', ') + ' ' + e.at +
+    (e.days.length > 1 ? 's' : '') : 'every ' + e.at);
+  const w = parts.join(', ');
+  return w[0].toUpperCase() + w.slice(1) + (x.count > 1 ? ' · ' + x.count + ' each' : '') +
+    (x.spare ? ' · ' + x.spare + ' spare' : '');
+}
+function setupHtml() {
+  const u = ui.setup || {}, items = u.items;
+  let h = '<h2>Setup code</h2><div class="card setup"><p>Add items from a setup code. They join your every-trip ' +
+    'items; nothing is replaced.</p><textarea class="text-in code-in" data-input="setupText" rows="3" ' +
+    'spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste a code that starts with ' +
+    SETUP_PREFIX + '"' + (items ? ' readonly' : '') + '>' + esc(u.text || '') + '</textarea>';
+  if (items) {
+    const plan = setupPlan(items), n = plan.items.length, have = items.length - n;
+    const names = ts => ts.map(t => esc(tripTitle(t))).join(', ');
+    const one = plan.trips.length === 1;
+    h += '<div class="setup-preview">';
+    if (n) {
+      h += '<p><b>Adds ' + n + ' every-trip item' + (n === 1 ? '' : 's') + ':</b></p><ul class="rows">' +
+        plan.items.map(x => '<li class="row" data-setup="' + esc(x.id) + '"><span class="name">' +
+          esc((x.schedule || x.count === 1 ? '' : x.count + ' ') + x.name) + '<span class="why">' +
+          esc([x.kit ? KITS[x.kit] + ' (' + BAGS_SHORT[x.bag] + ')' : BAGS_SHORT[x.bag], scheduleWords(x),
+            x.consumable ? 'used up' : '', x.last ? 'pack last' : ''].filter(Boolean).join(' · ')) +
+          '</span></span></li>').join('') + '</ul>' +
+        (have ? '<p>' + have + ' already on your list ' + (have === 1 ? 'is' : 'are') + ' skipped.</p>' : '') +
+        '<p>' + (plan.trips.length ? 'Your next trips get them, and so ' + (one ? 'does ' : 'do ') +
+          names(plan.trips) + ', which ' + (one ? 'hasn\'t' : 'haven\'t') + ' ended.' : 'Your next trips get them.') +
+        (plan.ended ? ' Trips that have ended keep their lists.' : '') + '</p>' +
+        '<div class="btns"><button class="btn" data-act="setupCancel">Cancel</button>' +
+        '<button class="btn primary" data-act="setupAdd">Add them</button></div>';
+    } else {
+      h += '<p>All ' + items.length + ' item' + (items.length === 1 ? ' in this code is' : 's in this code are') +
+        ' already on your list.</p><div class="btns"><button class="btn" data-act="setupCancel">OK</button></div>';
+    }
+    h += '</div>';
+  } else {
+    h += '<div class="btns" style="margin-top:10px">' +
+      '<button class="btn" data-act="setupCheck">Check code</button></div>';
+  }
+  if (u.msg) h += '<p class="msg' + (u.bad ? ' bad' : '') + '" role="status">' + esc(u.msg) + '</p>';
+  return h + '</div>';
+}
+INPUTS.setupText = el => { ui.setup = Object.assign(ui.setup || {}, { text: el.value }); };
+ACTIONS.setupCheck = () => {
+  const u = ui.setup = Object.assign({ text: '' }, ui.setup, { msg: '', bad: false });
+  const items = readSetupCode(u.text);
+  if (items) u.items = items;
+  else Object.assign(u, { msg: u.text.trim() ? 'That code didn\'t work. Nothing was changed.' : 'Paste a code first.',
+    bad: true });
+  render();
+};
+ACTIONS.setupCancel = () => { ui.setup = null; render(); };
+ACTIONS.setupAdd = () => {
+  const u = ui.setup;
+  if (!u || !u.items) return;
+  const plan = applySetupCode(u.items), n = plan.items.length;
+  ui.setup = { text: '', msg: 'Added ' + n + ' every-trip item' + (n === 1 ? '' : 's') + '.', bad: false };
+  update();
+};
+
 // ---- test helpers (SPEC §6): used by tests/run.js, harmless in the app
 window.__reset = () => {
   state = freshState();
-  Object.assign(ui, { banner: '', editing: null, add: null, removedOpen: false, follow: {}, restore: null, msg: '' });
+  Object.assign(ui, { banner: '', editing: null, add: null, removedOpen: false, follow: {}, restore: null, msg: '',
+    setup: null });
   save();
   render();
 };
@@ -1336,7 +1555,8 @@ SCREENS.repack = function () {
         return '<li class="row' + (done ? ' done' : '') + '" data-item="' + esc(it.id) + '">' +
           '<button class="tick" data-act="repackTick" data-id="' + esc(it.id) + '" aria-pressed="' + done + '">' +
           '<span class="check">' + (done ? ICONS.check : '') + '</span><span class="name">' + name + '</span>' +
-          (g.key === 'last' ? '<span class="tag">' + BAGS_SHORT[it.bag] + '</span>' : '') + '</button></li>';
+          (g.key === 'last' || has(KITS, g.key) ? '<span class="tag">' + BAGS_SHORT[it.bag] + '</span>' : '') +
+          '</button></li>';
       }).join('') + '</ul></section>';
   });
   if (!groups.length) h += '<div class="empty"><b>Nothing to repack</b></div>';
@@ -1768,6 +1988,15 @@ ACTIONS.dOfferNo = el => {
   if (!t.forecast.declined.includes(w)) t.forecast.declined.push(w);
   update();
 };
+//
+//
+//
+// ==== F: suggestions ====
+// F (Suggestions, Amendment 2 B5) fills this in: the SUGGESTIONS catalog and the checklist's collapsed
+// "Suggested for this trip (N)" section. Data it uses (defined in A's migrate): trip.suggestSkipped (keys skipped on
+// this trip) and state.standing.never (keys never to suggest again). An added suggestion is an Extra with id
+// 'r-' + key. A renders suggestedHtml(trip, list) on the checklist, above the Removed section.
+function suggestedHtml(trip, list) { return ''; }
 //
 //
 //

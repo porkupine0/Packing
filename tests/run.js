@@ -2325,6 +2325,192 @@ test('catalog: every count(c) is 1 to 30 for every skidays answer', async ({ pag
   eq(r, []);
 });
 // ==== Amendment 6 test block: her catalog (chat HC). Its tests go between these two lines. ====
+// prefix hc_. Her profile and About-you answers are set in the page; every trip is fresh from __reset().
+const hc_HER_ONLY = ['spare-tights', 'clear-polish', 'fashion-tape', 'dry-shampoo', 'delicates-wash-bag', 'backup-bottoms',
+  'golf-skort', 'modest-cover', 'robe', 'hand-cream', 'hydrating-mist', 'shower-cap', 'satin-sleep-cap',
+  'dual-voltage-check', 'mini-hair-tools', 'decant-bottles', 'anti-frizz-serum', 'hair-clips', 'hair-towel-wrap',
+  'earring-backs'];
+const hc_GENERIC = ['sewing-kit', 'water-shoes-or-boots', 'shoe-bag', 'packing-cubes', 'deodorant-wipes',
+  'heating-patch', 'shower-shoes', 'luggage-tracker', 'door-stop-alarm', 'personal-alarm', 'lanyard-clip'];
+// the nothing-known suggestion keys on his profile at the base commit, for the three calibration variants
+const hc_BASE = {
+  work: ['sleepwear', 'laundry-bag', 'casual-shoes', 'lint-roller', 'travel-steamer', 'work-badge', 'laptop-adapters',
+    'pen-notebook', 'water-bottle', 'car-charger', 'phone-mount', 'hand-sanitizer', 'floss', 'razor', 'band-aids',
+    'outlet-sweep', 'stain-pen'],
+  leisure: ['sleepwear', 'laundry-bag', 'casual-shoes', 'lint-roller', 'travel-steamer', 'wallet-id', 'water-bottle',
+    'neck-pillow', 'hand-sanitizer', 'floss', 'razor', 'band-aids', 'outlet-sweep', 'pen', 'gum', 'stain-pen'],
+  both: ['sleepwear', 'laundry-bag', 'casual-shoes', 'lint-roller', 'travel-steamer', 'work-badge', 'wallet-id',
+    'laptop-adapters', 'pen-notebook', 'water-bottle', 'neck-pillow', 'hand-sanitizer', 'floss', 'razor', 'band-aids',
+    'outlet-sweep', 'luggage-tag', 'gum', 'stain-pen'],
+};
+// each case: key, her-only?, trip answers (a), quiz answers (q), About-you answers (me), and what turns it off (off*)
+const hc_Y = { start: '2027-03-02', end: '2027-03-06', workoutsThere: 0, transport: 'fly', bags: ['carryon'] };   // 4 nights
+const hc_CASES = [
+  { key: 'spare-tights', her: 1, q: { workwear: 'suit' }, offQ: {} },
+  { key: 'spare-tights', her: 1, a: { dressNights: ['business'] }, offA: { end: '2027-03-04' } },
+  { key: 'clear-polish', her: 1, q: { workwear: 'suit' }, offQ: {} },
+  { key: 'fashion-tape', her: 1, q: { occasion: ['cocktail'] }, offQ: { occasion: ['none'] } },
+  { key: 'fashion-tape', her: 1, a: { tripType: 'leisure' }, q: { kind: ['event'], event: ['wedding'] }, offQ: {} },
+  { key: 'sewing-kit', q: { sea: 'cruise' }, offQ: { sea: 'no' } },
+  { key: 'dry-shampoo', her: 1, q: { flight: 'redeye' }, offQ: { flight: 'short' } },
+  { key: 'dry-shampoo', her: 1, a: { workoutsThere: 2 }, offA: { workoutsThere: 0 } },
+  { key: 'delicates-wash-bag', her: 1, q: { laundry: 'yes' }, offQ: { laundry: 'no' } },
+  { key: 'backup-bottoms', her: 1, q: { period: 'likely' }, offQ: { period: 'no' } },
+  { key: 'backup-bottoms', her: 1, q: { period: 'maybe' }, offQ: {} },
+  { key: 'backup-bottoms', her: 1, q: { flight: 'long' }, offQ: { flight: 'short' } },
+  { key: 'golf-skort', her: 1, q: { outdoors: ['golf'] }, offQ: { outdoors: ['hike'] } },
+  { key: 'modest-cover', her: 1, a: { tripType: 'leisure' }, q: { intl: 'yes', kind: ['vacation'], vacation: ['city'] },
+    offQ: { intl: 'no', kind: ['vacation'], vacation: ['city'] } },
+  { key: 'robe', her: 1, q: { stay: 'friends' }, offQ: { stay: 'hotel' } },
+  { key: 'water-shoes-or-boots', a: { weather: ['rain'] }, q: { around: 'transit' }, offQ: { around: 'rental' } },
+  { key: 'shoe-bag', a: { weather: ['rain'] }, offA: { weather: [] } },
+  { key: 'packing-cubes', offA: { end: '2027-03-04' } },
+  { key: 'hand-cream', her: 1, a: { weather: ['cold'] }, offA: { weather: [] } },
+  { key: 'hydrating-mist', her: 1, q: { tz: 'big' }, offQ: { tz: 'some' } },
+  { key: 'deodorant-wipes', a: { weather: ['hot'] }, offA: { weather: [] } },
+  { key: 'shower-cap', her: 1, q: { pool: 'yes' }, offQ: { pool: 'no' } },
+  { key: 'satin-sleep-cap', her: 1, me: { me_hair_care: ['long'] }, offMe: { me_hair_care: ['shampoo'] } },
+  { key: 'satin-sleep-cap', her: 1, me: { me_hair_care: ['leavein'] }, offA: { end: '2027-03-04' } },
+  { key: 'dual-voltage-check', her: 1, me: { me_hair_tools: ['straight'] }, q: { intl: 'yes' }, offQ: { intl: 'no' } },
+  { key: 'mini-hair-tools', her: 1, me: { me_hair_tools: ['curl'] }, offA: { bags: ['checked'] } },
+  { key: 'decant-bottles', her: 1, me: { me_skin: 'full' }, offMe: { me_skin: 'basic' } },
+  { key: 'anti-frizz-serum', her: 1, a: { weather: ['rain'] }, offA: { weather: [] } },
+  { key: 'hair-clips', her: 1, a: { weather: ['hot'] }, offA: { weather: [] } },
+  { key: 'hair-towel-wrap', her: 1, me: { me_hair_care: ['long'] }, q: { pool: 'yes' }, offMe: { me_hair_care: ['style'] } },
+  { key: 'earring-backs', her: 1, me: { me_jewelry: 'everyday' }, offMe: { me_jewelry: 'none' } },
+  { key: 'heating-patch', q: { flight: 'long' }, offQ: { flight: 'short' } },
+  { key: 'shower-shoes', a: { workoutsThere: 1 }, q: { fitness: ['gym'] }, offQ: { fitness: ['swim'] } },
+  { key: 'luggage-tracker', a: { bags: ['checked'] }, q: { flight: 'long' }, offA: { bags: ['carryon'] } },
+  { key: 'door-stop-alarm', a: { tripType: 'leisure' }, q: { who: ['alone'], stay: 'hotel' }, offQ: { who: ['alone'], stay: 'friends' } },
+  { key: 'personal-alarm', a: { tripType: 'leisure' }, q: { who: ['alone'] }, offQ: { who: ['partner'] } },
+  { key: 'lanyard-clip', q: { work: ['conference'] }, offQ: { work: ['office'] } },
+];
+const hc_uniq = xs => xs.filter((x, i) => xs.indexOf(x) === i).sort();
+const hc_CAL = { start: '2027-01-30', end: '2027-02-02', workDays: 3, workoutsThere: 3, leaveDayWorkout: true,
+  dressNights: ['business'], transport: 'drive', weather: [], bags: ['carryon', 'backpack'] };
+const hc_VARIANTS = { work: {}, leisure: { tripType: 'leisure', transport: 'fly' },
+  both: { tripType: 'both', transport: 'fly', bags: ['checked', 'backpack'] } };
+
+test('her catalog: his nothing-known suggestions are exactly what they were; her-only entries never show on his profile', async ({ page }) => {
+  const r = await page.evaluate(([cal, variants, her, cases]) => {
+    const keys = {}, leaks = [];
+    Object.keys(variants).forEach(k => {
+      __reset(); state.profile = null;
+      const t = __trip(Object.assign({}, cal, variants[k]));
+      keys[k] = f_list(t, buildList(t)).map(s => s.key);
+    });
+    // every her-only entry: with the answers that show it on her list, it stays away on his
+    cases.forEach(cs => {
+      if (!cs.her) return;
+      __reset(); state.profile = null; state.me = cs.me || {};
+      const t = __trip(Object.assign({}, cs.base, cs.a || {}), { quiz: cs.q || {} });
+      if (f_list(t, buildList(t)).some(s => s.key === cs.key)) leaks.push(cs.key);
+    });
+    return { keys, leaks };
+  }, [hc_CAL, hc_VARIANTS, hc_HER_ONLY, hc_CASES.map(c => Object.assign({ base: hc_Y }, c))]);
+  eq(r.keys, hc_BASE);
+  eq(r.leaks, []);
+});
+
+test('her catalog: each entry shows for its trigger and hides without it', async ({ page }) => {
+  const r = await page.evaluate(([cases, herOnly, generic]) => {
+    const bad = [], seen = new Set();
+    const shows = (her, key, a, q, me) => {
+      __reset(); state.profile = her ? 'her' : null; state.me = me || {};
+      const t = __trip(a, { quiz: q });
+      return f_list(t, buildList(t)).some(s => s.key === key);
+    };
+    cases.forEach(cs => {
+      seen.add(cs.key);
+      const a = Object.assign({}, cs.base, cs.a || {}), q = cs.q || {}, me = cs.me || {};
+      if (!shows(true, cs.key, a, q, me)) bad.push(cs.key + ': should show for her');
+      const offA = Object.assign({}, a, cs.offA || {}), offQ = cs.offA && !cs.offQ ? q : cs.offQ || {};
+      if (shows(true, cs.key, offA, offQ, cs.offMe || (cs.offA && !cs.offMe ? me : {})))
+        bad.push(cs.key + ': should hide without its trigger');
+      if (!cs.her && !shows(false, cs.key, a, q, {})) bad.push(cs.key + ': generic, should show on his');
+    });
+    herOnly.concat(generic).forEach(k => { if (!seen.has(k)) bad.push(k + ': no case'); });
+    return bad;
+  }, [hc_CASES.map(c => Object.assign({ base: hc_Y }, c)), hc_HER_ONLY, hc_GENERIC]);
+  eq(r, []);
+});
+
+test('her catalog: nothing known keeps her list short; About you answered stays short and applies to no trip alone', async ({ page }) => {
+  const r = await page.evaluate(([cal, variants]) => {
+    const tripGated = ['passport', 'pen', 'water-bottle', 'car-charger', 'phone-mount', 'neck-pillow', 'gum', 'stain-pen',
+      'dry-shampoo'];   // dry-shampoo also shows on a Business trip with workouts (a trip answer)
+    const quizGated = SUGGESTIONS.filter(s => s.quiz && !tripGated.includes(s.key)).map(s => s.key);
+    const out = { nothing: {}, me: {}, worst: 0, gated: [] };
+    Object.keys(variants).forEach(k => {
+      __reset(); state.profile = 'her'; state.me = {};
+      const t = __trip(Object.assign({}, cal, variants[k])), ks = f_list(t, buildList(t)).map(s => s.key);
+      out.nothing[k] = ks.length;
+      out.gated = out.gated.concat(ks.filter(x => quizGated.includes(x)));
+      // About you: every question set, each option on its own, then everything at once
+      const meQs = QUIZ.filter(x => x.part === 'me'), sets = [];
+      meQs.forEach(x => Object.keys(x.options).forEach(o => {
+        const all = {}; meQs.forEach(y => { all[y.key] = y.kind === 'one' ? Object.keys(y.options)[0] : [Object.keys(y.options)[0]]; });
+        all[x.key] = x.kind === 'one' ? o : [o]; sets.push(all);
+      }));
+      const every = {}; meQs.forEach(y => { every[y.key] = y.kind === 'one' ? Object.keys(y.options).slice(-2)[0] :
+        Object.keys(y.options).filter(o => y.only ? !y.only.includes(o) : true); });
+      sets.push(every);
+      sets.forEach(me => {
+        __reset(); state.profile = 'her'; state.me = me;
+        const t2 = __trip(Object.assign({}, cal, variants[k])), ks2 = f_list(t2, buildList(t2)).map(s => s.key);
+        out.worst = Math.max(out.worst, ks2.length);
+        // a drive of 3 nights: About-you answers alone add only entries with a trip gate (a Business night)
+        if (k === 'work') out.extra = (out.extra || []).concat(ks2.filter(x => !ks.includes(x)));
+      });
+    });
+    state.profile = null; state.me = {};
+    return out;
+  }, [hc_CAL, hc_VARIANTS]);
+  Object.keys(r.nothing).forEach(k => assert(r.nothing[k] <= 25, 'her ' + k + ' nothing known: ' + r.nothing[k]));
+  assert(r.worst <= 25, 'About you answered: ' + r.worst);
+  eq(r.gated, [], 'no quiz-gated entry with nothing known');
+  eq(hc_uniq(r.extra), ['earring-backs'], 'About you alone, on a short drive');
+});
+
+test('her catalog: hideIf works with the real her list', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const out = {};
+    // [entry key, her rule id, trip answers/quiz/me that show both]
+    [['hand-cream', 'hand-cream', { weather: ['cold'] }], ['heating-patch', 'heat-patch', { transport: 'fly' }, { flight: 'long' }],
+      ['hair-clips', 'claw-clips', { weather: ['hot'] }]].forEach(([key, id, a, q]) => {
+      __reset(); state.profile = 'her'; state.me = {};
+      const row = HER_RULES.find(x => x.id === id), saved = { name: row.name, count: row.count };
+      const list = () => { const t = __trip(Object.assign({ start: '2027-03-02', end: '2027-03-05' }, a), { quiz: q || {} });
+        return f_list(t, buildList(t)).some(s => s.key === key); };
+      out[key + ' before'] = list();
+      // make the row live under a name that does not match, so only hideIf can hide the entry
+      row.name = 'Zzz test row'; row.count = () => 1;
+      out[key + ' live'] = list();
+      row.name = saved.name; row.count = saved.count;
+    });
+    return out;
+  });
+  Object.keys(r).forEach(k => assert(k.endsWith('live') ? r[k] === false : r[k] === true, k + ' = ' + r[k]));
+});
+
+test('her catalog: pain-reliever and eye-drops extensions', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const has = (her, key, a, q, me) => { __reset(); state.profile = her ? 'her' : null; state.me = me || {};
+      const t = __trip(Object.assign({ start: '2027-03-02', end: '2027-03-05', transport: 'drive' }, a), { quiz: q || {} });
+      return f_list(t, buildList(t)).some(s => s.key === key); };
+    return {
+      painLikely: has(true, 'pain-reliever', {}, { period: 'likely' }), painMaybe: has(true, 'pain-reliever', {}, { period: 'maybe' }),
+      painNo: has(true, 'pain-reliever', {}, { period: 'no' }), painHim: has(false, 'pain-reliever', {}, { period: 'likely' }),
+      eyeContacts: has(true, 'eye-drops', { transport: 'fly' }, {}, { me_vision: 'contacts' }),
+      eyeBoth: has(true, 'eye-drops', { transport: 'fly' }, {}, { me_vision: 'both' }),
+      eyeGlasses: has(true, 'eye-drops', { transport: 'fly' }, {}, { me_vision: 'glasses' }),
+      eyeDrive: has(true, 'eye-drops', { transport: 'drive' }, {}, { me_vision: 'contacts' }),
+      eyeLong: has(false, 'eye-drops', { transport: 'fly' }, { flight: 'long' }),
+    };
+  });
+  eq(r, { painLikely: true, painMaybe: true, painNo: false, painHim: false, eyeContacts: true, eyeBoth: true,
+    eyeGlasses: false, eyeDrive: false, eyeLong: true });
+});
 // ==== end her catalog tests ====
 // ==== Amendment 6 test block: beach and cruise (chat BC). Its tests go between these two lines. ====
 // ==== end beach and cruise tests ====

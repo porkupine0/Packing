@@ -1615,8 +1615,8 @@ test('pe: each person gets their own table; defaults on joining; their answers o
   assert(r.him.includes('warm-jacket') && r.him.includes('liquids-bag'), 'the trip\'s weather, transport and bags');
   assert(r.her.includes('glasses') && r.her.includes('makeup-brushes') && !r.her.includes('breast-pump') &&
     !r.her.includes('work-tops'), 'her: About-them answers count, nursing never does');
-  assert(r.baby.includes('kid-diapers') && !r.baby.includes('toothbrush') && !r.baby.includes('underwear'), 'baby band');
-  assert(r.teen.includes('underwear') && r.teen.includes('phone-charger') && !r.teen.includes('kid-diapers'), 'teen band');
+  assert(r.baby.includes('k-bb-diapers') && !r.baby.includes('toothbrush') && !r.baby.includes('underwear'), 'baby band');
+  assert(r.teen.includes('k-tn-underwear') && r.teen.includes('k-tn-phone') && !r.teen.includes('k-bb-diapers'), 'teen band');
   eq(r.worked, ['men-work-shirts:2', 'computer:1']);
   eq(r.lastTitle, 'Pack after the gym', 'the pack-last title follows the person\'s own answer');
 });
@@ -1748,7 +1748,7 @@ test('pe: Edit answers adds and drops people; the tab stays open across the trip
     setTab(ids[1]);
     go('repack', t.id);
     out.repack = [curTab(t), document.querySelector('main').textContent.includes('Outfits')];
-    document.querySelector('[data-act="repackTick"][data-id="kid-outfits"]').click();
+    document.querySelector('[data-act="repackTick"][data-id="k-td-outfits"]').click();
     out.repacked = [t.repacked, partyMember(t, ids[1]).repacked];
     go('trip', t.id);
     openNewTrip({ editingTripId: t.id });
@@ -1763,7 +1763,7 @@ test('pe: Edit answers adds and drops people; the tab stays open across the trip
   }, [CALIBRATION, pe_SETUP, [pe_ADULT, pe_TODDLER]]);
   eq(r.repack, [r.repack[0], true]);
   assert(r.repack[0] !== 'me', 'repack opens on the same tab');
-  eq(r.repacked, [{}, { 'kid-outfits': 6 }], 'repack ticks are per tab');
+  eq(r.repacked, [{}, { 'k-td-outfits': 6 }], 'repack ticks are per tab');
   eq(r.party, [['Person 1', 2], ['Person 3', 0]]);
   eq(r.tab, [undefined, 'me'], 'the dropped person\'s tab is gone');
 });
@@ -2568,7 +2568,7 @@ const f_PENDING_HR = [];
 const f_PENDING_BC = [];
 // Amendment 7: kid questions, checked by their own tests on a kid's tab (k_) or in the catalog (cq_). Each chat empties
 // only its own line; the lines are kept apart so the two merges don't touch.
-const f_PENDING_K2 = ['kd_diapers', 'kd_feeding'];   // chat K2: kids' rows read them
+const f_PENDING_K2 = [];
 //
 //
 //

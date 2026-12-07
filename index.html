@@ -682,33 +682,136 @@ const MEN_RULES = [
   sameRule('toothbrush'),
   herRule('hairbrush'),
 ];
-// Placeholder kids' table (chat K2 replaces it after K1's research): rows read c.age, the age band
-// (baby, toddler, child, teen). Kids never get work or workouts.
+// Amendment 7 (I6): the kids' table, from chat K1's research (docs/research-kids-list.md @ 1ced576, sections A and
+// B; search summaries only). Every row reads c.age, the age band (baby, toddler, child, teen), and a row of another band
+// counts 0. Ids are pinned (SPEC I6). Kids never get work or workouts, so no row reads workDays or workoutsThere.
+// "Day bag" rows ride with the parent (TECH order); kit rows go in the toiletry kit. A kid's answers (kd_ keys, only
+// those asked for the band: kidCounted) are read with ruleIs like any answer; unanswered is the research's default.
 const kidAge = (c, ...bands) => bands.includes(c.age);
+// days of clothes: the packed days, at least 1 (a day trip still packs a change)
+const kidDays = c => Math.max(1, c.packedDays);
+// an in-band count, clamped to 1-60; another band's row counts 0
+const kidN = (c, band, n) => kidAge(c, band) ? Math.max(1, Math.min(60, Math.round(n))) : 0;
+const kidIf = (c, band, on) => yes(kidAge(c, band) && on);
+// bottoms: half the days, at least 2, but never more than the tops (a one-night trip packs one)
+const kidBottoms = c => Math.min(kidDays(c), Math.max(2, Math.ceil(kidDays(c) / 2)));
+// sleepwear: a set a night, up to 3
+const kidSleep = c => Math.min(Math.max(1, c.nights), 3);
+// sun: hot weather, or a beach or cruise trip
+const kidSun = c => hasWx(c, 'hot') || ruleAny(c, 'sea', 'beach', 'cruise', 'both');
+// one nicer outfit: a dressy night on a Leisure or Both trip (a Business trip's nights are the owner's work dinners), a
+// wedding or party, or a cruise's formal night
+const kidDressy = c => ((c.a.tripType || 'work') !== 'work' && anyNight(c.a, ['bizcasual', 'business'])) ||
+  ruleAny(c, 'event', 'wedding', 'party') || cruiseFormals(c) > 0;
+// a toddler in diapers: unless the answer is no (unanswered is the research's default, diapers)
+const kidDiapers = c => kidAge(c, 'baby') || (kidAge(c, 'toddler') && !ruleIs(c, 'kd_diapers', 'no'));
 const KID_RULES = [
-  { id: 'kid-outfits', name: 'Outfits', order: CLOTHES, multi: true,
-    count: c => kidAge(c, 'baby') ? (c.nights + 1) * 2 : kidAge(c, 'toddler') ? Math.ceil((c.nights + 1) * 1.5)
-      : c.nights + 1 },
-  Object.assign({}, herRule('sleepwear'), { multi: true, count: c => kidAge(c, 'baby', 'toddler') ? 2 : 1 }),
-  Object.assign({}, sameRule('socks'), { count: c => c.nights + 1 }),
-  Object.assign({}, sameRule('underwear'), { count: c => kidAge(c, 'child', 'teen') ? c.nights + 1 : 0 }),
-  { id: 'kid-diapers', name: 'Diapers', order: CLOTHES, multi: true, consumable: true,
-    count: c => kidAge(c, 'baby', 'toddler') ? Math.min(30, (c.nights + 1) * (kidAge(c, 'baby') ? 8 : 6)) : 0 },
-  { id: 'kid-wipes', name: 'Baby wipes', order: CLOTHES, consumable: true,
-    count: c => yes(kidAge(c, 'baby', 'toddler')) },
-  { id: 'kid-shoes', name: 'Shoes', order: CLOTHES, count: c => yes(!kidAge(c, 'baby')) },
-  { id: 'kid-comfort', name: 'Favorite toy or comfort item', order: TECH,
+  // baby (under 1): diapers and feeding always
+  { id: 'k-bb-onesies', name: 'Onesies or bodysuits', order: CLOTHES, multi: true,
+    count: c => kidN(c, 'baby', Math.min(kidDays(c) + 2, 10)) },
+  // research: about 2 a day; capped at the days + 4, since a longer trip does laundry
+  { id: 'k-bb-outfits', name: 'Outfits', order: CLOTHES, multi: true,
+    count: c => kidN(c, 'baby', Math.min(2 * kidDays(c), kidDays(c) + 4)) },
+  { id: 'k-bb-sleepers', name: 'Sleepers or sleep sacks', order: CLOTHES, multi: true,
+    count: c => kidN(c, 'baby', kidSleep(c)) },
+  { id: 'k-bb-socks', name: 'Socks or booties', order: CLOTHES, multi: true,
+    count: c => kidN(c, 'baby', Math.min(kidDays(c), 5)) },
+  { id: 'k-bb-bibs', name: 'Bibs and burp cloths', order: CLOTHES, multi: true,
+    count: c => kidN(c, 'baby', Math.min(kidDays(c) + 1, 6)) },
+  { id: 'k-bb-diapers', name: 'Diapers', order: CLOTHES, multi: true, consumable: true,
+    count: c => kidN(c, 'baby', kidDays(c) * 8 + 4) },
+  { id: 'k-bb-feeding', name: 'Bottles and feeding supplies', order: TECH, count: c => kidIf(c, 'baby', true) },
+  { id: 'k-bb-pacifier', name: 'Pacifiers or comfort items', order: TECH, multi: true, count: c => kidN(c, 'baby', 2) },
+  { id: 'k-bb-blanket', name: 'Light blanket', order: TECH, count: c => kidIf(c, 'baby', true) },
+  { id: 'k-bb-change-kit', name: 'Changing pad and 2 spare outfits', order: TECH, count: c => kidIf(c, 'baby', true) },
+  { id: 'k-bb-jacket', name: 'Warm jacket or snowsuit', order: CLOTHES, count: c => kidIf(c, 'baby', hasWx(c, 'cold')) },
+  { id: 'k-bb-hat', name: 'Warm hat and mittens', order: CLOTHES, count: c => kidIf(c, 'baby', hasWx(c, 'cold')) },
+  { id: 'k-bb-sun-hat', name: 'Sun hat', order: CLOTHES, count: c => kidIf(c, 'baby', kidSun(c)) },
+  { id: 'k-bb-rain-cover', name: 'Light rain layer', order: CLOTHES, count: c => kidIf(c, 'baby', hasWx(c, 'rain')) },
+  { id: 'k-bb-wash', name: 'Baby wash and lotion', order: CLOTHES, kit: 'toiletry', count: c => kidIf(c, 'baby', true) },
+  { id: 'k-bb-diaper-cream', name: 'Diaper rash cream', order: CLOTHES, kit: 'toiletry',
+    count: c => kidIf(c, 'baby', true) },
+  { id: 'k-bb-brush', name: 'Baby brush and nail clippers', order: CLOTHES, kit: 'toiletry',
+    count: c => kidIf(c, 'baby', true) },
+  // toddler (1-3): kd_diapers and kd_feeding
+  { id: 'k-td-outfits', name: 'Outfits', order: CLOTHES, multi: true,
+    count: c => kidN(c, 'toddler', Math.min(2 * kidDays(c), kidDays(c) + 3)) },
+  // in diapers (or unanswered): about 5 a day plus 3 (research); out of them: training pants, a pair a day plus 2
+  { id: 'k-td-underwear', name: 'Diapers or training pants', order: CLOTHES, multi: true, consumable: true,
+    count: c => kidN(c, 'toddler', kidDiapers(c) ? kidDays(c) * 5 + 3 : kidDays(c) + 2) },
+  { id: 'k-td-socks', name: 'Socks', order: CLOTHES, multi: true, count: c => kidN(c, 'toddler', kidDays(c)) },
+  { id: 'k-td-pajamas', name: 'Pajamas', order: CLOTHES, multi: true, count: c => kidN(c, 'toddler', kidSleep(c)) },
+  { id: 'k-td-shoes', name: 'Everyday shoes', order: CLOTHES, count: c => kidIf(c, 'toddler', true) },
+  { id: 'k-td-jacket', name: 'Warm jacket', order: CLOTHES, count: c => kidIf(c, 'toddler', hasWx(c, 'cold')) },
+  { id: 'k-td-hat-gloves', name: 'Warm hat and mittens', order: CLOTHES,
+    count: c => kidIf(c, 'toddler', hasWx(c, 'cold')) },
+  { id: 'k-td-sun-hat', name: 'Sun hat', order: CLOTHES, count: c => kidIf(c, 'toddler', kidSun(c)) },
+  { id: 'k-td-rain', name: 'Rain jacket', order: CLOTHES, count: c => kidIf(c, 'toddler', hasWx(c, 'rain')) },
+  { id: 'k-td-comfort', name: 'Comfort toy or blanket', order: TECH, count: c => kidIf(c, 'toddler', true) },
+  // still on bottles: a few to rotate while one is washed; otherwise one cup
+  { id: 'k-td-cup', name: 'Sippy cups or bottles', order: TECH,
+    count: c => kidAge(c, 'toddler') ? (ruleIs(c, 'kd_feeding', 'yes') ? 3 : 1) : 0 },
+  { id: 'k-td-spare', name: 'Spare outfit for the day bag', order: TECH, count: c => kidIf(c, 'toddler', true) },
+  { id: 'k-td-toothbrush', name: 'Toothbrush', order: CLOTHES, kit: 'toiletry', count: c => kidIf(c, 'toddler', true) },
+  { id: 'k-td-wash', name: "Kids' wash", order: CLOTHES, kit: 'toiletry', count: c => kidIf(c, 'toddler', true) },
+  { id: 'k-td-diaper-cream', name: 'Diaper rash cream', order: CLOTHES, kit: 'toiletry',
+    count: c => kidIf(c, 'toddler', kidDiapers(c)) },
+  { id: 'k-td-hairbrush', name: 'Hairbrush', order: CLOTHES, kit: 'toiletry', count: c => kidIf(c, 'toddler', true) },
+  // child (4-12)
+  { id: 'k-ch-shirts', name: 'Tops', order: CLOTHES, multi: true, count: c => kidN(c, 'child', kidDays(c)) },
+  { id: 'k-ch-bottoms', name: 'Pants or shorts', order: CLOTHES, multi: true, count: c => kidN(c, 'child', kidBottoms(c)) },
+  { id: 'k-ch-spare', name: 'Spare outfit for the day bag', order: TECH, count: c => kidIf(c, 'child', true) },
+  { id: 'k-ch-underwear', name: 'Underwear', order: CLOTHES, multi: true, count: c => kidN(c, 'child', kidDays(c) + 1) },
+  { id: 'k-ch-socks', name: 'Socks', order: CLOTHES, multi: true, count: c => kidN(c, 'child', kidDays(c)) },
+  { id: 'k-ch-pajamas', name: 'Pajamas', order: CLOTHES, multi: true, count: c => kidN(c, 'child', kidSleep(c)) },
+  { id: 'k-ch-shoes', name: 'Everyday shoes', order: CLOTHES, count: c => kidIf(c, 'child', true) },
+  { id: 'k-ch-nice-outfit', name: 'One nicer outfit', order: CLOTHES, count: c => kidIf(c, 'child', kidDressy(c)) },
+  { id: 'k-ch-jacket', name: 'Warm jacket', order: CLOTHES, count: c => kidIf(c, 'child', hasWx(c, 'cold')) },
+  { id: 'k-ch-hat-gloves', name: 'Warm hat and gloves', order: CLOTHES, count: c => kidIf(c, 'child', hasWx(c, 'cold')) },
+  { id: 'k-ch-sun-hat', name: 'Sun hat', order: CLOTHES, count: c => kidIf(c, 'child', kidSun(c)) },
+  { id: 'k-ch-rain', name: 'Rain jacket', order: CLOTHES, count: c => kidIf(c, 'child', hasWx(c, 'rain')) },
+  { id: 'k-ch-bottle', name: 'Water bottle', order: TECH, count: c => kidIf(c, 'child', true) },
+  { id: 'k-ch-comfort', name: 'Comfort toy', order: TECH, count: c => kidIf(c, 'child', true) },
+  { id: 'k-ch-entertain', name: 'Books, games or coloring', order: TECH, count: c => kidIf(c, 'child', true) },
+  { id: 'k-ch-toothbrush', name: 'Toothbrush', order: CLOTHES, kit: 'toiletry', count: c => kidIf(c, 'child', true) },
+  { id: 'k-ch-hairbrush', name: 'Hairbrush or comb', order: CLOTHES, kit: 'toiletry', count: c => kidIf(c, 'child', true) },
+  { id: 'k-ch-bath', name: "Kids' shampoo and body wash", order: CLOTHES, kit: 'toiletry',
+    count: c => kidIf(c, 'child', true) },
+  // teen (13-17): close to the adult shape
+  { id: 'k-tn-shirts', name: 'Tops', order: CLOTHES, multi: true, count: c => kidN(c, 'teen', kidDays(c)) },
+  { id: 'k-tn-bottoms', name: 'Pants or shorts', order: CLOTHES, multi: true, count: c => kidN(c, 'teen', kidBottoms(c)) },
+  { id: 'k-tn-underwear', name: 'Underwear', order: CLOTHES, multi: true, count: c => kidN(c, 'teen', kidDays(c) + 1) },
+  { id: 'k-tn-socks', name: 'Socks', order: CLOTHES, multi: true, count: c => kidN(c, 'teen', kidDays(c)) },
+  { id: 'k-tn-pajamas', name: 'Sleepwear', order: CLOTHES, count: c => kidIf(c, 'teen', true) },
+  { id: 'k-tn-shoes', name: 'Everyday shoes', order: CLOTHES, count: c => kidIf(c, 'teen', true) },
+  { id: 'k-tn-nice-outfit', name: 'One nicer outfit', order: CLOTHES, count: c => kidIf(c, 'teen', kidDressy(c)) },
+  { id: 'k-tn-jacket', name: 'Warm jacket', order: CLOTHES, count: c => kidIf(c, 'teen', hasWx(c, 'cold')) },
+  { id: 'k-tn-hat-gloves', name: 'Warm hat and gloves', order: CLOTHES, count: c => kidIf(c, 'teen', hasWx(c, 'cold')) },
+  { id: 'k-tn-sun-hat', name: 'Sun hat or cap', order: CLOTHES, count: c => kidIf(c, 'teen', kidSun(c)) },
+  { id: 'k-tn-rain', name: 'Rain jacket', order: CLOTHES, count: c => kidIf(c, 'teen', hasWx(c, 'rain')) },
+  { id: 'k-tn-phone', name: 'Phone and charger', order: TECH, count: c => kidIf(c, 'teen', true) },
+  { id: 'k-tn-portable-charger', name: 'Portable charger', order: TECH, count: c => kidIf(c, 'teen', true) },
+  { id: 'k-tn-headphones', name: 'Headphones', order: TECH, count: c => kidIf(c, 'teen', true) },
+  { id: 'k-tn-toothbrush', name: 'Toothbrush', order: CLOTHES, kit: 'toiletry', count: c => kidIf(c, 'teen', true) },
+  { id: 'k-tn-deodorant', name: 'Deodorant', order: CLOTHES, kit: 'toiletry', count: c => kidIf(c, 'teen', true) },
+  { id: 'k-tn-hairbrush', name: 'Hairbrush or comb', order: CLOTHES, kit: 'toiletry', count: c => kidIf(c, 'teen', true) },
+  { id: 'k-tn-wash', name: 'Face wash and body wash', order: CLOTHES, kit: 'toiletry', count: c => kidIf(c, 'teen', true) },
+  // shared by the family (SHARED_IDS): counted on each kid's c, shown once on the Shared tab (largest count wins).
+  // First aid rows are never kit: 'meds' (the owner's alone).
+  { id: 'k-sh-wipes', name: 'Baby wipes (packs)', order: TECH, consumable: true,
+    count: c => kidAge(c, 'baby', 'toddler') ? (c.nights >= 4 ? 2 : 1) : 0 },
+  { id: 'k-sh-firstaid', name: "Kids' first-aid pouch (bandages, tweezers, thermometer)", order: TECH,
+    count: c => yes(kidAge(c, 'baby', 'toddler', 'child', 'teen')) },
+  { id: 'k-sh-ointment', name: 'All-purpose skin ointment and lip balm', order: TECH,
     count: c => yes(kidAge(c, 'baby', 'toddler', 'child')) },
-  sameRule('warm-jacket'),
-  sameRule('toiletries'),
-  Object.assign({}, sameRule('toothbrush'), { count: c => yes(!kidAge(c, 'baby')) }),
-  Object.assign({}, sameRule('toothpaste'), { count: c => yes(!kidAge(c, 'baby')) }),
-  sameRule('snacks'),
-  Object.assign({}, herRule('phone-charger'), { count: c => yes(kidAge(c, 'teen')) }),
+  { id: 'k-sh-laundry', name: 'Spare plastic bags for wet or dirty clothes', order: CLOTHES,
+    count: c => yes(kidAge(c, 'baby', 'toddler', 'child', 'teen')) },
+  { id: 'k-sh-diaper-bag', name: 'Diaper bag or day bag', order: TECH, count: c => yes(kidDiapers(c)) },
 ];
 // Amendment 7 (I3): base-list rows a family packs once. With a party they leave every personal tab and show once on
-// the Shared tab, counted as the largest rule count among the tabs. Chat K2 adds kid rows.
-const SHARED_IDS = ['toothpaste', 'snacks'];
+// the Shared tab, counted as the largest rule count among the tabs. Chat K2 added the kids' shared rows.
+const SHARED_IDS = ['toothpaste', 'snacks', 'k-sh-wipes', 'k-sh-firstaid', 'k-sh-ointment', 'k-sh-laundry',
+  'k-sh-diaper-bag'];
 // Amendment 6, made per person in Amendment 7 (I2): who a tab's list is for, read once per build. No tab (or 'me') is
 // the owner: { her, me } as before, from the device profile and the About-you answers that count (q_me()), read live on
 // purpose, so an answer given from a trip applies to it. A person on the trip gives { her, kid, age, me } from the

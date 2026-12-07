@@ -1944,6 +1944,200 @@ test('checklist has a Repack button that opens the repack screen', async ({ page
   await page.locator('.back').click();
   eq(await page.evaluate(() => state.view.name), 'trip');
 });
+// ---- Amendment 7, people screens (chat P2). Made-up names only; ids every table keeps (socks, toothpaste, snacks).
+const ps_ADD = async (page, name, kind, age) => {
+  await page.click('[data-act="personOpen"]:not([data-id])');
+  await page.fill('#ps-name', name);
+  await page.click('[data-act="personKind"][data-arg="' + kind + '"]');
+  if (age) await page.click('[data-act="personAge"][data-arg="' + age + '"]');
+};
+// two saved people (an adult and a toddler) and a Both trip with them on it, made through the screens' helpers
+const ps_FAMILY = `cal => {
+  const a = personAdd({ name: 'Test Adult', kind: 'him' }), k = personAdd({ name: 'Test Kid', kind: 'kid', age: 'toddler' });
+  const t = __trip(Object.assign({}, cal, { tripType: 'both' }));
+  applyDraftParty(t, [a.id, k.id], null);
+  update();
+  return { trip: t.id, adult: a.id, kid: k.id };
+}`;
+
+test('ps: Settings adds, edits and removes people (a kid\'s band and questions)', async ({ page }) => {
+  await page.click('[data-act="openSettings"]');
+  await ps_ADD(page, 'Test Kid', 'kid', 'toddler');
+  eq((await page.locator('.ps-form .label').allTextContents()).filter(t => t.includes('Optional')).length, 4,
+    'a toddler sees all four kid questions, each optional');
+  await page.click('[data-act="personKd"][data-id="kd_naps"][data-arg="yes"]');
+  await page.click('[data-act="personKd"][data-id="kd_diapers"][data-arg="no"]');
+  await page.click('[data-act="personKd"][data-id="kd_diapers"][data-arg="no"]');   // tapped again: cleared
+  await page.click('[data-act="personSave"]');
+  let r = await page.evaluate(() => ({ view: state.view.name, people: state.people.map(p => ({ name: p.name, kind: p.kind,
+    age: p.age, me: p.me })), text: document.querySelector('.ps-people').textContent }));
+  eq(r.view, 'settings');
+  eq(r.people, [{ name: 'Test Kid', kind: 'kid', age: 'toddler', me: { kd_naps: 'yes' } }]);
+  assert(r.text.includes('Test Kid') && r.text.includes('Toddler (1–3)'), 'listed with the band');
+  // edit: a child band keeps only that band's questions (the car seat)
+  await page.click('[data-act="personOpen"][data-id]');
+  await page.click('[data-act="personAge"][data-arg="child"]');
+  eq(await page.locator('[data-act="personKd"][data-id="kd_naps"]').count(), 0, 'no naps question for a child');
+  await page.click('[data-act="personKd"][data-id="kd_carseat"][data-arg="unsure"]');
+  await page.fill('#ps-name', 'Kid Two');
+  await page.click('[data-act="personSave"]');
+  eq(await page.evaluate(() => state.people.map(p => [p.name, p.age, p.me])), [['Kid Two', 'child', { kd_carseat: 'unsure' }]]);
+  // an empty name doesn't save
+  await page.click('[data-act="personOpen"]:not([data-id])');
+  await page.click('[data-act="personSave"]');
+  eq(await page.evaluate(() => [state.view.name, state.people.length]), ['person', 1]);
+  assert((await textOf(page, '.ps-form')).includes('Add a first name.'));
+  await page.click('[data-act="personCancel"]');
+  eq(await page.evaluate(() => state.view.name), 'settings');
+});
+
+test('ps: a Women\'s person answers About them, without nursing, on their own record', async ({ page }) => {
+  await page.click('[data-act="openSettings"]');
+  await ps_ADD(page, 'Test Adult', 'her');
+  await page.click('[data-act="personSave"]');
+  const r = await page.evaluate(() => ({ view: state.view.name, n: ay_qs(ay_person()).map(x => x.key),
+    title: document.querySelector('.top h1').textContent }));
+  eq([r.view, r.title], ['aboutYou', 'About Test Adult']);
+  assert(!r.n.includes('me_nursing') && r.n.length === 9, 'nine questions, no nursing');
+  await page.click('[data-act="ayPick"][data-arg="glasses"]');
+  eq(await page.evaluate(() => [state.people[0].me, state.me, state.profile]), [{ me_vision: 'glasses' }, {}, null],
+    'the answer is the person\'s; the owner\'s About you and profile are untouched');
+  await page.click('[data-act="ayDone"]');
+  eq(await page.evaluate(() => state.view.name), 'settings');
+  await page.click('[data-act="personOpen"][data-id]');
+  assert((await textOf(page, '.ps-about')).includes('1 of 9 answered'), 'the form counts About them');
+  await page.click('[data-act="personAbout"]');
+  await page.click('[data-act="ayDone"]');
+  eq(await page.evaluate(() => state.view.name), 'person', 'back to the form it was opened from');
+});
+
+test('ps: Remove asks first and leaves trips as they were', async ({ page }) => {
+  const f = await page.evaluate(([cal, fam]) => { __today('2027-01-01'); return eval(fam)(cal); }, [CALIBRATION, ps_FAMILY]);
+  await page.evaluate(() => go('settings'));
+  await page.click('[data-act="personOpen"][data-id="' + f.kid + '"]');
+  await page.click('[data-act="personAsk"]');
+  const ask = await textOf(page, '.ps-confirm');
+  assert(ask.includes('Remove Test Kid') && ask.includes('keep their lists'), ask);
+  eq(await page.evaluate(() => state.people.length), 2, 'nothing removed yet');
+  await page.click('[data-act="personKeep"]');
+  await page.click('[data-act="personAsk"]');
+  await page.click('[data-act="personDelete"]');
+  eq(await page.evaluate(id => [state.view.name, state.people.length, partyOf(state.trips[0]).map(p => p.name),
+    state.people.some(p => p.id === id)], f.kid), ['settings', 1, ['Test Adult', 'Test Kid'], false]);
+});
+
+test('ps: Who\'s coming picks people into a new trip; Edit answers adds and drops them', async ({ page }) => {
+  const ids = await page.evaluate(() => [personAdd({ name: 'Test Adult', kind: 'him' }).id,
+    personAdd({ name: 'Test Kid', kind: 'kid', age: 'baby' }).id]);
+  await page.evaluate(() => render());
+  await page.click('[data-act="newTrip"]');
+  eq(await page.locator('[data-act="draftParty"]').allTextContents(), ['Test Adult', 'Test Kid']);
+  assert((await textOf(page, '.ps-party')).includes('Just you'));
+  await page.click('[data-act="draftParty"][data-id="' + ids[1] + '"]');
+  await page.click('[data-act="makeList"]');
+  eq(await page.evaluate(() => partyOf(state.trips[0]).map(p => [p.name, p.age])), [['Test Kid', 'baby']]);
+  await page.click('[data-act="editAnswers"]');
+  eq(await page.locator('[data-act="draftParty"][aria-pressed="true"]').allTextContents(), ['Test Kid']);
+  await page.click('[data-act="draftParty"][data-id="' + ids[0] + '"]');
+  await page.click('[data-act="draftParty"][data-id="' + ids[1] + '"]');
+  await page.click('[data-act="makeList"]');
+  eq(await page.evaluate(() => [state.trips.length, partyOf(state.trips[0]).map(p => p.name)]), [1, ['Test Adult']]);
+  // Add someone from the draft comes back with them picked
+  await page.click('[data-act="editAnswers"]');
+  await page.click('[data-act="personNewDraft"]');
+  await page.fill('#ps-name', 'Test Teen');
+  await page.click('[data-act="personKind"][data-arg="kid"]');
+  await page.click('[data-act="personAge"][data-arg="teen"]');
+  await page.click('[data-act="personSave"]');
+  eq(await page.evaluate(() => state.view.name), 'newTrip');
+  eq(await page.locator('[data-act="draftParty"][aria-pressed="true"]').allTextContents(), ['Test Adult', 'Test Teen']);
+  // a Women's person added from the draft answers About them, then returns to the draft
+  await page.click('[data-act="personNewDraft"]');
+  await page.fill('#ps-name', 'Test Her');
+  await page.click('[data-act="personKind"][data-arg="her"]');
+  await page.click('[data-act="personSave"]');
+  eq(await page.evaluate(() => state.view.name), 'aboutYou');
+  await page.click('[data-act="ayDone"]');
+  eq(await page.evaluate(() => [state.view.name, state.draft.party.length]), ['newTrip', 3]);
+});
+
+test('ps: "From your last trips" builds the draft with its party', async ({ page }) => {
+  const r = await page.evaluate(cal => {
+    const t = __trip(cal);
+    t.notes.unneeded.push({ itemId: 'toothpaste', handled: false });
+    const k = personAdd({ name: 'Test Kid', kind: 'kid', age: 'child' });
+    state.draft = makeDraft({});
+    const alone = suggestionsC(state.draft).skip.map(s => s.id);
+    state.draft.party = [k.id];
+    return { alone, family: suggestionsC(state.draft).skip.map(s => s.id), people: state.people.length,
+      trips: state.trips.map(x => partyOf(x).length) };
+  }, CALIBRATION);
+  eq(r.alone, ['toothpaste'], 'alone, toothpaste is on your list');
+  eq(r.family, [], 'with a party it is on Shared, so not offered');
+  eq(r.trips, [0], 'building the draft touches no trip');
+});
+
+test('ps: the tab bar shows only with a party, switches tabs, and ticks stay on their tab', async ({ page }) => {
+  await page.evaluate(cal => __trip(cal), CALIBRATION);
+  eq(await page.locator('.ps-tabs').count(), 0, 'no tab bar without a party');
+  const f = await page.evaluate(([cal, fam]) => eval(fam)(cal), [CALIBRATION, ps_FAMILY]);
+  eq(await page.locator('.ps-tabs [role="tab"]').allTextContents(), ['You', 'Test Adult', 'Test Kid', 'Shared']);
+  eq(await page.locator('.ps-tabs [aria-selected="true"]').textContent(), 'You');
+  await page.click('[data-act="psTab"][data-arg="' + f.adult + '"]');
+  eq(await page.evaluate(() => state.view.tab), f.adult);
+  await page.click('[data-act="tick"][data-id="socks"]');
+  const r = await page.evaluate(id => { const t = state.trips[0]; return [t.packed.socks, partyMember(t, id).packed.socks > 0]; }, f.adult);
+  eq(r, [undefined, true], 'the adult\'s socks, not yours');
+  await page.click('[data-act="psTab"][data-arg="shared"]');
+  assert((await textOf(page, '.trip-head .sum')).includes('Shared'), 'the Shared tab');
+  await page.click('[data-act="tick"][data-id="snacks"]');
+  await page.click('[data-act="psTab"][data-arg="me"]');
+  eq(await page.locator('[data-act="tick"][data-id="socks"]').getAttribute('aria-pressed'), 'false');
+  eq(await page.locator('[data-act="tick"][data-id="snacks"]').count(), 0, 'snacks live on Shared');
+  eq(await page.evaluate(() => state.view.tab), undefined, 'You is no tab');
+  // the trip card sums every tab
+  const p = await page.evaluate(() => { const t = state.trips[0];
+    return [tripProgress(t), tripTabs(t).map(x => tripProgress(t, null, x))]; });
+  eq(p[0].done, 2);
+  eq(p[0].total, p[1].reduce((s, x) => s + x.total, 0));
+  await page.click('[data-act="goHome"]');
+  assert((await page.locator('.trip-card').first().textContent()).includes('2 of ' + p[0].total + ' packed'));
+});
+
+test('ps: the adult card writes that person\'s answers; a kid gets no card', async ({ page }) => {
+  const f = await page.evaluate(([cal, fam]) => eval(fam)(cal), [CALIBRATION, ps_FAMILY]);
+  eq(await page.locator('.ps-card').count(), 0, 'no card on You');
+  await page.click('[data-act="psTab"][data-arg="' + f.kid + '"]');
+  eq(await page.locator('.ps-card').count(), 0, 'no card for a kid');
+  await page.click('[data-act="psTab"][data-arg="' + f.adult + '"]');
+  for (let i = 0; i < 2; i++) await page.click('[data-act="psStep"][data-id="workDays"][data-arg="1"]');
+  await page.click('[data-act="psStep"][data-id="workoutsThere"][data-arg="1"]');
+  await page.click('[data-act="psLeave"][data-arg="yes"]');
+  const r = await page.evaluate(id => { const t = state.trips[0];
+    return { m: partyMember(t, id).answers, owner: [t.answers.workDays, t.answers.workoutsThere],
+      ids: listItems(buildList(t, id)).map(i => i.id), title: buildList(t, id).groups[0].title }; }, f.adult);
+  eq([r.m.workDays, r.m.workoutsThere, r.m.leaveDayWorkout], [2, 1, true]);
+  eq(r.owner, [3, 3], 'your answers stay');
+  assert(r.ids.includes('men-work-shirts') && r.ids.includes('gym-shirts'), 'their list follows');
+  eq(r.title, 'Pack after the gym');
+  // Leisure: no work-days row
+  await page.evaluate(() => { state.trips[0].answers.tripType = 'leisure'; render(); });
+  eq(await page.locator('[data-act="psStep"][data-id="workDays"]').count(), 0);
+});
+
+test('ps: removing someone from a trip asks first', async ({ page }) => {
+  const f = await page.evaluate(([cal, fam]) => eval(fam)(cal), [CALIBRATION, ps_FAMILY]);
+  await page.click('[data-act="psTab"][data-arg="' + f.kid + '"]');
+  await page.click('[data-act="psRemoveAsk"]');
+  assert((await textOf(page, '.ps-confirm')).includes('Remove Test Kid from this trip?'));
+  await page.click('[data-act="psRemoveKeep"]');
+  eq(await page.evaluate(() => partyOf(state.trips[0]).length), 2);
+  await page.click('[data-act="psRemoveAsk"]');
+  await page.click('[data-act="psRemoveGo"]');
+  eq(await page.evaluate(() => [partyOf(state.trips[0]).map(p => p.name), curTab(state.trips[0]), state.people.length]),
+    [['Test Adult'], 'me', 2], 'gone from this trip only; still saved');
+  eq(await page.locator('.ps-tabs [role="tab"]').allTextContents(), ['You', 'Test Adult', 'Shared']);
+});
 //
 //
 //

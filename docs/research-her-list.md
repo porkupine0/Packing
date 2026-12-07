@@ -183,3 +183,107 @@ One line each: what an answer changes on her list (a base count, a new item, or 
 | downtime | read → `book`; watch → `downloaded-shows`; games → `playing-cards` (all exist); no profile difference |
 
 Only a few of these are real profile differences. The rest simply confirm that her profile shares the existing catalog.
+
+## C. New questions
+
+15 questions: 10 are **about her** (answer once, apply to every trip; asked in her profile setup and editable in
+Settings) and 5 are **about this trip**. Key prefix: `me_` (about her), `t_` (this trip). An unanswered question
+unlocks nothing and counts as unknown, same as the existing quiz. Every one-choice question has a neutral option.
+Where an answer changes a base count (`t_workwear`, `t_heels`, `t_occasion`) it should be a core trip answer or be
+readable by `RULES` counts (see G, decision 3), because today only `c.a` reaches a rule's count.
+
+### C1. The questions
+
+**About her (profile, once)**
+
+| key | text | kind | options (key: label) | shown | unlocks |
+|---|---|---|---|---|---|
+| `me_vision` | Glasses or contacts? | one | `none`: Neither · `glasses`: Glasses · `contacts`: Contacts · `both`: Both | always (profile) | glasses → `glasses`; contacts → `contacts` (`mornings + 1`), `contact-solution`, `lens-case`, `spare-glasses` (contacts only); both → all of these |
+| `me_hair_tools` | Hair tools you bring? | multi, `only: ['none']` | `dryer`: Hair dryer · `straight`: Flat iron · `curl`: Curling iron or wand · `none`: None | always (profile) | dryer → `hair-dryer` (skipped on a hotel stay, which has one); straight → `flat-iron`; curl → `curling-iron`; any heat tool → `heat-protectant`. Abroad: D `dual-voltage-check` |
+| `me_hair_care` | Hair care on trips? | multi, `only: ['none']` | `shampoo`: My own shampoo and conditioner · `style`: Styling products · `leavein`: Leave-in or oil · `long`: Long or thick hair · `none`: Hotel products are fine | always (profile) | `shampoo-conditioner`; `hair-styling`; `leave-in`; long → `wide-tooth-comb`, `claw-clips` |
+| `me_makeup` | Makeup on trips? | one | `none`: None · `light`: A few basics · `full`: Full routine | always (profile) | light, full → `makeup-bag`, `makeup-remover`, `touch-up-kit`; full → `makeup-brushes` |
+| `me_skin` | Skincare routine? | one | `basic`: Basic (wash and moisturize) · `full`: Several steps | always (profile) | basic → base `face-wash` and `face-moisturizer` only; full → `skin-serum`, `eye-cream`, `night-moisturizer` |
+| `me_skin_needs` | Anything your skin needs? | multi, `only: ['none']` | `dry`: Dry skin · `breakouts`: Breakouts · `sensitive`: Sensitive skin · `none`: No | always (profile) | dry → `hand-cream`; breakouts → `spot-patches`; sensitive → `gentle-wipes`. Over-the-counter and generic only, never a prescription product |
+| `me_sun` | Sun protection habits? | multi, `only: ['none']` | `face`: Sunscreen on my face every day · `burns`: I burn easily · `none`: Neither | always (profile) | face → `face-sunscreen` (every trip); burns → `sun-hat` (every trip), `uv-shirt` and `lip-spf` suggestions (D). Reference: dermatology guidance, SPF 30 or higher, broad spectrum, water resistant, reapply about every two hours outdoors |
+| `me_nails` | Nails? | one | `bare`: Natural, no care · `polish`: Polish or gel · `press`: Press-ons or extensions | always (profile) | polish → `nail-kit`; press → `press-on-kit` |
+| `me_jewelry` | Jewelry on trips? | one | `none`: None · `everyday`: A few everyday pieces · `dressy`: Everyday and dressy | always (profile) | everyday or dressy → `jewelry-pouch`; dressy → `dressy-jewelry` (on a dress night or occasion) |
+| `me_nursing` | Nursing or pumping? | one | `none`: No · `pump`: Pumping · `nurse`: Nursing | **profile settings only** (never in a trip quiz); optional | pump → `breast-pump`, `pump-parts`, `milk-bags`, `pump-power`; nurse → `nursing-pads`, `nursing-cover`. Optional: skipping unlocks nothing. Stays on the phone |
+
+**About this trip**
+
+| key | text | kind | options | shown | unlocks |
+|---|---|---|---|---|---|
+| `t_workwear` | What do you wear to work there? | one | `casual`: Casual (jeans are fine) · `bizcasual`: Business casual · `suit`: Business formal · `uniform`: Uniform or branded top | `c.work` | `bizcasual` is the neutral and equals the base counts. casual → `blazer` 0 unless a Business night, `work-bottoms` 1; suit → `blazer` 1, `tights` 1, `dressy-shoes` 1; uniform → `work-tops` 0, `work-bottoms` 0, `uniform-tops` = `workDays` |
+| `t_heels` | Dressy shoes? | one | `heels`: Heels · `flats`: Flats or low heel · `none`: None, my walking shoes | `dressy-shoes` count > 0 | heels → `foldable-shoes` (change into after), `heel-grips`; flats → name becomes "Dressy flats"; none → `dressy-shoes` 0. Existing `blister-pads` also suggested for heels |
+| `t_occasion` | Anything dressy planned? | multi, `only: ['none']` | `cocktail`: Cocktail or semi-formal · `gown`: Formal gown or black tie · `none`: No | always | cocktail → `cocktail-dress`, `evening-bag`; gown → `formal-gown`, `garment-bag`, `evening-bag`; either one makes `dress-up-outfit` 0 so she does not get two dresses |
+| `t_underlayers` | Under the dress? | multi, `only: ['none']` | `strapless`: Strapless or backless bra · `slip`: Slip or shapewear · `none`: Nothing special | a dress item is on the list (`dress-up-outfit`, `cocktail-dress`, `formal-gown`) or `event` is wedding or party | strapless → `strapless-bra`; slip → `shapewear-slip`; D adds `fashion-tape` |
+| `t_period` | Plan for a period? | one | `likely`: Likely on the trip · `maybe`: Could start, be ready · `no`: Not expected | always, **last question**, optional | likely → `period-products`, `period-underwear`, `period-purse-kit`, `heat-patch`, and the existing `pain-reliever` suggestion; maybe → the same except `heat-patch`, with a "backup" label on `period-products`; no → nothing. Unanswered = skipped = nothing. **Sensitive: see C3** |
+
+### C2. Items the questions unlock (rule rows for her profile)
+
+All count 1 unless stated; `kit` rows show in the Toiletry bag group; "TECH" rows go with her purse and backpack.
+
+| id | name | bag / kit | unlocked by |
+|---|---|---|---|
+| contact-solution | Contact lens solution (3.4 oz) | toiletry | `me_vision` contacts or both |
+| lens-case | Lens case | toiletry | same |
+| spare-glasses | Backup glasses | toiletry | `me_vision` contacts |
+| hair-dryer | Hair dryer | CLOTHES | `me_hair_tools` dryer and not a hotel stay |
+| flat-iron | Flat iron | CLOTHES | `me_hair_tools` straight |
+| curling-iron | Curling iron or wand | CLOTHES | `me_hair_tools` curl |
+| heat-protectant | Heat protectant spray | toiletry | any heat tool |
+| shampoo-conditioner | Shampoo and conditioner (travel size) | toiletry | `me_hair_care` shampoo |
+| hair-styling | Styling products | toiletry | `me_hair_care` style |
+| leave-in | Leave-in conditioner or hair oil | toiletry | `me_hair_care` leavein |
+| wide-tooth-comb | Wide-tooth comb | toiletry | `me_hair_care` long |
+| claw-clips | Claw clips and spare hair ties | toiletry | `me_hair_care` long |
+| makeup-bag | Makeup bag | toiletry | `me_makeup` light or full |
+| makeup-remover | Makeup remover wipes or balm | toiletry | same |
+| makeup-brushes | Makeup brushes or sponge | toiletry | `me_makeup` full |
+| touch-up-kit | Touch-up kit for your purse (lip color, powder, mirror) | TECH | `me_makeup` light or full |
+| skin-serum | Face serum | toiletry | `me_skin` full |
+| eye-cream | Eye cream | toiletry | `me_skin` full |
+| night-moisturizer | Night moisturizer or mask | toiletry | `me_skin` full |
+| hand-cream | Hand cream | toiletry | `me_skin_needs` dry (also D: flight, cold, altitude) |
+| spot-patches | Spot patches (over the counter) | toiletry | `me_skin_needs` breakouts |
+| gentle-wipes | Gentle fragrance-free wipes | toiletry | `me_skin_needs` sensitive |
+| face-sunscreen | Face sunscreen (SPF 30 or higher) | toiletry | `me_sun` face |
+| nail-kit | Nail kit (file, polish remover wipes, touch-up color) | toiletry | `me_nails` polish |
+| press-on-kit | Spare press-ons and glue | toiletry | `me_nails` press |
+| jewelry-pouch | Jewelry pouch | TECH | `me_jewelry` everyday or dressy |
+| dressy-jewelry | Dressy earrings and necklace | TECH | `me_jewelry` dressy and (dress night or `t_occasion`) |
+| breast-pump | Breast pump | TECH | `me_nursing` pump |
+| pump-parts | Spare pump parts and cleaning wipes | TECH | same |
+| milk-bags | Milk storage bags and a small cooler bag | TECH | same |
+| pump-power | Pump charger or batteries | TECH | same |
+| nursing-pads | Nursing pads | toiletry | `me_nursing` nurse |
+| nursing-cover | Nursing cover or wrap | TECH | same |
+| uniform-tops | Uniform or branded tops | CLOTHES, count `workDays` multi | `t_workwear` uniform |
+| foldable-shoes | Foldable flats or comfortable shoes to change into | CLOTHES | `t_heels` heels |
+| heel-grips | Heel grips or cushions | CLOTHES | `t_heels` heels |
+| cocktail-dress | Cocktail dress or dressy jumpsuit | CLOTHES | `t_occasion` cocktail |
+| formal-gown | Formal gown | CLOTHES | `t_occasion` gown |
+| evening-bag | Clutch or evening bag | TECH | `t_occasion` cocktail or gown |
+| garment-bag | Garment bag or dress cover | CLOTHES | `t_occasion` gown |
+| strapless-bra | Strapless or backless bra | CLOTHES | `t_underlayers` strapless |
+| shapewear-slip | Slip or shapewear | CLOTHES | `t_underlayers` slip |
+| period-products | Period products (trip plus 2 spare days; "backup supply" on maybe) | toiletry | `t_period` likely or maybe |
+| period-underwear | Spare or period underwear | CLOTHES | same |
+| period-purse-kit | A few period products in your purse | TECH | same |
+| heat-patch | Heating patch (adhesive, over the counter) | meds kit | `t_period` likely |
+
+That is 45 rule rows unlocked by the 15 questions. Each of the 15 unlocks at least one row.
+
+### C3. Notes on the sensitive questions
+
+- `t_period` and `me_nursing` are optional. An unanswered one is simply absent (unknown), `no` and `none` are the neutral
+  options, and nothing is added for them. They never appear in the "k of N answered" count as an unanswered nag: the
+  count should skip them (decision for the build).
+- Answers stay on the phone only: the app already stores quiz answers in `trip.quiz` in `localStorage`, and the repo
+  and tests never contain them. Tests use made-up neutral names.
+- **Copying a trip** (B) carries `quiz`. The period answer should not be copied to a new trip (decision 6 in G), because a
+  copied "likely" would be wrong or intrusive next time.
+- Item rows are plain wording: "Period products", never "your medicine". The only meds-kit row is `heat-patch`, an
+  over-the-counter adhesive warmer. The existing `pain-reliever` suggestion stays generic ("Pain reliever (ibuprofen or
+  naproxen)"). No row names a dose or schedule.
+- The wording of both questions is deliberately plain ("Plan for a period?", "Nursing or pumping?").

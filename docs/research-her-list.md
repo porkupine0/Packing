@@ -137,14 +137,14 @@ Everything here uses answers the app already collects, so it needs no new questi
 | **Purpose** Both | work items on for the work days; `casual-tops` covers the non-work days (`ld`) |
 | **Dress nights** casual | nothing extra; casual tops and walking shoes cover it |
 | **Dress nights** business casual | `dress-up-outfit` 1, `dressy-shoes` 1; `tights` 1 only when cold |
-| **Dress nights** business | all of the above plus `blazer` 1 and `tights` 1; suggestions: `spare-tights`, `wrinkle-spray`, `lint-roller`, `travel-steamer` (D) |
+| **Dress nights** business | all of the above plus `blazer` 1 and `tights` 1; suggestions: `spare-tights`, `clear-polish`, `wrinkle-spray` (D), `lint-roller`, `travel-steamer` (exist) |
 | **Work days** | `work-tops` = `ceil(0.75 × workDays)`, `work-bottoms` = `min(3, ceil(workDays / 2))`, `casual-tops` evening share (`ld`) |
-| **Workouts there** | `gym-shirts`, `gym-shorts` and `sports-bra` = `workoutsThere`; `gym-shoes` 1; socks and underwear grow as today. Suggestions when > 0 and a work day or event follows: `dry-shampoo`, `shower-shoes`, `sweat-wipes` (D) |
+| **Workouts there** | `gym-shirts`, `gym-shorts` and `sports-bra` = `workoutsThere`; `gym-shoes` 1; socks and underwear grow as today. Suggestions when > 0 and a work day follows: `dry-shampoo`, `shower-shoes`, `deodorant-wipes` (D) |
 | **Leave-day workout** | unchanged: the toiletry bag stays in the pack-last group ("Pack after the gym") |
 | **Weather cold** | `warm-jacket`, `gloves` (shared), `boots` 1, `tights` 1 on a dress night; suggestions exist (`scarf`, `warm-hat`, `thermal-layer`, `lip-balm`); add `hand-cream` (D) |
 | **Weather rain** | `umbrella` (shared); suggestions: `rain-jacket` (exists), `anti-frizz-serum`, `water-shoes-or-boots`, `shoe-bag` (D) |
 | **Weather hot** | `sunglasses` (shared), `sandals` 1, `sun-hat` 1; suggestions: `deodorant-wipes`, `cooling-towel` (exists), `hair-clips` (D); shorts or skirt pair via `casual-bottoms` (needs `ld >= 2`) |
-| **Transport fly** | `liquids-bag` (shared, only without a checked bag); `purse` is the personal item; D adds `decant-bottles`, `luggage-tracker`; her makeup and skincare creams count as liquids at security, which is why the quart bag matters more on her list (see G, TSA sources) |
+| **Transport fly** | `liquids-bag` (shared, only without a checked bag); `purse` is the personal item; D adds `decant-bottles`, `luggage-tracker` (with a checked bag), `carryon-change`; her makeup and skincare creams count as liquids at security, which is why the quart bag matters more on her list (see G, TSA sources) |
 | **Transport drive** | no base change; the exists-already entries `car-charger`, `phone-mount` apply |
 | **Bags** | purse is TECH (stays with her); hair tools, shoes and clothes go CLOTHES (checked first). With a checked bag the quart bag is 0 and everything liquid rides in the toiletry bag. Carry-on only: `hair-dryer`, `flat-iron`, `curling-iron` still count, D's `mini-hair-tools` hint suggests travel-size tools |
 
@@ -154,32 +154,32 @@ One line each: what an answer changes on her list (a base count, a new item, or 
 
 | question | answer → effect |
 |---|---|
-| intl | yes → `passport` (exists), `dual-voltage-check` (D: hair tools abroad), `no-fee-card` (exists) |
-| flight | long or redeye → `hydrating-mist`, `hand-cream`, `light-layer` is already base, `compression-socks` (exists), `heat-patch-flight` (D); redeye → `sleep-mask` via existing `earplugs-eye-mask` |
-| drive | long → `driving-comfort-shoes`... no new item; `snacks` is shared |
+| intl | yes → `passport`, `no-fee-card` (exist), `dual-voltage-check` (D, hair tools), `modest-cover` (D, city) |
+| flight | long or redeye → `hydrating-mist`, `hand-cream`, `heating-patch` (D), `compression-socks` (exists); `light-layer` is already base; redeye → `dry-shampoo` (D) and the existing `earplugs-eye-mask` |
+| drive | — (`snacks` is shared; the existing driving entries apply) |
 | around | transit → `crossbody-zip` (D) and `comfy-shoes` is already base; rental → none new; rideshare → — |
 | stay | hotel → `hair-dryer` is skipped (hotels usually have one; only a non-hotel stay or "friends/rental" adds it); friends → `host-gift` (exists), `slippers` (exists); rental → `hair-dryer` counts, `detergent-pods` (exists) |
 | pool | yes → `swimsuit` (exists, count from F), `cover-up` (exists), `shower-cap`, `swimsuit-bag` (D) |
-| work | conference → `comfy-shoes` is base, `blister-pads` (exists), `lanyard-clip` (D); present → `blazer` forced to 1, `clicker`, `slides-usb` (exist); clients → `dressy-jewelry` suggestion (D), `touch-up-kit` already from `me_makeup`; site → `work-boots`, `safety-glasses` (exist), `hair-ties` already base; office → — |
+| work | conference → `blister-pads` (exists), `lanyard-clip` (D); `comfy-shoes` is already base; present → `blazer` counts 1 even on a casual workwear answer, plus the existing `clicker`, `slides-usb`; clients → `dressy-jewelry` via `me_jewelry` dressy, `wrinkle-spray` (D); site → `work-boots`, `safety-glasses` (exist), `hair-ties` already base; office → — |
 | kind | visit → `host-gift`; vacation → opens `vacation`; event → opens `event` |
-| who | alone → `door-stop-alarm` (D, solo travel safety); partner → —; kids or baby → `big-tote` (D), existing kid entries; baby also lets `me_nursing` suggestions show |
-| event | wedding → `cocktail-dress` or `formal-gown` via `t_occasion`; suggestions `fashion-tape`, `wedding-gift` (exists); funeral → `dark-dress` (D, wording for her: exists as `funeral-outfit`); party → `party-gift`; show → `clear-bag` (exists) and `crossbody-zip` |
-| vacation | beach → section F; cruise → section F; city → `comfy-shoes` base, `crossbody-zip`; mountains → `warm-layer`, `blister-pads`; parks → `hiking-shoes`, `day-pack`, `sun-hat`; theme → `crossbody-zip`, `cooling-towel`, `rain-poncho` |
-| snow | ski, board, both → her suggestions: `women-ski-base-layers` is just the existing `thermal-layer`; add `sports-bra` count = `skidays` (she wears one per mountain day), `neck-warmer` (exists as `scarf`), `lip-spf` (D) |
+| who | alone → `door-stop-alarm`, `personal-alarm` (D, solo travel safety); partner → —; kids or baby → `big-tote` (D), existing kid entries; baby also lets `me_nursing` suggestions show |
+| event | wedding → `cocktail-dress` or `formal-gown` via `t_occasion`; suggestions `fashion-tape`, `wedding-gift` (exists); funeral → the existing `funeral-outfit`; party → `party-gift`; show → `clear-bag` (exists) and `crossbody-zip` |
+| vacation | beach → section F; cruise → section F; city → `comfy-shoes` base, `crossbody-zip`; mountains → `warm-layer`, `blister-pads`; parks → `hiking-shoes`, `day-pack`, `sun-hat`; theme → `crossbody-zip`, `cooling-towel`, `poncho` |
+| snow | ski, board or both → `sports-bra` count = `skidays` (one per mountain day, on top of workouts), `lip-spf` and `hand-cream` (D); the existing `thermal-layer`, `scarf`, `ski-socks` cover the rest |
 | skidays | scales `sports-bra` (as above) and the exist-already `ski-socks` |
 | skigear | own → — ; boots, rent, all → — (no profile difference) |
-| outdoors | hike → `sports-bra` +1, `hair-clips`, `blister-pads`; golf → `golf-skort` (D, optional wording); run → `sports-bra` +1, `running-belt` (exists); water → swimsuit and F's beach counts; game → `crossbody-zip`, `clear-bag`; snow → `thermal-layer`, `hand-cream`; none → — |
+| outdoors | hike → `hair-clips` (D), `blister-pads` (exists); golf → `golf-skort` (D); run → `running-belt` (exists); water → swimsuit and F's beach counts; game → `crossbody-zip`, `clear-bag`; snow → `thermal-layer`, `hand-cream`; none → — |
 | golf | own, rent → `golf-glove` and `golf-shoes` (exist); no profile change |
 | bugs | yes → `bug-spray` (exists); her addition: `anti-itch` (OTC, D) |
 | altitude | yes → `hydrating-mist`, `lip-balm` (exists), `hand-cream` (D); no → — |
-| fitness | gym → `shower-shoes`; run → `sports-bra`, `running-light`; class → `grip-socks` (exists), `sports-bra`; swim → `swimsuit-lap`, `goggles` (exists) |
-| drinks | once or most → `going-out-outfit` (exists), `foldable-flats` via `t_heels` heels, `hydration-packets`, `pain-reliever` (exist), `makeup-remover` (via `me_makeup`), `evening-bag` suggestion; most → `blister-pads` |
-| tz | some or big → `sleep-mask` (exists via `earplugs-eye-mask`), `hydrating-mist` |
-| sleep | light → `earplugs-eye-mask` (exists), `satin-sleep-cap` is D only if `me_hair_care` has `curl` or `long` (a "non-typical" idea: protects hair and cuts morning tangles) |
+| fitness | gym → `shower-shoes` (D); run → `running-light` (exists), `heating-patch` (D); class → `grip-socks` (exists), `shower-shoes`; swim → `swimsuit`, `goggles` (exist); `sports-bra` is already counted by `workoutsThere` |
+| drinks | once or most → `going-out-outfit` (exists), `foldable-shoes` via `t_heels` heels, `hydration-packets`, `pain-reliever` (exist), `makeup-remover` (via `me_makeup`), `evening-bag` suggestion; most → `blister-pads` |
+| tz | some or big → `earplugs-eye-mask` (exists), `hydrating-mist` |
+| sleep | light → `earplugs-eye-mask` (exists); `satin-sleep-cap` (D) is gated by `me_hair_care` (long or leavein), not by this answer |
 | health | stomach → `anti-diarrheal`, `antacid` (exist); allergies → `allergy-pills`, `eye-drops` (exist); motion → `motion-sickness` (exists) and `sea-bands` (F); none → — |
 | laundry | yes → `detergent-pods` (exists); no → `sink-wash` (exists), D `delicates-wash-bag` for 4+ nights |
 | photos | camera → existing; phone → `phone-tripod` exists; no profile difference |
-| home | gifts → `tote-bag` (exists); bottles → `bubble-wrap-sleeve` (D) |
+| home | gifts → `tote-bag` (exists); bottles → `bottle-sleeve` (D) |
 | downtime | read → `book`; watch → `downloaded-shows`; games → `playing-cards` (all exist); no profile difference |
 
 Only a few of these are real profile differences. The rest simply confirm that her profile shares the existing catalog.
@@ -421,7 +421,7 @@ Count rules: `beachDays` = `beachdays` answer (5 for "5 or more"), unanswered `m
 | beach-umbrella | Beach umbrella or pop-up shade | water | CLOTHES | `beachsetup: public` and `f_hot` or `fc.uv >= 6` | 1 |
 | beach-mat | Sand-proof beach mat | water | CLOTHES | `beachsetup: public` | **Non-typical:** a big sarong also works (`sarong`, D) |
 | cooler-bag | Cooler bag with ice packs | water | CLOTHES | `beachsetup: public` or `boat` | 1: drinks and fruit |
-| beach-bag | Beach bag (mesh or waterproof) | water | CLOTHES | `vacation: beach` or `f_swim` | 1; **(exists)** `tote-bag` also fits |
+| beach-bag | Beach bag (mesh or waterproof) | water | CLOTHES | `vacation: beach` or `f_swim` | 1; the existing `tote-bag` also fits (hide one by name if both are live) |
 | dry-bag | Dry bag | water | TECH | `beachact` paddle or surf, `beachsetup: boat`, cruise snorkel or boat | 1: keys, wallet and phone stay dry |
 | phone-pouch **(exists)** | Waterproof phone pouch | water | TECH | beach, cruise, `f_swim` | 1 |
 | snorkel-set | Snorkel mask and snorkel | water | CLOTHES | `beachact` snorkel, or cruise `excursions` snorkel | 1: rented sets are often mediocre (Lonely Planet), a mask that fits is worth the room |
@@ -437,7 +437,7 @@ Count rules: `beachDays` = `beachdays` answer (5 for "5 or more"), unanswered `m
 | anti-itch (D) | Anti-itch cream (over the counter) | health | meds kit | `bugs` or `f_bugs` | 1 |
 | carryon-change (D) | A change of clothes in your carry-on | forgot | CLOTHES | flying with a checked bag | 1 |
 
-34 beach rows (13 already in the catalog).
+33 beach rows: 11 already in the catalog, 15 new keys (`beach-bag`, `beach-chairs`, `beach-evening-layer`, `beach-games`, `beach-mat`, `beach-umbrella`, `cooler-bag`, `reef-safe-sunscreen`, `sunglasses-sun`, `sunscreen-stick`, `zip-bags`, plus `dry-bag`, `sea-bands`, `snorkel-set`, `water-shoes`, which the cruise list shares), the rest defined in C or D.
 
 ### F3. Cruise list
 
@@ -511,10 +511,10 @@ Count rules: `formalNights` = `formal` answer (none 0, one 1, two 2), unanswered
 | binoculars | Small binoculars | trip | TECH | `cabin: window`, or a scenic route (cold weather) | **Non-typical:** a balcony and a coast are worth it |
 | hand-sanitizer **(exists)** | Hand sanitizer | toiletry | toiletry | cruise | 1: dining rooms and railings |
 
-Cruise: 6 "exists" rows kept as-is, plus 17 new keys across the groups (`boarding-docs`, `magnetic-hooks`,
-`over-door-organizer`, `cabin-power-strip`, `cabin-night-light`, `smart-casual-dinner`, `deck-layer`, `water-shoes`,
-`snorkel-set`, `dry-bag`, `excursion-tickets`, `ship-time-watch`, `sea-bands`, `ginger-chews`, `binoculars`, plus the shared
-`carryon-change`, `wrinkle-spray`). About 50 cruise rows in all.
+Cruise: 41 rows (the 42nd, `usb-c-cable`, is a shared base item). 11 new cruise-only keys (`boarding-docs`, `magnetic-hooks`,
+`over-door-organizer`, `cabin-power-strip`, `cabin-night-light`, `smart-casual-dinner`, `deck-layer`, `excursion-tickets`,
+`ship-time-watch`, `ginger-chews`, `binoculars`), plus the four keys shared with the beach list. Beach and cruise together add
+26 new keys; the rest are existing catalog entries or rows defined in A, C or D.
 
 ### F4. Calendar and scaling summary
 
@@ -523,3 +523,140 @@ Cruise: 6 "exists" rows kept as-is, plus 17 new keys across the groups (`boardin
 - Cruise, 7 nights, 4 port days, two formal nights, flying the same day, inside cabin: formal outfits 2, swimsuits 4,
   sunscreen 2, `boarding-docs`, `carryon-change`, `cabin-night-light`, `earplugs-eye-mask`, `magnetic-hooks`,
   `cabin-power-strip`, `crossbody-zip`, `day-pack`, `walking-shoes`.
+
+## G. Sources and open decisions
+
+### G1. How the research was done (read this first)
+
+Every page fetch was blocked from this container: 10 pages were tried (the hosts `www.latterly.org`,
+`nextlevelwardrobe.com`, `www.princess.com`, `www.nerdwallet.com`, `www.afar.com` (twice), `www.kayak.com`,
+`www.resortpass.com`, `www.aad.org`, `wwwnc.cdc.gov`) and each failed to resolve (`getaddrinfo ENOTFOUND`). I did not try
+to route around the block. **0 sources were opened; every source below was seen only as a search result summary**
+(title, URL and the summary text of that search). Nothing in this document quotes a page; claims are paraphrased from the
+summaries and marked in the text where they are unverified. Where I added an idea that no source covered (for example the
+dark inside cabin, the ship-time watch, the door stop alarm, the TSA breast milk exemption) I say so in G3.
+
+### G2. Sources (all summary-only)
+
+**Women's business and short-trip packing**
+1. whowhatwear.com, "11 Things to Always Pack on a Business Trip": https://www.whowhatwear.com/what-to-pack-business-trip (summary only; blazer, heels, wrinkle spray, lint roller, stain pen)
+2. reviewed.com, "7 items women must pack for business travel": https://reviewed.com/home-outdoors/features/here-are-the-7-items-women-must-pack-for-business-travel (summary only, title and URL)
+3. encircled.ca, "week long work trip packing list": https://www.encircled.ca/blogs/live/week-long-work-trip-packing-list (summary only)
+4. encircled.co, "how to pack for a short business trip, carry on only": https://www.encircled.co/blogs/live/how-to-pack-for-a-short-business-trip-carry-on-only (summary only; the 10-piece formula)
+5. roadwarriorette.boardingarea.com, "Packing List for a Four Day Business Trip": https://roadwarriorette.boardingarea.com/?p=3632 (summary only)
+6. mmlafleur.substack.com, work-travel pieces: https://mmlafleur.substack.com/p/the-three-pieces-that-changed-the (summary only; four-day formula: 2 bottoms, 3 tops, 1-2 layers, 1 dress, two pairs of shoes)
+7. latterly.org, "Complete Business Trip Packing List for Women": https://www.latterly.org/business-trip-packing-list-for-women/ (**fetch failed**; title only)
+8. nextlevelwardrobe.com, "Women's Business Trip Packing List": https://nextlevelwardrobe.com/what-to-pack-business-trip-women/ (**fetch failed**; title only)
+9. inc.com, "13 Must-Haves ... Pack Like a Boss": https://www.inc.com/lauren-rothman/13-must-haves-to-help-you-pack-like-a-boss-this-holiday-season.html (summary only; mini steamer)
+10. awaytravel.com, "The Business Travel Packing Guide": https://www.awaytravel.com/blogs/the-away-pages/business-travel-packing-guide (summary only)
+11. senreve.com, "Business Travel Clothes for Women": https://www.senreve.com/blogs/the-handle/business-travel-clothes-for-women (title only)
+12. bcdtravel.com, "How to pack a business travel capsule wardrobe": https://www.bcdtravel.com/how-to-guides/how-to-pack-a-capsule-wardrobe-for-business-trips/ (summary only)
+13. smartertravel.com, "weekend packing list": https://www.smartertravel.com/weekend-packing-list/ (summary only; skip shower items and hair tools when the hotel supplies them)
+14. rothys.com, "Packing List for a Weekend Trip": https://rothys.com/blogs/lifestyle/weekend-packing-list (summary only; 1-2 bottoms, shoe count)
+15. aarp.org, "packing light tips": https://www.aarp.org/entertainment/beauty-style/packing-light-tips/ (summary only; T-shirt dress, two swimsuits)
+16. purewow.com, "What to Pack for a Weekend Trip": https://www.purewow.com/travel/what-to-pack-for-a-weekend-trip (summary only)
+17. kayak.com, "travel essentials for women": https://www.kayak.com/news/travel-essentials-for-women/ (summary only; period products full supply plus buffer days, wipes)
+18. beistravel.com, "15 Stylish Travel Essentials for Women": https://eu.beistravel.com/blogs/news/15-stylish-travel-essentials-for-women (summary only)
+19. awellstyledlife.com, "things people forget to pack": https://awellstyledlife.com/things-people-forget-to-pack/ (summary only; blister-prevention socks)
+20. cabinzero.com, "travel essentials for women": https://www.cabinzero.com/blogs/packing-tips/travel-essentials-for-women (title only)
+21. herpackinglist.com, "traveling on your period": https://herpackinglist.com/traveling-on-your-period/ (summary only)
+
+**Period and women's health items (over-the-counter only)**
+22. yahoo.com lifestyle, "The ultimate guide to traveling on your period": https://www.yahoo.com/lifestyle/ultimate-guide-traveling-period-because-040045888.html (summary only; spare underwear, dark or loose clothes, small kit in the day bag)
+23. lonelyplanet.com, "manage period trip": https://www.lonelyplanet.com/articles/manage-period-trip-asia-sanitary-products (summary only)
+24. purewow.com, "what to pack for your period on vacation": https://www.purewow.com/beauty/what-to-pack-for-your-period-on-vacation (summary only; heating pad)
+25. contiki.com, "Travelling on your period": https://www.contiki.com/six-two/article/travelling-on-your-period/ (summary only)
+
+**Travel health, skin and security rules**
+26. AAD, sunscreen pages: https://www.aad.org/public/everyday-care/sun-protection/shade-clothing-sunscreen/how-to-select-sunscreen and https://www.aad.org/public/diseases/skin-cancer/prevent/sunscreen-apply (**fetch failed**; summary only: SPF 30+, broad spectrum, water resistant, reapply about every two hours and after swimming or sweating; FDA water-resistant labels are 40 or 80 minutes)
+27. AMA, "What doctors wish patients knew about wearing sunscreen": https://www.ama-assn.org/delivering-care/chronic-diseases/what-doctors-wish-patients-knew-about-wearing-sunscreen (title only)
+28. CDC Yellow Book, "Travel Health Kits": https://wwwnc.cdc.gov/travel/yellowbook/2020/health-care-abroad/travel-health-kits and "Pack Smart": https://wwwnc.cdc.gov/travel/page/pack-smart (summary only; over-the-counter pain and fever relievers, antacids, antidiarrheals, antihistamines, motion sickness, hand sanitizer, eye drops; keep medicines in the carry-on with copies of prescriptions)
+29. Johns Hopkins Medicine, "Traveler's First-Aid Kit": https://www.hopkinsmedicine.org/health/wellness-and-prevention/travelers-firstaid-kit (title only)
+30. TSA, contact lenses: https://tsa.gov/travel/security-screening/whatcanibring/items/contact-lenses (summary only; lenses are not liquids, solution follows 3-1-1, empty cases do not)
+31. lens.com, "3-1-1 rule for contact lenses": https://www.lens.com/www.lens.com/eyestyle/tips-advice/whats-the-3-1-1-rule-for-contact-lenses-what-tsa-allows/ (summary only; backup glasses)
+32. awaytravel.com / afar.com, "TSA liquid rules" and "3-1-1": https://www.awaytravel.com/blogs/the-away-pages/tsa-liquid-rules , https://afar.com/magazine/the-tsas-3-1-1-rule-for-liquids-in-carry-on-luggage (summary only; creams, gels and pastes count)
+33. newbeauty.com, "what skin care products to bring on vacation": https://www.newbeauty.com/what-skin-care-products-to-bring-on-vacation (summary only; dermatologist quotes about sun protection)
+
+**Beach**
+34. afar.com, "The Ultimate Beach Packing List for a Weeklong Vacation": https://www.afar.com/magazine/the-ultimate-beach-vacation-packing-list (**fetch failed**; summary only)
+35. kayak.com, "beach vacation packing list": https://www.kayak.com/news/beach-vacation-packing-list (**fetch failed**; summary only)
+36. resortpass.com, "beach packing list": https://www.resortpass.com/blog/beach-packing-list/ (**fetch failed**; title only)
+37. wtop.com, "beach packing list: 33 essentials": https://wtop.com/news/2023/05/beach-packing-list-33-essentials-to-bring (summary only)
+38. nbcnews.com Select, "best beach essentials": https://www.nbcnews.com/select/shopping/best-beach-essentials-rcna216297 (title only)
+39. neutrogena.com, "best sunscreen for your beach vacation": https://www.neutrogena.com/the-bar/skin-care/the-ultimate-guide-to-best-sunscreen-for-your-beach-vacation.html (summary only; a brand page, weigh it as marketing: mineral formulas, reef-safe claims)
+40. refinery29.com, "packing for a beach vacation": https://refinery29.com/en-us/packing-for-a-beach-vacation (summary only)
+
+**Cruise**
+41. princess.com, cruise packing list: https://www.princess.com/en-int/blog/cruise-packing-list (**fetch failed**; summary only: documents and medicines in original packaging)
+42. nerdwallet.com, "The Ultimate Cruise Packing List": https://www.nerdwallet.com/travel/learn/what-to-pack-for-a-cruise-packing-list (**fetch failed**; summary only)
+43. lonelyplanet.com, "What to pack for a cruise": https://www.lonelyplanet.com/articles/packing-guide-cruise (summary only; key-card lanyard, reusable bottle, snorkel gear)
+44. afar.com, "The Essential Cruise Packing List": https://www.afar.com/magazine/how-to-pack-for-a-cruise-cruise-packing-list-and-tips (**fetch failed**; summary only)
+45. chase.com, "The ultimate cruise packing list": https://chase.com/personal/credit-cards/education/basics/the-ultimate-cruise-packing-list (summary only; ship laundry costs extra)
+46. fodors.com, "Packing for your cruise": https://www.fodors.com/cruises/packing-for-your-cruise (summary only; change of clothes in the carry-on)
+47. foxnews.com, "How to pack for a cruise": https://foxnews.com/travel/how-to-pack-for-a-cruise.amp (summary only)
+48. royalcaribbean.com, "Must-pack items for a cruise": https://www.royalcaribbean.com/guides/must-pack-items-for-a-cruise (summary only; water shoes for excursions)
+49. carnival.com, "Ultimate Cruise Packing Tips for First-Timers": https://www.carnival.com/awaywego/cruising-fun/ultimate-cruise-packing-tips-for-first-timers (summary only; resealable bags for phones on water excursions)
+50. disneycruise.disney.go.com, "Packing List for Disney Cruises": https://disneycruise.disney.go.com/guest-services/cruise-packing-list/ (summary only; perishable food and coolers limits)
+51. cruisecritic.com, "ultimate guide to packing for a cruise": https://www.cruisecritic.com/articles/the-ultimate-guide-to-packing-for-a-cruise (title only)
+52. travelmarketreport.com, "Suggested Dress Codes for Each Major Cruise Line": https://www.travelmarketreport.com/cruises/articles/here-are-the-suggested-dress-codes-for-each-major-cruise-line (summary only; Carnival "Cruise Elegant" one night on five nights or fewer, two on six or longer; Royal Caribbean casual, smart casual, formal; Norwegian "Freestyle")
+53. thepointsguy.com, "what to wear: cruise dress codes": https://thepointsguy.com/guide/what-to-wear-cruise-dress-codes (title only)
+54. islands.com, "Cruise Ship Dress Codes Explained": https://www.islands.com/1968359/cruise-ship-dress-code-explained-what-pack/ (summary only)
+55. Cruise cabin helpers (magnetic hooks, non-surge power strips, lanyards): islands.com https://www.islands.com/1638290/what-to-pack-for-a-cruise/ , rd.com magnetic hooks (https://rd.com/?p=614354) and thetravel.com https://www.thetravel.com/cruise-packing-tips/ (summaries only)
+
+Counts: 55 numbered entries (some group two or three pages of one host). **Opened: 0. Summary-only: 55** (11 of these were also
+tried by fetch and failed; titles only for 11 more).
+
+### G3. Ideas with no source (unverified, flagged as such)
+
+- Dark inside cabins and the night light; the watch set to ship time; the door stop alarm and personal alarm for solo travel;
+  luggage tracker tags; satin sleep cap; sunscreen stick for face and ears; spare earring backs; clear polish for tights.
+- Irons and steamers are usually restricted in cruise cabins: believed true across lines, **not confirmed in any summary I saw**.
+- "Some destinations require reef-safe sunscreen": one summary said so and itself said it could not be verified.
+- Breast milk and formula as a security exemption (for a nursing or pumping traveler): common knowledge, **check tsa.gov**;
+  the document only adds the pump rows, it makes no security claim.
+- Churches and temples that ask for covered shoulders (`modest-cover`): common practice, no source seen.
+
+### G4. Open decisions for the coordinator
+
+1. **Profile model.** I assumed one device-level `profile` choosing a `RULES` array (shared ids plus new ones) and a profile
+   field on the suggestion context (`c.profile`). A name-override seam is needed for three shared ids (`gym-shirts` "Workout
+   tops", `gym-shorts` "Workout bottoms (leggings or shorts)", plus the dress-shoes rename on the flats answer). If overrides
+   are not wanted, give those three new ids (`workout-tops`, `workout-bottoms`) and lose tick continuity across a profile switch.
+2. **About-her answers and `c.me`.** The ten `me_*` answers apply to every trip. They need a home (device settings), a way to
+   be read by `RULES` counts and by suggestion `when(c)` (for example `c.me`), and a way to list their keys in an entry's
+   `quiz` array (or a separate `me` array). Not copied by "Copy trip" because they are not per-trip.
+3. **Base counts that read a question.** `t_workwear`, `t_heels` and `t_occasion` change base rows (`blazer`, `work-tops`,
+   `dressy-shoes`, `dress-up-outfit`). Today a rule's `count` reads only `c.a`. Recommend making these three core trip
+   answers (like `tripType`), asked on the new-trip screen, rather than quiz questions.
+4. **Tops count.** I use `ceil(workDays × 0.75)` for work tops (short-trip lists say 3 to 4 tops) and 0.75 of leisure days.
+   The owner's rule is one per day; if she prefers one per day, change the factor and nothing else.
+5. **Hotel hair dryer.** I assume a hotel has one (one summary said to skip hair tools when the hotel supplies them), so
+   `me_hair_tools: dryer` adds nothing on a hotel stay. Flip this if she wants her own dryer everywhere.
+6. **Period and nursing questions.** Optional, no nag in the answered count, never copied with a trip, answers stay on the
+   phone. Open: should the checklist rows show a neutral label ("Personal supplies") instead of "Period products", for a
+   shared screen? I recommend a setting; the default wording is plain and direct.
+7. **Same-name hiding is fragile.** Six rows rely on an exact name match to hide a catalog entry (`sleepwear`, `moisturizer`,
+   `walking-shoes`, `heating-patch`, `hand-cream`, `wide-brim-hat`/`sunglasses-sun`). A rename in the catalog chat breaks it
+   silently; consider hiding by key instead.
+8. **Cruise-line policies.** Power strips with surge protection and irons or steamers are suggested as gated off (E), but I
+   could not open any cruise line page. Recommend soft wording ("most lines ban...") and a "check your line" `why`.
+9. **Calibration limit.** The existing rule: at most 25 suggestions with no answers. Her always-on entries are the same nine
+   `f_always` ones minus `belt`, `casual-shoes` and `sleepwear`, so about 14. None of D is `f_always` (all are gated).
+10. **Beach and cruise questions are for anyone.** F1 adds 8 questions to the quiz. They could go in a dedicated "Beach" or
+    "Cruise" step only after `vacation` is answered; `formal` and `embark` should be asked after `portdays`.
+11. **Scale of her base list.** 47 base rows (25 shared, 22 new) against 37 on his list. Several are 0 on a short trip.
+    Review whether `casual-bottoms`, `boots`, `sandals` and `sun-hat` are worth the extra rows.
+12. **Safety wording.** `door-stop-alarm` and `personal-alarm` are generic travel-safety ideas, not women-only, and only
+    appear when traveling alone; consider showing them to either profile.
+
+### G5. Summary counts (for the coordinator)
+
+| section | count |
+|---|---|
+| A: base list | 25 shared ids, 12 existing ids dropped, 22 new base rows (47 base rows) |
+| B: answer mappings | 27 quiz rows + 10 core-answer rows |
+| C: questions | 15 (10 about her, 5 about this trip); 46 rule rows unlocked |
+| D: suggestion-only entries | 42 |
+| E: catalog changes | 7 gates, 4 rewordings, 3 extensions, 2 count changes |
+| F: beach and cruise | 8 new questions; 33 beach rows; 41 cruise rows; 26 new keys |
+| G: sources | 55 (0 opened, 55 summary-only) |

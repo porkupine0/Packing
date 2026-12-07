@@ -824,7 +824,8 @@ const KID_RULES = [
   { id: 'k-tn-hairbrush', name: 'Hairbrush or comb', order: CLOTHES, kit: 'toiletry', count: c => kidIf(c, 'teen', true) },
   { id: 'k-tn-wash', name: 'Face wash and body wash', order: CLOTHES, kit: 'toiletry', count: c => kidIf(c, 'teen', true) },
   // shared by the family (SHARED_IDS): counted on each kid's c, shown once on the Shared tab (largest count wins).
-  // First aid rows are never kit: 'meds' (the owner's alone).
+  // First aid rows are never kit: 'meds' (the owner's alone); the Shared tab puts them in its own "First aid" group
+  // (SHARED_FIRST_AID, coordinator).
   { id: 'k-sh-wipes', name: 'Baby wipes (packs)', order: TECH, consumable: true,
     count: c => kidAge(c, 'baby', 'toddler') ? (c.nights >= 4 ? 2 : 1) : 0 },
   { id: 'k-sh-firstaid', name: "Kids' first-aid pouch (bandages, tweezers, thermometer)", order: TECH,
@@ -1416,7 +1417,8 @@ function tabCtx(trip, tab) {
   return { p, c, table: who.kid ? KID_RULES : who.her ? HER_RULES : MEN_RULES };
 }
 // overlay (counts, removed, bags, last) → drop zero counts → groups (pack-last, kits, one per bag taken) + removed
-function finishList(items, removedBy, st, ov, takes, lastTitleText) {
+function finishList(items, removedBy, st, ov, takes, lastTitleText, kitTitles) {
+  const kits = kitTitles || KITS;   // Amendment 7: the Shared tab titles its meds kit "First aid" (SHARED_KITS)
   const stLast = st.last || {}, ovLast = ov.last || {};
   items = items.filter((it, i) => items.findIndex(o => o.id === it.id) === i);
   items.forEach(it => {
@@ -1445,9 +1447,9 @@ function finishList(items, removedBy, st, ov, takes, lastTitleText) {
   const groups = [];
   if (lastItems.length) groups.push({ key: 'last', title: lastTitleText, items: lastItems });
   // then the kits (pack-last wins over a kit): the toiletry kit always shows, the meds kit only when it has items
-  Object.keys(KITS).forEach(kit => {
+  Object.keys(kits).forEach(kit => {
     const kitItems = live.filter(it => !it.last && it.kit === kit);
-    if (kitItems.length || kit === 'toiletry') groups.push({ key: kit, title: KITS[kit], items: kitItems, kit: true });
+    if (kitItems.length || kit === 'toiletry') groups.push({ key: kit, title: kits[kit], items: kitItems, kit: true });
   });
   // one group per bag the trip takes, even when it is empty
   BAG_KEYS.filter(b => takes.includes(b)).forEach(bag => groups.push({ key: bag, title: BAGS[bag],
@@ -1459,6 +1461,9 @@ function finishList(items, removedBy, st, ov, takes, lastTitleText) {
 // Amendment 7 (I3): the Shared tab. With a party, each SHARED_IDS row once, counted as the largest rule count among
 // the tabs (before any tab's overlay or standing change), then Shared's own overlay. It uses the trip's bags. With no
 // party it is empty: its records stay saved and apply again when someone rejoins.
+// SPEC I3: Shared's own kit for first aid is titled "First aid". It holds the kids' first-aid rows and any shared
+// first-aid item added to Shared; it is never the owner's meds kit, which only his tab builds.
+const SHARED_KITS = { toiletry: KITS.toiletry, meds: 'First aid' }, SHARED_FIRST_AID = ['k-sh-firstaid', 'k-sh-ointment'];
 function buildShared(trip) {
   const a = trip.answers, rec = trip.shared || emptyTabRec(), items = [];
   if (partyOf(trip).length) {
@@ -1471,11 +1476,11 @@ function buildShared(trip) {
         const k = Math.max(0, r.count(x.c) | 0);
         if (!rule || k > n) { rule = r; n = k; }
       });
-      if (rule) items.push(Object.assign(ruleItem(rule, c0), { count: n }));
+      if (rule) items.push(Object.assign(ruleItem(rule, c0), { count: n }, SHARED_FIRST_AID.includes(id) ? { kit: 'meds' } : {}));
     });
     rec.overlay.extras.forEach(e => items.push(extraItem(e, 'trip', trip)));
   }
-  return finishList(items, {}, emptyStanding(), rec.overlay, a.bags, lastTitle(trip));
+  return finishList(items, {}, emptyStanding(), rec.overlay, a.bags, lastTitle(trip), SHARED_KITS);
 }
 function lastTitle(trip, tab) {
   return tabAnswers(trip, tab).leaveDayWorkout ? 'Pack after the gym' : 'Pack the morning you leave';
@@ -3999,11 +4004,17 @@ function f_list(trip, list) {
     !trip.suggestSkipped.includes(s.key) && !f_never().includes(s.key) && s.when(c));
 }
 const f_cat = s => has(CATS, s.cat) ? s.cat : 'forgot';
+// where Add puts it, shown before the why: with a party a shared entry goes on Shared (its meds kit is "First aid")
+function f_where(s) {
+  const t = curTrip();
+  if (t && f_tab(t, s) === 'shared') return 'Shared' + (s.kit ? ' · ' + SHARED_KITS[s.kit] : '');
+  return s.kit ? KITS[s.kit] : '';
+}
 function f_row(s, n) {
   const choosing = f_ui.choosing === s.key;
   return '<li class="f-row" data-sug="' + s.key + '"><div class="f-top"><span class="name">' +
     (n > 1 ? '<span class="n">' + n + '</span> ' : '') + esc(s.name) +
-    '<span class="why">' + esc(s.kit ? KITS[s.kit] + ' · ' + s.why : s.why) + '</span></span>' +
+    '<span class="why">' + esc(f_where(s) ? f_where(s) + ' · ' + s.why : s.why) + '</span></span>' +
     (choosing ? '' : '<button class="f-add" data-act="fAdd" data-id="' + s.key + '">Add</button>') + '</div>' +
     (choosing ? '<div class="f-choose"><button class="btn primary" data-act="fAddSave" data-id="' + s.key +
       '" data-arg="trip">Just this trip</button><button class="btn" data-act="fAddSave" data-id="' + s.key +

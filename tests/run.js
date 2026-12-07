@@ -1539,8 +1539,8 @@ test('pe: each tab packs its own socks; Shared rows show once', async ({ page })
   }, ids);
   eq(r.packed, [{ socks: 6 }, { socks: 3 }, {}, { toothpaste: 1 }], 'two tabs\' socks pack separately');
   eq(r.lists, [[], [], []], 'shared rows leave every personal tab');
-  eq(r.shared, [['toiletry', ['toothpaste:1']], ['carryon', ['k-sh-laundry:1']],
-    ['backpack', ['snacks:1', 'k-sh-wipes:1', 'k-sh-firstaid:1', 'k-sh-ointment:1', 'k-sh-diaper-bag:1']]], 'and show once on Shared');
+  eq(r.shared, [['toiletry', ['toothpaste:1']], ['meds', ['k-sh-firstaid:1', 'k-sh-ointment:1']], ['carryon', ['k-sh-laundry:1']],
+    ['backpack', ['snacks:1', 'k-sh-wipes:1', 'k-sh-diaper-bag:1']]], 'and show once on Shared (first aid in Shared\'s First aid)');
   eq(r.label, '1 of 7 packed', 'the Shared tab\'s own count');
   eq(r.prog, { done: 3, total: r.parts.reduce((n, p) => n + p.total, 0) }, 'the trip\'s count sums every tab');
   await page.evaluate(() => go('home'));
@@ -1577,11 +1577,11 @@ test('pe: Shared counts the largest rule count; tab entries for a shared id wait
     return out;
   }, [CALIBRATION, pe_SETUP, []]);
   eq(r.sharedPacked, { toothpaste: 1, snacks: 1 }, 'a shared row the owner packed starts packed on Shared');
-  eq(r.shared, ['toothpaste:1', 'k-sh-laundry:1', 'snacks:1', 'k-sh-wipes:1', 'k-sh-firstaid:1', 'k-sh-ointment:1', 'k-sh-diaper-bag:1'], 'Shared ignores the owner\'s count, removal and standing change');
+  eq(r.shared, ['toothpaste:1', 'k-sh-firstaid:1', 'k-sh-ointment:1', 'k-sh-laundry:1', 'snacks:1', 'k-sh-wipes:1', 'k-sh-diaper-bag:1'], 'Shared ignores the owner\'s count, removal and standing change');
   eq(r.owner, [], 'and the owner\'s tab shows neither, not even under Removed');
   eq(r.socks, ['socks:6']);
   eq(r.socks2, ['socks:7']);
-  eq(r.edited, ['toothpaste:2', 'k-sh-laundry:1', 'snacks:1', 'k-sh-wipes:1', 'k-sh-firstaid:1', 'k-sh-ointment:1', 'k-sh-diaper-bag:1'], 'Shared\'s own overlay applies');
+  eq(r.edited, ['toothpaste:2', 'k-sh-firstaid:1', 'k-sh-ointment:1', 'k-sh-laundry:1', 'snacks:1', 'k-sh-wipes:1', 'k-sh-diaper-bag:1'], 'Shared\'s own overlay applies');
   assert(r.back, 'with the party gone, the owner\'s entries apply again, exactly as before');
   eq(r.emptyShared, [], 'Shared is unused with no party');
   eq(r.rejoined, ['toothpaste:2', 'snacks:1'], 'and applies again when someone rejoins');
@@ -1648,11 +1648,14 @@ test('pe: no owner-only row, kit or standing change ever reaches another tab', a
       ids.concat(['shared']).forEach(id => {
         const l = buildList(t, id), all = listItems(l).concat(l.removed);
         all.forEach(i => {
-          if (OWNER_ONLY.includes(i.id) || i.id.startsWith('x-') || i.kit === 'meds') bad.push(profile + ' ' + id + ' ' + i.id);
+          // Amendment 7: Shared's "First aid" group (SHARED_FIRST_AID) is Shared's own kit, not the owner's meds kit
+          if (OWNER_ONLY.includes(i.id) || i.id.startsWith('x-') ||
+            (i.kit === 'meds' && !(id === 'shared' && SHARED_FIRST_AID.includes(i.id)))) bad.push(profile + ' ' + id + ' ' + i.id);
           if (i.id === 'jeans' && i.last) bad.push(profile + ' standing last reached ' + id);
           if (['period-products', 'heat-patch'].includes(i.id)) bad.push(profile + ' her trip answer reached ' + id);
         });
-        if (l.groups.some(g => g.key === 'meds')) bad.push(profile + ' meds group on ' + id);
+        if (l.groups.some(g => g.key === 'meds' && !(id === 'shared' && g.title === 'First aid' &&
+          g.items.every(i => SHARED_FIRST_AID.includes(i.id))))) bad.push(profile + ' meds group on ' + id);
         if (id !== 'shared' && partyMember(t, id).kind !== 'kid' && !all.some(i => i.id === 'socks')) bad.push(profile + ' standing remove reached ' + id);
       });
       const own = listItems(buildList(t)).map(i => i.id);
@@ -1860,9 +1863,9 @@ test('k: each band\'s golden list, 4-night Leisure trip, mild weather; Shared on
     ['carryon', [['k-tn-shirts', 4], ['k-tn-bottoms', 2], ['k-tn-underwear', 5], ['k-tn-socks', 4], ['k-tn-pajamas', 1],
       ['k-tn-shoes', 1]]],
     ['backpack', [['k-tn-phone', 1], ['k-tn-portable-charger', 1], ['k-tn-headphones', 1]]]], 'teen');
-  eq(r.shared, [['toiletry', [['toothpaste', 1]]], ['carryon', [['k-sh-laundry', 1]]],
-    ['backpack', [['snacks', 1], ['k-sh-wipes', 2], ['k-sh-firstaid', 1], ['k-sh-ointment', 1], ['k-sh-diaper-bag', 1]]]],
-    'the kids\' shared rows, once');
+  eq(r.shared, [['toiletry', [['toothpaste', 1]]], ['meds', [['k-sh-firstaid', 1], ['k-sh-ointment', 1]]], ['carryon', [['k-sh-laundry', 1]]],
+    ['backpack', [['snacks', 1], ['k-sh-wipes', 2], ['k-sh-diaper-bag', 1]]]],
+    'the kids\' shared rows, once (first aid in Shared\'s First aid)');
 });
 
 test('k: bands keep to their rows; weather, nights and trip type rescale; counts stay 1 to 60', async ({ page }) => {
@@ -1970,6 +1973,31 @@ test('k: the five shared rows leave each kid\'s tab and show once on Shared; the
   eq(r.big, { tabs: [0, 0], shared: ['k-sh-firstaid:1', 'k-sh-ointment:1', 'k-sh-laundry:1'] }, 'no wipes or diaper bag for big kids');
   eq(r.packed, [{ 'k-sh-wipes': 2 }, {}]);
   eq(r.owner, 0, 'never on the owner\'s tab');
+});
+// ---- Amendment 7 seams (coordinator): Shared's "First aid" group (SPEC I3)
+test('shared first aid: its own "First aid" group on Shared, never the owner\'s meds kit; Add says where it goes', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    __reset(); __today('2027-01-20'); state.askReady = false;
+    const kid = personAdd({ name: 'Test Kid', kind: 'kid', age: 'toddler' });
+    const t = __trip({ start: '2027-02-06', end: '2027-02-10', tripType: 'leisure', transport: 'fly', workoutsThere: 0,
+      weather: [], bags: ['checked', 'carryon'] }, { name: 'Family' });
+    partyJoin(t, kid.id); go('trip', t.id);
+    const groups = tab => buildList(t, tab).groups.map(g => g.key + '|' + g.title + '|' + g.items.map(i => i.id).join(','));
+    const out = { before: groups('shared') };
+    ACTIONS.fAddSave({ dataset: { id: 'kid-fever', arg: 'trip' } });
+    out.after = groups('shared');
+    out.ownerTitles = buildList(t).groups.map(g => g.title);
+    out.where = [f_where(SUGGESTIONS.find(s => s.key === 'kid-fever')), f_where(SUGGESTIONS.find(s => s.key === 'antacid'))];
+    partyRemove(t, kid.id);
+    out.alone = f_where(SUGGESTIONS.find(s => s.key === 'kid-fever'));
+    return out;
+  });
+  const fa = g => g.find(x => x.startsWith('meds|'));
+  eq(fa(r.before), 'meds|First aid|k-sh-firstaid,k-sh-ointment', 'the kids\' first-aid rows sit in Shared\'s First aid');
+  eq(fa(r.after), 'meds|First aid|k-sh-firstaid,k-sh-ointment,r-kid-fever', 'a shared first-aid Add joins them');
+  assert(!r.ownerTitles.includes('First aid'), 'the owner\'s tab has no First aid group: ' + r.ownerTitles);
+  eq(r.where, ['Shared · First aid', 'Medicine & supplements'], 'the suggestion says where Add puts it');
+  eq(r.alone, 'Medicine & supplements', 'with no party, as before');
 });
 //
 //
@@ -2960,7 +2988,9 @@ test('catalog: every quiz question unlocks at least one entry or list row for so
     };
     const locked = [], unlocks = {};
     QUIZ.forEach(x => {
-      if (x.part === 'kid') return;   // never in a trip's quiz: k_ and cq_ check them on a kid's tab
+      // Amendment 7: a kid question read only by KID_RULES (kd_diapers, kd_feeding) is checked by the k_ tests;
+      // one a suggestion reads (its `kid` list: kd_naps, kd_carseat) is checked in the branch below
+      if (x.part === 'kid' && !SUGGESTIONS.some(s => (s.kid || []).includes(x.key))) return;
       const found = new Set();
       for (const her of [false, true]) for (const type of Object.keys(TRIP_TYPES)) for (const transport of ['fly', 'drive'])
         for (const nights of [3, 6]) Object.keys(x.options).forEach(o => {
@@ -3779,6 +3809,7 @@ test('cq: hideIf and the r- id look at every tab, so a suggestion never repeats 
     const row = listItems(buildList(t, kid)).find(i => /diaper|underwear|training/i.test(i.name));
     out.kidRow = row ? row.id : null;
     const s = SUGGESTIONS.find(x => x.key === 'diapers'), keep = s.hideIf;
+    s.hideIf = [];   // with K2's table the real hideIf already hides it: start from none
     out.before = keys(t).includes('diapers');
     s.hideIf = row ? [row.id] : [];
     out.hiddenByKidTab = !keys(t).includes('diapers');
@@ -3830,7 +3861,10 @@ test('cq: each new kid entry shows for its trigger and hides without it', async 
     'kid-sunscreen-baby', 'kid-lip-balm', 'kid-swim-gear'].forEach(x => has(baby, x, 'a baby, flying to a hotel beach'));
   ['kid-gum', 'kid-tablet', 'kid-beach-toys', 'kid-water-shoes', 'k-tn-period', 'high-chair-seat', 'baby-gate'].forEach(x => not(baby, x, 'a baby'));
   const tod = await k({ transport: 'drive' }, [cq_TOD], { stay: 'rental' });
-  ['high-chair-seat', 'baby-gate', 'kid-car-seat', 'kid-extra-clothes', 'kid-diaper-bags'].forEach(x => has(tod, x, 'a toddler, driving to a rental'));
+  ['high-chair-seat', 'baby-gate', 'kid-car-seat', 'kid-diaper-bags'].forEach(x => has(tod, x, 'a toddler, driving to a rental'));
+  // the toddler's tab already has a spare outfit for the day bag (k-td-spare), so the car one waits behind it
+  not(tod, 'kid-extra-clothes', 'a toddler whose tab has a spare outfit');
+  has(await k({ transport: 'drive' }, [], { who: ['baby'] }), 'kid-extra-clothes', 'who baby, driving, no party');
   ['bottle-warmer', 'travel-crib'].forEach(x => not(tod, x, 'a toddler: bottle warmer is for babies; no hotel'));
   const child = await k({ transport: 'fly' }, [cq_CHILD], { drive: 'long', flight: 'redeye', sea: 'cruise', event: ['show'], kind: ['event'] });
   ['kid-gum', 'kid-tablet', 'kid-headphones', 'kid-charger', 'kid-snacks-plane', 'kid-ear-protect', 'kid-cruise-club', 'kid-motion', 'kid-lip-balm']

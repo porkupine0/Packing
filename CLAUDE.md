@@ -156,12 +156,27 @@ and `quizCardHtml(trip)` (A renders it on the checklist under D's weather card).
 - Answers live in `trip.quiz` (`{ key: option | [options] }`, unanswered = absent). Copy carries them. Read them
   through `q_answers(trip)`: only visible questions and known options count.
 - Results come from F's `f_quizMatches(trip)` and are added with `f_addMany(trip, keys)` (this trip only).
+- Screen-only state is `q_ui` (`{ tripId, step, ticks }`; ticks store the unticked rows). Actions: `qStart`, `qPick`,
+  `qSkip`, `qBack`, `qTick`, `qAdd`, `qDone` (the top bar's "List"). Continue starts at the first unanswered visible
+  question; Start and Retake at question 1 with saved answers shown. Skip and Next never change an answer; tapping a
+  one-choice question's selected option clears it. A reload mid-quiz lands on question 1. Results group by `CATS`
+  order, with an unknown `cat` in a final "Other" group. Q's tests install their own small catalog.
 
 ## F2: the catalog (Amendment 4, E4)
 - Entries `{ key, name, cat, kit? | order, when(c), why, quiz? }`; `CATS` gives the category order. `c` adds `q`,
   `type`, `work`, `abroad`, `place` and `fc` (`dFacts(trip)`: hi, lo, pop, uv, elev or null). Use `qIs(c, key, opt)`.
 - The original 27 keys stay forever. A suggestion is hidden by its `r-` id, Skip, Never, or a live item with the same
-  name (case-insensitive).
+  name (case-insensitive; removed items don't count).
+- 130 entries in 21 categories: forgot, travel, health, night, outdoors, water, cold, high (altitude), work, abroad,
+  stay, family, event, trip (city, parks and cruises), fitness, sleep, downtime, photos, clothes, toiletry, meds. In
+  the section an unknown `cat` falls back to `forgot`.
+- `f_ctx(trip, list)` builds `c`; `f_hot`, `f_cold`, `f_rain` combine the weather answers with D's thresholds on `c.fc`.
+  Bug spray: `bugs` yes, or an outdoors answer with a forecast high of 70°F or more. Altitude: `altitude` yes or
+  `elev >= 1500`.
+- An entry's `quiz` must list exactly the quiz keys its `when` reads, including through helpers and `c.abroad`
+  (`intl`); a test enforces it. Keep it short when nothing is known: the calibration trip with no answers shows 17
+  suggestions (the test allows 25 for each trip type). Entries with `when: f_always`: sleepwear, laundry-bag,
+  casual-shoes, belt (hidden by a live Belt), hand-sanitizer, floss, razor, band-aids, outlet-sweep.
 
 ## Tests
 Shared helpers at the top of `tests/run.js`; in-page helpers `__reset()`, `__trip(partialAnswers, extra)` and

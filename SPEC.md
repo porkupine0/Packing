@@ -441,6 +441,8 @@ personal or vacation trips; the quiz ends on a results page with matches pre-tic
   (`f_quizMatches(trip)`), grouped by category, all ticked. Untick any, then "Add N to my list" adds the ticked ones to
   this trip only (`f_addMany(trip, keys)`, the same Extras F's Add makes) and returns to the checklist. Nothing
   ticked or nothing matched: say so and offer "Back to my list". Unticked items stay in "Suggested for this trip".
+- As built: Continue starts at the first unanswered visible question; Start and Retake at question 1. Skip and Next
+  never change an answer; tapping a one-choice question's selected option clears it and stays on the step.
 - Q owns `/* ==== Q: quiz styles ==== */`, `// ==== Q: quiz ====` (after F, before boot), `// ==== Q tests ====`,
   prefix `q_`. Q adds no state fields and no catalog entries.
 
@@ -459,6 +461,14 @@ personal or vacation trips; the quiz ends on a results page with matches pre-tic
 - A suggestion is hidden while a live item on the trip has the same name (trimmed, case-insensitive), as well as
   by its `r-` id, Skip and "Don't suggest again".
 - F2 owns the F sections and `f_` tests; it adds no state fields.
+- As built (2026-12-07): 130 entries in 21 categories (F2 added `high` "Altitude", `trip` "City, parks and cruises"
+  and `photos`; `cold` is "Cold, rain and snow"). Original entries now gated: swimsuit (water, swim, beach or cruise
+  answers), earplugs-eye-mask (light sleeper, overnight flight, 2+ hour time change), beard-trimmer (4+ nights),
+  neck-pillow (flying, unless short), sunscreen (hot answer or forecast, UV 6+, altitude, sun-heavy answers), lip-balm
+  (cold or altitude), rain-jacket (rain answer or a 50%+ forecast chance), water-bottle (also flying, outdoors,
+  altitude), car-charger and phone-mount (also a rental car), and work-badge, laptop-adapters, pen-notebook (work
+  trips only). Belt shows unless the trip's own Belt is live. QUIZ options that unlock nothing: `work: office`,
+  `around: rideshare`.
 
 ### E5. Tests (each chat adds its own; the coordinator adds the seams' tests)
 - Seams: trip type (vacation leaves out the six work items; work days hidden; summary), `quiz` round trip, copy

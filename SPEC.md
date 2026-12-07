@@ -491,8 +491,10 @@ sign-off, as before. There is no longer a 10–20 question cap and no pinned que
 - `TRIP_TYPES`: `work` "Business" (default; the stored key is unchanged and still left out of the save), `leisure`
   "Leisure", `both` "Both". `hasWork(a)` is true for Business and Both: they ask for work days and pack the work
   items (`c.work`). Leisure is what Amendment 4's personal and vacation were.
-- Migration: a saved `'personal'` or `'vacation'` reads as `'leisure'`; a vacation trip or draft with no `kind`
-  answer also gets `quiz.kind = ['vacation']`, so its vacation answers still count. Migrating again changes nothing.
+- Migration (`migrateQuizA4`): a saved `'personal'` or `'vacation'` reads as `'leisure'`. With no `kind` answer, its
+  `kind` gains `vacation` (a vacation trip or draft) and `event` (an `event` answer other than none), so those answers
+  still count. `stomach` and `allergies` yes move into `health` (unless `health` is answered) and the old keys go.
+  Each runs once, because the old type and keys are gone after the first save. Old `vacation: snow` counts for nothing.
 - Summary: Business "3 work days · …" (unchanged), Both "Business and leisure · 3 work days · …", Leisure "Leisure · …".
 
 ### G2. The question table (coordinator; pinned: Q may reword text and labels, never keys or option keys)
@@ -512,10 +514,10 @@ Asked in this order; `show(c)` gets `q_base(trip, q)` = `{ a, type, work, leisur
 | who | Who is coming? | multi, only alone | alone, partner, kids, baby | Leisure or Both |
 | event | What is the event? | multi | wedding, funeral, party, show | Leisure or Both, kind has event |
 | vacation | What kind of vacation? | multi | beach, city, mountains, parks, theme, cruise | Leisure or Both, kind has vacation |
-| snow | Skiing or snowboarding? | one | ski, board, both, no | dates in October–May, Cold chosen, or a forecast low ≤ 32°F |
+| snow | Skiing or snowboarding? | one | ski, board, both, no | no dates, dates in October–May (April–November for a place south of the equator), Cold chosen, or a forecast low ≤ 32°F |
 | skidays | Days on the mountain? | one | 1, 2, 3, 4, 5 ("5 or more") | snow is ski, board or both |
 | skigear | Your skis or board? | one | own, boots (my boots, renting skis or board), rent (renting skis or board and boots), all (renting everything, helmet too) | snow is ski, board or both |
-| outdoors | Time outdoors? | multi, only none | hike, water, golf, run, game, snow (snow play), none | always |
+| outdoors | Other time outdoors? | multi, only none | hike, water, golf, run, game, snow (snow play), none | always |
 | golf | Golf clubs? | one | own, rent | outdoors has golf |
 | bugs | Bugs likely there? | one | yes, no, unsure | an outdoors answer |
 | altitude | Going up high? | one | yes, no | the forecast has no elevation |
@@ -538,7 +540,8 @@ Asked in this order; `show(c)` gets `q_base(trip, q)` = `{ a, type, work, leisur
 ### G3. Scaled counts (coordinator seam)
 - A catalog entry may have `count(c)`: how many to pack on this trip. `f_count(s, c)` returns it clamped to 1–30, or 1
   without one. The Suggested row shows the number ("4 Ski socks"). "Just this trip" and the quiz results
-  (`f_addMany`) save that count; "Every trip" saves 1.
+  (`f_addMany`) save that count; "Every trip" saves 1 in both standing copies and sets this trip's count
+  (`overlay.counts`) to the number shown.
 - Snow helpers: `f_ski` (snow is ski, board or both), `f_snowTime` (skiing or `outdoors: snow`), `f_skiDays` (the
   `skidays` answer, 5 for "5 or more"; unanswered, one per night and at least 1). Seed entry `ski-socks` (count: days).
 - `f_ctx` gains `leisure` and `elev` (the forecast's elevation even when its days miss the trip's dates); `f_high`

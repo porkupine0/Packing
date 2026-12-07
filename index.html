@@ -606,9 +606,7 @@ function migrateAnswers(x, nights) {
 // Amendment 4: quiz answers, { questionKey: optionKey | [optionKey, ...] }. Strings only; unanswered is absent.
 function migrateQuiz(x, answers) {
   const out = {};
-  // Amendment 5: an Amendment 4 vacation trip becomes leisure, for a vacation, so its vacation answers still count
-  if (isObj(answers) && answers.tripType === 'vacation' && !(isObj(x) && has(x, 'kind'))) out.kind = ['vacation'];
-  if (!isObj(x)) return out;
+  if (!isObj(x)) return migrateQuizA4(out, answers);
   Object.keys(x).forEach(k => {
     if (!/^[a-z][a-z0-9-]{0,30}$/.test(k)) return;
     const v = x[k];
@@ -618,6 +616,24 @@ function migrateQuiz(x, answers) {
       if (a.length) out[k] = a;
     }
   });
+  return migrateQuizA4(out, answers);
+}
+// Amendment 5: Amendment 4's answers keep counting. A personal or vacation trip becomes leisure; `kind` gains vacation
+// (a vacation trip) and event (a real event answer), so those questions still show. stomach and allergies yes move
+// into health. Each runs once: the old trip type and the old keys are gone after the first save.
+function migrateQuizA4(out, answers) {
+  const old = isObj(answers) ? answers.tripType : null;
+  if ((old === 'personal' || old === 'vacation') && !has(out, 'kind')) {
+    const kind = (old === 'vacation' ? ['vacation'] : [])
+      .concat(arr(out.event).some(o => o !== 'none') ? ['event'] : []);
+    if (kind.length) out.kind = kind;
+  }
+  if (has(out, 'stomach') || has(out, 'allergies')) {
+    const health = ['stomach', 'allergies'].filter(k => out[k] === 'yes');
+    if (health.length && !has(out, 'health')) out.health = health;
+    delete out.stomach;
+    delete out.allergies;
+  }
   return out;
 }
 function migrateTrip(t) {
@@ -2609,11 +2625,12 @@ ACTIONS.fAdd = el => { f_ui.choosing = f_ui.choosing === el.dataset.id ? null : 
 ACTIONS.fAddSave = el => {
   const s = SUGGESTIONS.find(x => x.key === el.dataset.id), trip = curTrip();
   if (!s) return;
-  // every trip saves one; this trip saves the count for this trip
-  const every = el.dataset.arg === 'every', x = f_extra(s, every ? 1 : f_count(s, f_ctx(trip, buildList(trip))));
+  // every trip saves one; this trip packs the count the row showed (as a count tweak on an every-trip item)
+  const every = el.dataset.arg === 'every', n = f_count(s, f_ctx(trip, buildList(trip))), x = f_extra(s, every ? 1 : n);
   if (every) {
     if (!state.standing.add.some(o => o.id === x.id)) state.standing.add.push(clone(x));
     if (!trip.standing.add.some(o => o.id === x.id)) trip.standing.add.push(clone(x));
+    if (n > 1) trip.overlay.counts[x.id] = n;
   } else if (!trip.overlay.extras.some(o => o.id === x.id)) {
     trip.overlay.extras.push(x);
   }
@@ -2678,8 +2695,11 @@ const q_work = c => c.work;         // Business and Both
 const q_leisure = c => c.leisure;   // Leisure and Both
 const q_picked = (c, key, ...opts) => { const v = c.q[key]; return opts.some(o => Array.isArray(v) ? v.includes(o) : v === o); };
 const q_outside = c => Array.isArray(c.q.outdoors) && c.q.outdoors.some(o => o !== 'none');
-// ski season or a cold trip: dates in October to May, Cold chosen, or a forecast low at or below freezing
-const q_snowSeason = c => !c.months.length || c.months.some(m => m >= 10 || m <= 5) || c.a.weather.includes('cold') ||
+// ski season or a cold trip: dates in October to May (April to November south of the equator), Cold chosen, or a
+// forecast low at or below freezing. No dates: shown.
+const q_south = c => !!(c.place && typeof c.place.lat === 'number' && c.place.lat < 0);
+const q_snowSeason = c => !c.months.length || c.a.weather.includes('cold') ||
+  c.months.some(m => q_south(c) ? m >= 4 && m <= 11 : m >= 10 || m <= 5) ||
   !!(c.fc && typeof c.fc.lo === 'number' && c.fc.lo <= 32);
 const q_skiing = c => q_picked(c, 'snow', 'ski', 'board', 'both');
 const QUIZ = [
@@ -2719,7 +2739,7 @@ const QUIZ = [
   { key: 'skigear', text: 'Your skis or board?', kind: 'one',
     options: { own: 'Bringing all my own', boots: 'My boots, renting skis or board',
       rent: 'Renting skis or board and boots', all: 'Renting everything, helmet too' }, show: q_skiing },
-  { key: 'outdoors', text: 'Time outdoors?', kind: 'multi', only: ['none'],
+  { key: 'outdoors', text: 'Other time outdoors?', kind: 'multi', only: ['none'],
     options: { hike: 'Hiking or trails', water: 'Beach, lake or pool', golf: 'Golf', run: 'Running outside',
       game: 'Outdoor game or concert', snow: 'Snow play (sledding, snowshoes)', none: 'None' }, show: q_any },
   { key: 'golf', text: 'Golf clubs?', kind: 'one', options: { own: 'Bringing my clubs', rent: 'Renting clubs' },

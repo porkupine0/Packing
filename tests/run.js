@@ -982,18 +982,24 @@ test('trip type: leisure trips leave out the work items; Business is the default
 test('trip type: Amendment 4 personal and vacation trips read as leisure; a vacation keeps its vacation answers', async ({ page }) => {
   const r = await page.evaluate(() => {
     const trip = (id, tripType, quiz) => ({ id, start: '2027-03-02', end: '2027-03-05', answers: { tripType }, quiz });
-    const m = migrate({ trips: [trip('t1', 'personal', { event: ['wedding'] }), trip('t2', 'vacation', { vacation: ['beach'] }),
-      trip('t3', 'vacation', { kind: ['visit'] }), trip('t4', 'work'), trip('t5', 'both'), trip('t6', 'gala')],
+    const m = migrate({ trips: [trip('t1', 'personal', { event: ['wedding'], stomach: 'yes', allergies: 'no' }),
+      trip('t2', 'vacation', { vacation: ['beach', 'snow'], event: ['none'], allergies: 'yes' }),
+      trip('t3', 'vacation', { kind: ['visit'] }), trip('t4', 'work', { stomach: 'no', allergies: 'no' }),
+      trip('t5', 'both', { stomach: 'yes', health: ['motion'] }), trip('t6', 'gala'), trip('t7', 'personal', { event: ['none'] })],
       draft: { start: '2027-03-02', end: '2027-03-05', answers: { tripType: 'vacation' } } });
     state = m;
     const saved = cleanState(m), again = migrate(JSON.parse(JSON.stringify(saved)));
     return { types: m.trips.map(t => t.answers.tripType), quiz: m.trips.map(t => t.quiz), draft: m.draft.quiz,
-      counts: q_answers(m.trips[1]).vacation, stable: JSON.stringify(cleanState(again)) === JSON.stringify(saved) };
+      counts: [q_answers(m.trips[0]), q_answers(m.trips[1])],
+      stable: JSON.stringify(cleanState(again)) === JSON.stringify(saved) };
   });
-  eq(r.types, ['leisure', 'leisure', 'leisure', 'work', 'both', 'work']);
-  eq(r.quiz, [{ event: ['wedding'] }, { kind: ['vacation'], vacation: ['beach'] }, { kind: ['visit'] }, {}, {}, {}]);
+  eq(r.types, ['leisure', 'leisure', 'leisure', 'work', 'both', 'work', 'leisure']);
+  eq(r.quiz, [{ event: ['wedding'], kind: ['event'], health: ['stomach'] },
+    { vacation: ['beach', 'snow'], event: ['none'], kind: ['vacation'], health: ['allergies'] }, { kind: ['visit'] }, {},
+    { health: ['motion'] }, {}, { event: ['none'] }]);
   eq(r.draft, { kind: ['vacation'] });
-  eq(r.counts, ['beach'], 'its vacation answers still count');
+  eq(r.counts[0], { kind: ['event'], event: ['wedding'], health: ['stomach'] }, 'the event and stomach answers count');
+  eq(r.counts[1].vacation, ['beach'], 'its vacation answers still count; the old snow option counts for nothing');
   assert(r.stable, 'migrating again changes nothing');
 });
 
@@ -2067,8 +2073,9 @@ test('catalog: scaled counts show on the row, are saved for this trip, and every
   await page.evaluate(() => { f_ui.open = true; render(); });
   await page.locator('[data-sug="ski-socks"] [data-act="fAdd"]').click();
   await page.locator('[data-sug="ski-socks"] [data-act="fAddSave"][data-arg="every"]').click();
-  eq(await page.evaluate(id => [state.standing.add.map(x => [x.id, x.count]), findTrip(id).standing.add.map(x => x.count)],
-    every), [[['r-ski-socks', 1]], [1]]);
+  eq(await page.evaluate(id => [state.standing.add.map(x => [x.id, x.count]), findTrip(id).standing.add.map(x => x.count),
+    listItems(buildList(findTrip(id))).find(i => i.id === 'r-ski-socks').count], every), [[['r-ski-socks', 1]], [1], 3],
+    'every trip saves 1; this trip packs 3');
 });
 //
 //
@@ -2136,7 +2143,7 @@ test('quiz steps: one-choice moves on and clears; multi has Next and only option
   assert(await page.locator('[data-act="qSkip"][data-arg="next"]').count() === 1, 'Next on a multi step');
   await q_pick(page, 'outdoors', 'hike'); await q_pick(page, 'outdoors', 'golf');
   eq(await q_saved(page), { outdoors: ['hike', 'golf'] });
-  assert((await q_heading(page)).startsWith('Time outdoors'), 'stays on a multi step');
+  assert((await q_heading(page)).startsWith('Other time outdoors'), 'stays on a multi step');
   await q_pick(page, 'outdoors', 'none');
   eq(await q_saved(page), { outdoors: ['none'] }, 'only clears the others');
   await q_pick(page, 'outdoors', 'water');

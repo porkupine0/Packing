@@ -3,11 +3,14 @@
 A phone-first packing checklist for 3–4 day work trips. `SPEC.md` is the full brief; read it before changing rules or data.
 Its Amendment 1 (at the end) overrides anything above it: bags are a question, adding asks "just this trip or every
 trip?", and chat D owns destination and weather. Amendment 2 (after it) overrides both: work tech, kits, scheduled
-counts, the setup code and chat F's suggestions. Amendment 3 (last) adds moving items into and out of the pack-last
-group.
-**Privacy (hard rule):** no medicine, supplement or drug name anywhere in the repo or in a commit message: code, tests,
-fixtures, comments, docs. The owner's real list lives only on their phone (it arrives as a setup code). Tests use
-made-up names such as "Allergy spray", "Weekly dose" or "Daily packs".
+counts, the setup code and chat F's suggestions. Amendment 3 adds moving items into and out of the pack-last
+group. Amendment 4 (last) adds the trip type, the optional planning quiz (chat Q) and the big suggestions catalog
+(chat F2).
+**Privacy (hard rule):** the owner's own medicine and supplement list lives only on their phone (it arrives as a
+setup code): never put its items, doses or schedules in the repo or a commit message, and never word anything as the
+owner's own medicine. The one exception (owner's choice, Amendment 4): the `SUGGESTIONS` catalog may name common
+over-the-counter products as generic suggestions, e.g. "Pain reliever (ibuprofen or naproxen)". Never a
+prescription drug. Tests use made-up names such as "Allergy spray", "Weekly dose" or "Daily packs".
 Served by GitHub Pages from `main` at porkupine0.github.io/Packing/. No build step. The only network calls are D's
 Open-Meteo city search and forecast (no key; the CC BY 4.0 credit must show wherever forecast data shows).
 
@@ -24,9 +27,9 @@ Open-Meteo city search and forecast (no key; the CC BY 4.0 credit must show wher
 
 ## Section map
 CSS: `/* ==== A: core styles ==== */`, `/* ==== B: trips styles ==== */`, `/* ==== C: notes styles ==== */`,
-`/* ==== D: weather styles ==== */`, `/* ==== F: suggestions styles ==== */`.
+`/* ==== D: weather styles ==== */`, `/* ==== F: suggestions styles ==== */`, `/* ==== Q: quiz styles ==== */`.
 JS, in this order: `// ==== A: core ====`, `// ==== B: trips ====`, `// ==== C: notes ====`, `// ==== D: weather ====`,
-`// ==== F: suggestions ====`, `// ==== boot ====`.
+`// ==== F: suggestions ====`, `// ==== Q: quiz ====`, `// ==== boot ====`.
 Keep the markers exactly, and the 3 padding lines between sections. Each chat edits only its own sections.
 
 Inside A: master list `RULES` → helpers → dates → state and `migrate()` → `cleanState()` → `save()`/`loadState()`
@@ -34,7 +37,9 @@ Inside A: master list `RULES` → helpers → dates → state and `migrate()` �
 (`topbar`, `stepper`, `seg`, `progressBar`) → new-trip screen → checklist → settings → setup code → test helpers.
 B holds `SCREENS.home`, `tripActionsB(trip)`, `copyTrip(id)`. C holds `tripActionsC(trip)`, `suggestionsHtml(draft)`,
 `settingsExtrasC()`. D holds `weatherHtml(draft)` (top of the Weather question) and `weatherCardHtml(trip)` (checklist,
-under the header). F holds `suggestedHtml(trip, list)` (A renders it on the checklist above Removed). Boot loads state and does the first `render()` after B, C, D and F have registered.
+under the header). F holds `suggestedHtml(trip, list)` (A renders it on the checklist above Removed). Q holds `QUIZ`, `q_visible(trip)`
+and `quizCardHtml(trip)` (A renders it on the checklist under D's weather card). Boot loads state and does the first
+`render()` after B, C, D, F and Q have registered.
 
 ## How it works
 - **Router:** `state.view = { name, tripId }`; `SCREENS[name]()` returns HTML. `go(name, tripId)` saves and renders.
@@ -52,13 +57,18 @@ under the header). F holds `suggestedHtml(trip, list)` (A renders it on the chec
 - Every data field is defined in `migrate()`; a new one must be optional, defaulted there and cleaned in
   `cleanState()`. Amendment 2 added: Extra `kit` (null), `schedule` (null), `spare` (0); trip `suggestSkipped` ([]);
   standing `never` ([], in `state.standing` and in each trip's snapshot). Amendment 3 added `overlay.last` and
-  `standing.last` (`{}`, values `'in'`/`'out'`, in `state.standing` and each trip's snapshot). `tests/fixtures/save-v1.json` is a real save from the v1 build; it must keep loading and
+  `standing.last` (`{}`, values `'in'`/`'out'`, in `state.standing` and each trip's snapshot). Amendment 4 added
+  `answers.tripType` (`'work'`, left out of the save when work), `trip.quiz` and `draft.quiz` (`{}`), and the
+  forecast's per-day `uv` and `elev` (kept only when they are numbers). `tests/fixtures/save-v1.json` is a real save from the v1 build; it must keep loading and
   must save back byte-for-byte equal (`cleanState(migrate(v1)) = v1`).
 - **Never store the built list.** `buildList(trip)`: rules → `trip.standing` (remove, delta, add, last) →
   `trip.overlay` (counts, removed, extras, bags, last) → drop zero counts → groups (pack-last, toiletry kit, meds kit,
   then one per bag taken) plus `removed`. Built items carry `kit` and `scheduleLabel` (null unless scheduled), and
   `last` with `lastHome` (without this trip's move) and `lastDefault` (the item's own rule).
 - Item ids are stable forever. Never rename one; add a new id.
+- Trip type (`TRIP_TYPES`: work, personal, vacation), asked first on the new-trip screen. Off work trips the
+  work-days question is hidden and `c.work` is false, which leaves out work-shirts, computer, mouse, charger, headset
+  and business-cards. `workDays` is kept.
 - Bags: `answers.bags` is a non-empty subset of `checked`, `carryon`, `backpack`. A rule's `order` is a bag preference
   (`CLOTHES`, `TECH`, or a function of `c` such as `WORK_TECH`: computer, mouse, charger and headset go in the carry-on
   when a checked bag is taken, else the backpack); an item goes to the first bag the trip takes. Extras prefer their
@@ -139,6 +149,18 @@ under the header). F holds `suggestedHtml(trip, list)` (A renders it on the chec
   added a marked block (`f_neverHtml()`, and `standingCountC()` counts never entries).
 - An added suggestion becomes an Extra with id `'r-' + key`; hidden when that id is on the trip (built list or
   Removed), when the key is in `trip.suggestSkipped`, or in `state.standing.never`. F adds no fields.
+
+## Q: planning quiz (Amendment 4, E3)
+- `QUIZ` is pinned by SPEC: reword text and labels freely, but never change a key or an option key (F2's catalog and
+  the owner's saved answers use them). `show(c)` with `c = { a, type, q, nights }`; `only` options are exclusive.
+- Answers live in `trip.quiz` (`{ key: option | [options] }`, unanswered = absent). Copy carries them.
+- Results come from F's `f_quizMatches(trip)` and are added with `f_addMany(trip, keys)` (this trip only).
+
+## F2: the catalog (Amendment 4, E4)
+- Entries `{ key, name, cat, kit? | order, when(c), why, quiz? }`; `CATS` gives the category order. `c` adds `q`,
+  `type`, `work`, `abroad`, `place` and `fc` (`dFacts(trip)`: hi, lo, pop, uv, elev or null). Use `qIs(c, key, opt)`.
+- The original 27 keys stay forever. A suggestion is hidden by its `r-` id, Skip, Never, or a live item with the same
+  name (case-insensitive).
 
 ## Tests
 Shared helpers at the top of `tests/run.js`; in-page helpers `__reset()`, `__trip(partialAnswers, extra)` and

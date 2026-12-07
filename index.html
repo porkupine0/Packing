@@ -313,6 +313,11 @@ svg { display: block; }
 /*  */
 /*  */
 /*  */
+/* ==== Q: quiz styles ==== */
+/* chat Q fills this in */
+/*  */
+/*  */
+/*  */
 </style>
 </head>
 <body>
@@ -342,6 +347,9 @@ const LEVELS = { casual: 'Casual', bizcasual: 'Business casual', business: 'Busi
 const LEVELS_SHORT = { casual: 'Casual', bizcasual: 'Biz casual', business: 'Business' };
 const TRANSPORT = { drive: 'Drive', fly: 'Fly' };
 const WEATHER = { cold: 'Cold', rain: 'Rain', hot: 'Hot' };
+// Amendment 4: the kind of trip. Not a work trip leaves out the work items and the work-days question.
+const TRIP_TYPES = { work: 'Work', personal: 'Personal', vacation: 'Vacation' };
+const HOME_COUNTRY = 'United States';   // a place in another country counts as abroad
 
 // ---- the master list (SPEC §3). Ids are stable forever: never rename one, add a new id instead.
 // c = { a: answers, nights, packedDays, mornings }. order: bag preference, or a function of c that returns one.
@@ -354,7 +362,7 @@ const RULES = [
   { id: 'gym-shoes', name: 'Gym shoes', order: CLOTHES, count: c => c.a.workoutsThere > 0 ? 1 : 0 },
   { id: 'socks', name: 'Socks', order: CLOTHES, multi: true, count: c => c.packedDays + c.a.workoutsThere },
   { id: 'underwear', name: 'Underwear', order: CLOTHES, multi: true, count: c => c.packedDays + c.a.workoutsThere },
-  { id: 'work-shirts', name: 'Merrill shirts', order: CLOTHES, multi: true, count: c => c.a.workDays },
+  { id: 'work-shirts', name: 'Merrill shirts', order: CLOTHES, multi: true, count: c => c.work ? c.a.workDays : 0 },
   { id: 'casual-shirts', name: 'Casual shirts', order: CLOTHES, multi: true, count: c => c.nights },
   { id: 'dress-pants', name: 'Dress pants', order: CLOTHES,
     count: c => anyNight(c.a, ['bizcasual', 'business']) ? 1 : 0 },
@@ -368,13 +376,13 @@ const RULES = [
   { id: 'ipad', name: 'iPad', order: TECH, last: true, count: () => 1 },
   { id: 'charging-station', name: 'Charging station', order: TECH, last: true, count: () => 1 },
   { id: 'airpods', name: 'AirPods', order: TECH, last: true, count: () => 1 },
-  { id: 'computer', name: 'Computer', order: WORK_TECH, count: () => 1 },
-  { id: 'mouse', name: 'Mouse', order: WORK_TECH, count: () => 1 },
-  { id: 'charger', name: 'Charger', order: WORK_TECH, count: () => 1 },
-  { id: 'headset', name: 'Headset', order: WORK_TECH, beyond: true, count: () => 1 },
+  { id: 'computer', name: 'Computer', order: WORK_TECH, count: c => c.work ? 1 : 0 },
+  { id: 'mouse', name: 'Mouse', order: WORK_TECH, count: c => c.work ? 1 : 0 },
+  { id: 'charger', name: 'Charger', order: WORK_TECH, count: c => c.work ? 1 : 0 },
+  { id: 'headset', name: 'Headset', order: WORK_TECH, beyond: true, count: c => c.work ? 1 : 0 },
   { id: 'portable-charger', name: 'Portable charger', order: TECH, count: () => 1 },
   { id: 'devotional', name: 'Devotional book', order: TECH, count: () => 1 },
-  { id: 'business-cards', name: 'Business cards', order: TECH, count: () => 1 },
+  { id: 'business-cards', name: 'Business cards', order: TECH, count: c => c.work ? 1 : 0 },
   { id: 'snacks', name: 'Snacks', order: TECH, consumable: true, count: () => 1 },
   { id: 'usb-c-cable', name: 'Charging cable (USB-C)', order: TECH, count: () => 1 },
   { id: 'liquids-bag', name: 'Quart bag for liquids', order: CLOTHES, 
@@ -447,7 +455,7 @@ function emptyNotes() { return { forgot: [], unneeded: [], doneAt: null }; }
 // answers for the very first trip
 function firstAnswers(nights) {
   return { workDays: nights, workoutsThere: nights, leaveDayWorkout: true, dressNights: [], transport: 'drive',
-    weather: [], bags: DEFAULT_BAGS.slice() };
+    weather: [], bags: DEFAULT_BAGS.slice(), tripType: 'work' };
 }
 function freshState() {
   return { v: 1, trips: [], standing: emptyStanding(), draft: null, view: { name: 'home', tripId: null } };
@@ -475,9 +483,13 @@ function migrateForecast(x) {
   const kinds = y => Object.keys(WEATHER).filter(w => arr(y).includes(w));
   return {
     fetchedAt: num(x.fetchedAt),
-    days: arr(x.days).filter(d => isObj(d) && isDate(d.date))
-      .map(d => ({ date: d.date, hi: num(d.hi), lo: num(d.lo), pop: num(d.pop) })),
+    days: arr(x.days).filter(d => isObj(d) && isDate(d.date)).map(d => {
+      const day = { date: d.date, hi: num(d.hi), lo: num(d.lo), pop: num(d.pop) };
+      if (num(d.uv) !== null) day.uv = d.uv;   // Amendment 4: kept only when known, so old forecasts save unchanged
+      return day;
+    }),
     suggests: kinds(x.suggests), declined: kinds(x.declined),
+    ...(num(x.elev) !== null ? { elev: x.elev } : {}),
   };
 }
 // A schedule is [{ at: 'morning'|'evening', days: null (every day) | [0..6] (0 = Sunday) }]. An entry that can
@@ -558,7 +570,23 @@ function migrateAnswers(x, nights) {
     transport: oneOf(x.transport, TRANSPORT, d.transport),
     weather: Object.keys(WEATHER).filter(w => arr(x.weather).includes(w)),
     bags: migrateBags(x.bags) || d.bags,
+    tripType: oneOf(x.tripType, TRIP_TYPES, 'work'),
   };
+}
+// Amendment 4: quiz answers, { questionKey: optionKey | [optionKey, ...] }. Strings only; unanswered is absent.
+function migrateQuiz(x) {
+  const out = {};
+  if (!isObj(x)) return out;
+  Object.keys(x).forEach(k => {
+    if (!/^[a-z][a-z0-9-]{0,30}$/.test(k)) return;
+    const v = x[k];
+    if (typeof v === 'string' && v) out[k] = v;
+    else if (Array.isArray(v)) {
+      const a = v.filter((o, i) => typeof o === 'string' && o && v.indexOf(o) === i);
+      if (a.length) out[k] = a;
+    }
+  });
+  return out;
 }
 function migrateTrip(t) {
   const start = isDate(t.start) ? t.start : todayStr();
@@ -578,6 +606,7 @@ function migrateTrip(t) {
     place: migratePlace(t.place),
     forecast: migrateForecast(t.forecast),
     suggestSkipped: strs(t.suggestSkipped),   // F: suggestion keys skipped on this trip
+    quiz: migrateQuiz(t.quiz),                 // Amendment 4: planning quiz answers
   };
 }
 function migrateDraft(d) {
@@ -586,7 +615,7 @@ function migrateDraft(d) {
   return {
     name: str(d.name), start, end, answers: migrateAnswers(d.answers, nights), overlay: migrateOverlay(d.overlay),
     copiedFrom: str(d.copiedFrom) || null, editingTripId: str(d.editingTripId) || null,
-    place: migratePlace(d.place), forecast: migrateForecast(d.forecast),
+    place: migratePlace(d.place), forecast: migrateForecast(d.forecast), quiz: migrateQuiz(d.quiz),
   };
 }
 function migrate(raw) {
@@ -632,6 +661,7 @@ function cleanTrip(t) {
   };
   // leaveDayWorkout defaults to true, so a false one must be kept
   out.answers.leaveDayWorkout = a.leaveDayWorkout;
+  if (a.tripType && a.tripType !== 'work') out.answers.tripType = a.tripType;
   const extra = compact({
     name: t.name.trim(),
     overlay: cleanOverlay(t.overlay),
@@ -643,7 +673,7 @@ function cleanTrip(t) {
     }),
     copiedFrom: t.copiedFrom,
     standing: cleanStanding(t.standing),
-    place: t.place, forecast: t.forecast, suggestSkipped: t.suggestSkipped,
+    place: t.place, forecast: t.forecast, suggestSkipped: t.suggestSkipped, quiz: compact(t.quiz || {}),
   });
   return Object.assign(out, extra);
 }
@@ -656,6 +686,7 @@ function cleanDraft(d) {
     name: d.name, start: d.start, end: d.end, answers: clone(d.answers),
     overlay: cleanOverlay(d.overlay),
     copiedFrom: d.copiedFrom, editingTripId: d.editingTripId, place: d.place, forecast: d.forecast,
+    quiz: compact(d.quiz || {}),
   };
   const c = compact(out);
   c.answers = out.answers;
@@ -747,7 +778,7 @@ function extraItem(x, source, trip) {
 // kit is null or a KITS key; scheduleLabel is null unless the item has a schedule.
 function buildList(trip) {
   const a = trip.answers, nights = tripNights(trip), takes = a.bags;
-  const c = { a, nights, packedDays: nights, mornings: nights };
+  const c = { a, nights, packedDays: nights, mornings: nights, work: (a.tripType || 'work') === 'work' };
   const st = trip.standing || emptyStanding(), ov = trip.overlay || emptyOverlay();
   const stLast = st.last || {}, ovLast = ov.last || {};
   let items = RULES.map(r => ({
@@ -811,8 +842,9 @@ function tripTitle(trip) {
 }
 function findTrip(id) { return state.trips.find(t => t.id === id) || null; }
 function answersSummary(a) {
-  const parts = [a.workDays + ' work day' + (a.workDays === 1 ? '' : 's'),
-    a.workoutsThere + ' workout' + (a.workoutsThere === 1 ? '' : 's')];
+  const work = (a.tripType || 'work') === 'work';
+  const parts = (work ? [a.workDays + ' work day' + (a.workDays === 1 ? '' : 's')] : [TRIP_TYPES[a.tripType]])
+    .concat([a.workoutsThere + ' workout' + (a.workoutsThere === 1 ? '' : 's')]);
   if (a.dressNights.length) parts.push(a.dressNights.map(l => LEVELS[l]).join(', ') + ' night' +
     (a.dressNights.length === 1 ? '' : 's'));
   parts.push(TRANSPORT[a.transport]);
@@ -847,7 +879,7 @@ function makeDraft(p) {
   else answers = firstAnswers(nights);
   return {
     name: str(p.name) || str(src.name), start, end, answers: fitAnswers(answers, nights),
-    overlay: migrateOverlay(p.overlay), copiedFrom: str(p.copiedFrom) || null,
+    overlay: migrateOverlay(p.overlay), copiedFrom: str(p.copiedFrom) || null, quiz: migrateQuiz(p.quiz),
     editingTripId: editing ? editing.id : null,
     // D fills place and forecast on this screen; B's copy passes place
     place: has(p, 'place') ? migratePlace(p.place) : editing ? clone(editing.place) : null,
@@ -876,7 +908,7 @@ function commitDraft() {
     trip = migrateTrip({
       id: newId('t-'), created: Date.now(), name: d.name.trim(), start: d.start, end: d.end,
       answers: clone(d.answers), overlay: clone(d.overlay), copiedFrom: d.copiedFrom,
-      standing: clone(state.standing), place: clone(d.place), forecast: clone(d.forecast),
+      standing: clone(state.standing), place: clone(d.place), forecast: clone(d.forecast), quiz: clone(d.quiz || {}),
     });
     state.trips.unshift(trip);
   }
@@ -1006,14 +1038,16 @@ SCREENS.newTrip = function () {
     '<div class="block"><label class="label" for="f-name">Where to?</label>' +
     '<input id="f-name" class="text-in" type="text" data-input="draftName" data-enter="blur" maxlength="60" ' +
     'autocomplete="off" placeholder="Optional, e.g. Denver" value="' + esc(d.name) + '" style="margin-top:6px"></div>' +
+    '<div class="block"><span class="label">What kind of trip?</span>' +
+    seg('draftType', 'type', TRIP_TYPES, a.tripType).replace('class="seg"', 'class="seg wide"') + '</div>' +
     '<div class="block"><span class="label">What are you taking?</span>' +
     seg('draftBags', 'bags', BAGS, a.bags).replace('class="seg"', 'class="seg wide"') + '</div>' +
     '<div class="block"><span class="label">Dates</span><div class="dates">' +
     '<label>Leave<input class="date-in" type="date" data-change="draftStart" value="' + esc(d.start) + '"></label>' +
     '<label>Return<input class="date-in" type="date" data-change="draftEnd" value="' + esc(d.end) + '"' +
     (d.start ? ' min="' + esc(d.start) + '"' : '') + '></label></div>' + range + '</div>' +
-    '<div class="q"><span class="label">Work days there</span>' +
-    stepper('draftStep', 'workDays', a.workDays, 0, nn + 1, 'Work days') + '</div>' +
+    (a.tripType === 'work' ? '<div class="q"><span class="label">Work days there</span>' +
+      stepper('draftStep', 'workDays', a.workDays, 0, nn + 1, 'Work days') + '</div>' : '') +
     '<div class="q"><span class="label">Working out the morning you leave?</span>' +
     seg('draftLeave', 'leave', { yes: 'Yes', no: 'No' }, a.leaveDayWorkout ? 'yes' : 'no') + '</div>' +
     '<div class="q"><span class="label">Workouts there<span class="sub">Hotel gym</span></span>' +
@@ -1079,6 +1113,7 @@ ACTIONS.draftBags = el => {
   update();
 };
 ACTIONS.draftTransport = el => { state.draft.answers.transport = el.dataset.arg; update(); };
+ACTIONS.draftType = el => { if (has(TRIP_TYPES, el.dataset.arg)) state.draft.answers.tripType = el.dataset.arg; update(); };
 ACTIONS.draftWeather = el => {
   const a = state.draft.answers, w = el.dataset.arg;
   const on = a.weather.includes(w) ? a.weather.filter(x => x !== w) : a.weather.concat(w);
@@ -1199,7 +1234,7 @@ SCREENS.trip = function () {
     '<button class="link" data-act="editAnswers" data-id="' + esc(trip.id) + '">Edit answers</button></div>' +
     '<div class="sum">' + esc(answersSummary(trip.answers)) + '</div>' +
     progressBar(p) + '<div class="bar-label"><b>' + p.done + '</b> of <b>' + p.total + '</b> packed</div></section>' +
-    weatherCardHtml(trip) + tripActionsC(trip) + tripActionsB(trip) +
+    weatherCardHtml(trip) + quizCardHtml(trip) + tripActionsC(trip) + tripActionsB(trip) +
     list.groups.map(g => groupHtml(trip, g)).join('') + suggestedHtml(trip, list) + removedHtml(trip, list.removed) +
     '</main>';
 };
@@ -1538,8 +1573,8 @@ window.__trip = (partialAnswers, extra) => {
   delete p.start; delete p.end;
   const base = makeDraft({ start, end, copiedFrom: x.copiedFrom });
   state.draft = makeDraft({ start: base.start, end: base.end, answers: Object.assign(base.answers, p),
-    name: x.name, overlay: x.overlay, copiedFrom: x.copiedFrom, place: x.place, forecast: x.forecast });
-  ['name', 'overlay', 'copiedFrom', 'place', 'forecast'].forEach(k => delete x[k]);
+    name: x.name, overlay: x.overlay, copiedFrom: x.copiedFrom, place: x.place, forecast: x.forecast, quiz: x.quiz });
+  ['name', 'overlay', 'copiedFrom', 'place', 'forecast', 'quiz'].forEach(k => delete x[k]);
   let trip = commitDraft();
   if (Object.keys(x).length) {
     const i = state.trips.indexOf(trip);
@@ -1616,7 +1651,7 @@ function copyTrip(id) {
   if (!t) return;
   b_menu = b_confirm = null;
   openNewTrip({ name: t.name, answers: clone(t.answers), overlay: clone(t.overlay), copiedFrom: t.id,
-    place: clone(t.place) });
+    place: clone(t.place), quiz: clone(t.quiz || {}) });
 }
 // Repack: the built list again, with its own ticks in trip.repacked. Consumables are skipped, `last` items go to the
 // end under their own heading, and the bag groups are the ones this trip takes (empty ones are left out).
@@ -1925,15 +1960,28 @@ async function dGetJson(url) {
 // resolves to a forecast object, or throws
 async function dFetchForecast(place, need) {
   const url = D_FC + '?latitude=' + place.lat + '&longitude=' + place.lon +
-    '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&temperature_unit=fahrenheit' +
+    '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max' +
+    '&temperature_unit=fahrenheit' +
     '&timezone=auto&start_date=' + need.start + '&end_date=' + need.end;
   const j = await dGetJson(url), dl = j.daily;
   if (!isObj(dl) || !Array.isArray(dl.time)) throw new Error('no daily data');
   const days = dl.time.map((date, i) => ({
     date, hi: num(arr(dl.temperature_2m_max)[i]), lo: num(arr(dl.temperature_2m_min)[i]),
-    pop: num(arr(dl.precipitation_probability_max)[i]),
+    pop: num(arr(dl.precipitation_probability_max)[i]), uv: num(arr(dl.uv_index_max)[i]),
   }));
-  return migrateForecast({ fetchedAt: Date.now(), days, suggests: dSuggests(migrateForecast({ days }).days), declined: [] });
+  return migrateForecast({ fetchedAt: Date.now(), days, suggests: dSuggests(migrateForecast({ days }).days), declined: [],
+    elev: num(j.elevation) });
+}
+// Amendment 4: what the forecast says about the trip's own dates, for suggestions. null when no day is inside them.
+// { hi: highest high, lo: lowest low, pop: highest rain chance, uv: highest UV index or null, elev: metres or null }
+function dFacts(trip) {
+  const fc = trip && trip.forecast;
+  if (!fc) return null;
+  const days = fc.days.filter(d => d.date >= trip.start && d.date <= trip.end);
+  if (!days.length) return null;
+  const pick = (k, f) => { const v = days.map(d => d[k]).filter(x => typeof x === 'number'); return v.length ? f(...v) : null; };
+  return { hi: pick('hi', Math.max), lo: pick('lo', Math.min), pop: pick('pop', Math.max), uv: pick('uv', Math.max),
+    elev: typeof fc.elev === 'number' ? fc.elev : null };
 }
 function dRerenderIf(view, id) {
   if (view === 'draft' ? state.view.name === 'newTrip' : state.view.name === 'trip' && state.view.tripId === id) render();
@@ -2107,9 +2155,21 @@ ACTIONS.dOfferNo = el => {
 // this trip) and state.standing.never (keys never to suggest again). An added suggestion is an Extra with id
 // 'r-' + key. A renders suggestedHtml(trip, list) on the checklist, above the Removed section.
 function suggestedHtml(trip, list) { return f_html(trip, list); }
-// Catalog (B5). { key, name, kit? | order, when(ctx), why }. ctx = { a: answers, nights, list, items, meds }.
+// Catalog (B5, Amendment 4). { key, name, cat, kit? | order, when(ctx), why, quiz? }. cat is a CATS key; quiz lists the
+// QUIZ keys `when` reads. ctx = { a: answers, nights, list, items, meds, q: quiz answers, type, work, abroad, place,
+// fc: dFacts(trip) or null }. Unanswered quiz questions are unknown: qIs is false for them.
 // An added suggestion is an Extra with id 'r-' + key; its bag is the first of its order (or its kit's order).
 const f_always = () => true;
+// categories, in the order the Suggested section and the quiz results show them
+const CATS = { forgot: 'Easily forgotten', travel: 'Plane and road', health: 'Health and recovery',
+  night: 'Night out', outdoors: 'Sun and outdoors', water: 'Pool and beach', cold: 'Cold and snow',
+  work: 'Work', abroad: 'International', stay: 'Where you stay', family: 'Kids and family', event: 'Events',
+  fitness: 'Fitness', sleep: 'Sleep', downtime: 'Downtime', clothes: 'Clothes', toiletry: 'Toiletry bag',
+  meds: 'Medicine kit' };
+function qIs(c, key, opt) {
+  const v = c.q && c.q[key];
+  return Array.isArray(v) ? v.includes(opt) : v === opt;
+}
 const f_dress = c => c.a.dressNights.some(l => l === 'bizcasual' || l === 'business');
 const SUGGESTIONS = [
   { key: 'sleepwear', name: 'Sleepwear', order: CLOTHES, when: f_always, why: 'Something to sleep in' },
@@ -2144,6 +2204,15 @@ const SUGGESTIONS = [
   { key: 'prescription-labels', name: 'Prescription labels', kit: 'meds',
     when: c => c.a.transport === 'fly' && c.meds.length > 0, why: 'You are flying with items in the kit' },
 ];
+// seeds for the quiz (Amendment 4); chat F2 grows the catalog
+SUGGESTIONS.push(
+  { key: 'passport', name: 'Passport', cat: 'abroad', order: TECH, when: c => c.abroad, why: 'Leaving the country',
+    quiz: ['intl'] },
+  { key: 'hydration-packets', name: 'Hydration packets', cat: 'night', order: TECH,
+    when: c => qIs(c, 'drinks', 'once') || qIs(c, 'drinks', 'most'), why: 'For the morning after drinks out',
+    quiz: ['drinks'] },
+  { key: 'bug-spray', name: 'Bug spray', cat: 'outdoors', kit: 'toiletry', when: c => qIs(c, 'bugs', 'yes'),
+    why: 'Bugs are likely there', quiz: ['bugs'] });
 const f_never = () => state.standing.never || [];   // tolerant of a bare standing object
 const f_ui = { open: false, choosing: null };   // screen-only memory, never saved
 function f_extra(s) {
@@ -2154,7 +2223,10 @@ function f_extra(s) {
 // the suggestions that apply to this trip and aren't hidden (on the trip, skipped, or never)
 function f_list(trip, list) {
   const items = listItems(list), onTrip = items.concat(list.removed).map(i => i.id);
-  const c = { a: trip.answers, nights: tripNights(trip), list, items, meds: items.filter(i => i.kit === 'meds') };
+  const q = trip.quiz || {}, type = trip.answers.tripType || 'work';
+  const c = { a: trip.answers, nights: tripNights(trip), list, items, meds: items.filter(i => i.kit === 'meds'), q, type,
+    work: type === 'work', place: trip.place || null, fc: dFacts(trip),
+    abroad: q.intl === 'yes' || !!(trip.place && trip.place.country && trip.place.country !== HOME_COUNTRY) };
   return SUGGESTIONS.filter(s => !onTrip.includes('r-' + s.key) && !trip.suggestSkipped.includes(s.key) &&
     !f_never().includes(s.key) && s.when(c));
 }
@@ -2204,6 +2276,21 @@ ACTIONS.fNever = el => {
   f_ui.choosing = null;
   update();
 };
+// Amendment 4: the quiz's results page. Suggestions that read a quiz answer and now apply (hidden ones left out),
+// and adding several at once for this trip only, as the same Extras that Add makes.
+function f_quizMatches(trip) {
+  return f_list(trip, buildList(trip)).filter(s => Array.isArray(s.quiz) && s.quiz.some(k => has(trip.quiz, k)));
+}
+function f_addMany(trip, keys) {
+  let n = 0;
+  keys.forEach(key => {
+    const s = SUGGESTIONS.find(x => x.key === key);
+    if (!s || trip.overlay.extras.some(o => o.id === 'r-' + key)) return;
+    trip.overlay.extras.push(f_extra(s));
+    n++;
+  });
+  return n;
+}
 // F's block in C's Standing changes list: "Don't suggest again" entries, with undo. Existing trips are unaffected.
 function f_neverHtml() {
   const rows = f_never().map(key => {
@@ -2215,6 +2302,75 @@ function f_neverHtml() {
   return rows ? '<h2>Never suggest</h2><ul class="rows">' + rows + '</ul>' : '';
 }
 ACTIONS.fUndoNever = el => { state.standing.never = f_never().filter(k => k !== el.dataset.id); update(); };
+//
+//
+//
+// ==== Q: quiz ====
+// Q (Planning quiz, Amendment 4 E3) fills this in: the checklist card quizCardHtml(trip), SCREENS.quiz (one question
+// per step, then the results page) and its actions. Answers live in trip.quiz (defined in A's migrate). Results come
+// from F's f_quizMatches(trip) and are added with f_addMany(trip, keys).
+// QUIZ is pinned by SPEC Amendment 4: Q may reword text and labels but must not change keys or options, because
+// F2's catalog reads them. show(c) gets c = { a: answers, type, q: answers so far, nights }. In a multi question an
+// `only` option is exclusive: it clears the others and the others clear it.
+const q_any = () => true;
+const q_types = (...types) => c => types.includes(c.type);
+const q_outside = c => Array.isArray(c.q.outdoors) && c.q.outdoors.some(o => o !== 'none');
+const QUIZ = [
+  { key: 'intl', text: 'Leaving the country?', kind: 'one', options: { yes: 'Yes', no: 'No' }, show: q_any },
+  { key: 'flight', text: 'Longest flight?', kind: 'one',
+    options: { short: 'Under 3 hours', long: '3 hours or more', redeye: 'Overnight' },
+    show: c => c.a.transport === 'fly' },
+  { key: 'drive', text: 'Longest drive?', kind: 'one', options: { short: 'Under 3 hours', long: '3 hours or more' },
+    show: c => c.a.transport === 'drive' },
+  { key: 'around', text: 'Getting around there?', kind: 'one',
+    options: { rental: 'Rental car', rideshare: 'Rideshare or taxi', transit: 'Transit and walking' },
+    show: c => c.a.transport === 'fly' },
+  { key: 'stay', text: 'Where are you staying?', kind: 'one',
+    options: { hotel: 'Hotel', friends: 'With friends or family', rental: 'Vacation rental' }, show: q_any },
+  { key: 'drinks', text: 'Drinks out?', kind: 'one', options: { no: 'No', once: 'One night', most: 'Most nights' },
+    show: q_any },
+  { key: 'outdoors', text: 'Time outdoors?', kind: 'multi', only: ['none'],
+    options: { hike: 'Hiking or trails', water: 'Beach, lake or pool', golf: 'Golf', run: 'Running outside',
+      game: 'Outdoor game or concert', none: 'None' }, show: q_any },
+  { key: 'bugs', text: 'Bugs likely there?', kind: 'one', options: { yes: 'Yes', no: 'No', unsure: 'Not sure' },
+    show: q_outside },
+  { key: 'altitude', text: 'Going up high (mountains, 5,000 ft or more)?', kind: 'one',
+    options: { yes: 'Yes', no: 'No' }, show: q_any },
+  { key: 'tz', text: 'Time zone change?', kind: 'one',
+    options: { none: 'None or 1 hour', some: '2 or 3 hours', big: '4 hours or more' }, show: q_any },
+  { key: 'sleep', text: 'How do you sleep away from home?', kind: 'one',
+    options: { fine: 'Fine', light: 'Light sleeper' }, show: q_any },
+  { key: 'laundry', text: 'Laundry where you stay?', kind: 'one', options: { yes: 'Yes', no: 'No' }, show: q_any },
+  { key: 'stomach', text: 'Unfamiliar food or a touchy stomach?', kind: 'one', options: { yes: 'Yes', no: 'No' },
+    show: q_any },
+  { key: 'allergies', text: 'Allergies likely (pollen, or pets where you stay)?', kind: 'one',
+    options: { yes: 'Yes', no: 'No' }, show: q_any },
+  { key: 'fitness', text: 'How are you working out there?', kind: 'multi',
+    options: { gym: 'Hotel gym', run: 'Running outside', class: 'A class (yoga, cycling)', swim: 'Swimming laps' },
+    show: c => c.a.workoutsThere > 0 },
+  { key: 'work', text: 'What does the work look like?', kind: 'multi',
+    options: { office: 'An office', conference: 'Conference or trade show', site: 'Site visit or field work',
+      present: 'Presenting', clients: 'Meeting clients' }, show: q_types('work') },
+  { key: 'who', text: 'Who is coming?', kind: 'multi', only: ['alone'],
+    options: { alone: 'Just me', partner: 'Partner or friends', kids: 'Kids', baby: 'A baby or toddler' },
+    show: q_types('personal', 'vacation') },
+  { key: 'event', text: 'Any special event?', kind: 'multi', only: ['none'],
+    options: { wedding: 'Wedding', funeral: 'Funeral', party: 'Birthday or holiday', show: 'Concert or game',
+      none: 'None' }, show: q_types('personal', 'vacation') },
+  { key: 'vacation', text: 'What kind of vacation?', kind: 'multi',
+    options: { beach: 'Beach', city: 'City', mountains: 'Mountains', snow: 'Skiing or snow', theme: 'Theme park',
+      cruise: 'Cruise' }, show: q_types('vacation') },
+  { key: 'photos', text: 'Taking photos?', kind: 'one', options: { phone: 'Phone is enough', camera: 'Bringing a camera' },
+    show: q_types('personal', 'vacation') },
+  { key: 'downtime', text: 'Downtime plans?', kind: 'multi', only: ['none'],
+    options: { read: 'Reading', watch: 'Shows or movies', games: 'Games', none: 'None' }, show: q_any },
+];
+// the questions this trip sees now, given its type and the answers so far
+function q_ctx(trip) {
+  return { a: trip.answers, type: trip.answers.tripType || 'work', q: trip.quiz || {}, nights: tripNights(trip) };
+}
+function q_visible(trip) { const c = q_ctx(trip); return QUIZ.filter(x => x.show(c)); }
+function quizCardHtml(trip) { return ''; }   // chat Q: the checklist card
 //
 //
 //

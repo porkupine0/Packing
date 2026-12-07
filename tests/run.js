@@ -223,11 +223,13 @@ test('migrate fills defaults; cleanState drops empty and unknown fields; round t
       answers: { workDays: '2', weather: ['hot', 'cold', 'snow'], dressNights: ['business', 'gala'] } }],
     view: { name: 'trip', tripId: 't1' }, extra: true });
     const clean = cleanState(m), again = migrate(JSON.parse(JSON.stringify(clean)));
-    __trip({ start: '2027-01-30', end: '2027-02-02', leaveDayWorkout: false }, { name: 'Denver',
+    __trip({ start: '2027-01-30', end: '2027-02-02', leaveDayWorkout: false, tripType: 'personal' }, { name: 'Denver',
+      quiz: { drinks: 'most', outdoors: ['hike', 'water'] },
       overlay: { counts: { socks: 4 }, removed: ['hat'], bags: { mouse: 'carryon' }, last: { ipad: 'out', socks: 'in' },
         extras: [{ id: 'x-a', name: 'Tripod', bag: 'backpack', count: 1 }] },
       packed: { socks: 4 }, place: { name: 'Denver', region: 'Colorado', country: 'US', lat: 39.74, lon: -104.99 },
-      forecast: { fetchedAt: 9, days: [{ date: '2027-01-30', hi: 41.5, lo: 20, pop: 60 }], suggests: ['cold', 'rain'],
+      forecast: { fetchedAt: 9, days: [{ date: '2027-01-30', hi: 41.5, lo: 20, pop: 60, uv: 3.5 }], elev: 1612,
+        suggests: ['cold', 'rain'],
         declined: ['rain'] },
       notes: { forgot: [{ id: 'f1', text: 'Razor', bag: 'suitcase' }], unneeded: [], doneAt: 5 } });
     const full = clone(state), round = migrate(JSON.parse(JSON.stringify(cleanState(full))));
@@ -236,10 +238,10 @@ test('migrate fills defaults; cleanState drops empty and unknown fields; round t
   });
   eq(r.m.trips[0], { id: 't1', created: 0, name: '', start: '2027-01-30', end: '2027-02-02',
     answers: { workDays: 2, workoutsThere: 3, leaveDayWorkout: true, dressNights: ['business'], transport: 'drive',
-      weather: ['cold', 'hot'], bags: ['carryon', 'backpack'] },
+      weather: ['cold', 'hot'], bags: ['carryon', 'backpack'], tripType: 'work' },
     overlay: { counts: {}, removed: [], extras: [], bags: {}, last: {} }, packed: {}, repacked: {},
     notes: { forgot: [], unneeded: [], doneAt: null }, copiedFrom: null,
-    standing: { add: [], remove: [], delta: {}, never: [], last: {} }, place: null, forecast: null, suggestSkipped: [] });
+    standing: { add: [], remove: [], delta: {}, never: [], last: {} }, place: null, forecast: null, suggestSkipped: [], quiz: {} });
   eq(r.m.view, { name: 'trip', tripId: 't1' });
   eq(r.clean, { v: 1, trips: [{ id: 't1', created: 0, start: '2027-01-30', end: '2027-02-02',
     answers: { workDays: 2, workoutsThere: 3, leaveDayWorkout: true, dressNights: ['business'], transport: 'drive',
@@ -277,7 +279,7 @@ test('new trip: first-trip defaults, the questions, Make my list', async ({ page
   await page.locator('[data-act="newTrip"]').click();
   eq(await page.evaluate(() => [state.view.name, state.draft.start, state.draft.end, state.draft.answers]),
     ['newTrip', '2027-01-28', '2027-01-31', { workDays: 3, workoutsThere: 3, leaveDayWorkout: true, dressNights: [],
-      transport: 'drive', weather: [], bags: ['carryon', 'backpack'] }]);
+      transport: 'drive', weather: [], bags: ['carryon', 'backpack'], tripType: 'work' }]);
   await page.fill('[data-input="draftName"]', 'Denver');
   await page.fill('[data-change="draftStart"]', '2027-01-30');
   eq(await page.evaluate(() => state.draft.end), '2027-02-02', 'moving the leave date keeps the nights');
@@ -299,7 +301,7 @@ test('new trip: first-trip defaults, the questions, Make my list', async ({ page
   await page.locator('[data-act="draftBags"][data-arg="backpack"]').click();
   await page.locator('[data-act="draftBags"][data-arg="checked"]').click();   // the last bag can't be turned off
   eq(await page.evaluate(() => state.draft.answers), { workDays: 3, workoutsThere: 3, leaveDayWorkout: false,
-    dressNights: ['business', 'bizcasual'], transport: 'fly', weather: ['cold', 'rain'], bags: ['checked'] });
+    dressNights: ['business', 'bizcasual'], transport: 'fly', weather: ['cold', 'rain'], bags: ['checked'], tripType: 'work' });
   await page.locator('[data-act="draftBags"][data-arg="backpack"]').click();
   await page.fill('[data-change="draftEnd"]', '2027-01-29');
   assert(await page.locator('[data-act="makeList"]').isDisabled(), 'no list while return is before leave');
@@ -941,6 +943,126 @@ test('pack last: undoing an every-trip item drops its pack-last entry', async ({
   eq(await page.evaluate(() => standingCountC()), 2);
   await page.locator('[data-act="undoAdd"][data-id="x-b"]').click();
   eq(await page.evaluate(() => [state.standing.add.length, state.standing.last]), [0, {}]);
+});
+
+// ---- Amendment 4 seams: trip type, quiz answers, UV and elevation, quiz results helpers.
+const a_WORK_ITEMS = ['work-shirts', 'computer', 'mouse', 'charger', 'headset', 'business-cards'];
+
+test('trip type: personal and vacation trips leave out the work items; work is the default', async ({ page }) => {
+  const work = await listOf(page, CALIBRATION);
+  const vac = await listOf(page, Object.assign({}, CALIBRATION, { tripType: 'vacation' }));
+  const all = l => Object.keys(l).filter(k => Array.isArray(l[k]) && k !== 'removed').flatMap(k => ids(l[k]));
+  a_WORK_ITEMS.forEach(id => assert(all(work).includes(id), 'work trip has ' + id));
+  a_WORK_ITEMS.forEach(id => assert(!all(vac).includes(id), 'vacation leaves out ' + id));
+  eq(all(work).filter(id => !a_WORK_ITEMS.includes(id)), all(vac), 'nothing else changes');
+  const r = await page.evaluate(() => {
+    const t = state.trips[0];
+    return { kept: t.answers.workDays, type: t.answers.tripType, summary: answersSummary(t.answers),
+      saved: cleanState(state).trips.map(x => x.answers.tripType) };
+  });
+  eq([r.kept, r.type], [3, 'vacation'], 'work days are kept for switching back');
+  assert(r.summary.startsWith('Vacation · 3 workouts'), r.summary);
+  eq(r.saved, ['vacation', undefined], 'a work trip saves no trip type');
+  // the new-trip screen asks it first and hides work days off work trips
+  await page.evaluate(() => { __reset(); openNewTrip(); });
+  eq(await page.locator('[data-act="draftType"]').allTextContents(), ['Work', 'Personal', 'Vacation']);
+  assert((await textOf(page, 'main')).includes('Work days there'));
+  await page.locator('[data-act="draftType"][data-arg="personal"]').click();
+  assert(!(await textOf(page, 'main')).includes('Work days there'), 'work days hidden');
+  await page.locator('[data-act="makeList"]').click();
+  eq(await page.evaluate(() => curTrip().answers.tripType), 'personal');
+  assert((await textOf(page, '.sum')).startsWith('Personal'), await textOf(page, '.sum'));
+});
+
+test('quiz: answers kept on the trip, cleaned, carried by copy; a new trip starts blank', async ({ page }) => {
+  const r = await page.evaluate(cal => {
+    const t = __trip(cal, { quiz: { drinks: 'most', outdoors: ['hike', 'hike', 'water'], bad_key: 'x', 'Up': 'y',
+      empty: [], num: 3, intl: '' } });
+    const kept = clone(t.quiz);
+    openNewTrip({ editingTripId: t.id }); commitDraft();
+    const afterEdit = clone(findTrip(t.id).quiz);
+    copyTrip(t.id);
+    const draftQuiz = clone(state.draft.quiz);
+    const copy = commitDraft();
+    openNewTrip();
+    const fresh = clone(state.draft.quiz);
+    const saved = cleanState(state).trips.map(x => x.quiz);
+    return { kept, afterEdit, draftQuiz, copy: copy.quiz, fresh, saved };
+  }, CALIBRATION);
+  const want = { drinks: 'most', outdoors: ['hike', 'water'] };
+  eq(r.kept, want, 'bad keys and values dropped, repeats removed');
+  eq([r.afterEdit, r.draftQuiz, r.copy], [want, want, want]);
+  eq(r.fresh, {});
+  eq(r.saved, [want, want]);
+});
+
+test('forecast: UV and elevation are requested and kept when known; dFacts covers the trip\'s days', async ({ page }) => {
+  let url = '';
+  await page.route('https://api.open-meteo.com/**', route => {
+    url = route.request().url();
+    route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify({ elevation: 1612, daily: { time: ['2027-01-30', '2027-01-31'],
+        temperature_2m_max: [60, 72], temperature_2m_min: [35, 41], precipitation_probability_max: [10, 55],
+        uv_index_max: [4.2, 6.6] } }) });
+  });
+  const r = await page.evaluate(async () => {
+    const fc = await dFetchForecast({ lat: 39.7, lon: -105 }, { start: '2027-01-30', end: '2027-01-31' });
+    const t = __trip({ start: '2027-01-31', end: '2027-02-02' }, { forecast: fc });
+    const old = migrateForecast({ days: [{ date: '2027-01-30', hi: 1, lo: 0, pop: 0 }] });
+    return { fc, facts: dFacts(t), none: dFacts(__trip({ start: '2027-03-01', end: '2027-03-02' }, { forecast: fc })),
+      noFc: dFacts(__trip({ start: '2027-03-01', end: '2027-03-02' })), old };
+  });
+  assert(url.includes('uv_index_max'), url);
+  eq([r.fc.elev, r.fc.days.map(d => d.uv)], [1612, [4.2, 6.6]]);
+  eq(r.facts, { hi: 72, lo: 41, pop: 55, uv: 6.6, elev: 1612 }, 'only the trip\'s own days');
+  eq([r.none, r.noFc], [null, null]);
+  eq(r.old, { fetchedAt: null, days: [{ date: '2027-01-30', hi: 1, lo: 0, pop: 0 }], suggests: [], declined: [] },
+    'no uv or elev keys when unknown');
+});
+
+test('quiz results helpers: qIs, abroad, f_quizMatches and f_addMany', async ({ page }) => {
+  const r = await page.evaluate(cal => {
+    const t = __trip(cal, { quiz: { drinks: 'most', intl: 'yes', outdoors: ['hike'] } });
+    const keys = () => f_quizMatches(t).map(s => s.key);
+    const before = keys();
+    const added = f_addMany(t, ['hydration-packets', 'passport', 'no-such-key']);
+    const again = f_addMany(t, ['passport']);
+    const extras = t.overlay.extras.map(x => [x.id, x.name]);
+    const after = keys();
+    const c = { q: { outdoors: ['hike', 'water'], drinks: 'no' } };
+    const qi = [qIs(c, 'outdoors', 'water'), qIs(c, 'outdoors', 'golf'), qIs(c, 'drinks', 'no'), qIs(c, 'tz', 'none'),
+      qIs({}, 'drinks', 'no')];
+    // abroad from the place's country, with no quiz answer
+    const t2 = __trip(cal, { place: { name: 'Toronto', region: 'Ontario', country: 'Canada', lat: 43.7, lon: -79.4 } });
+    const t3 = __trip(cal, { place: { name: 'Boise', region: 'Idaho', country: 'United States', lat: 43.6, lon: -116.2 } });
+    const names = tr => f_list(tr, buildList(tr)).map(s => s.key);
+    return { before, added, again, extras, after, qi, t2: names(t2).includes('passport'), t3: names(t3).includes('passport'),
+      quizOnly: f_quizMatches(t2).length };
+  }, CALIBRATION);
+  eq(r.before.sort(), ['hydration-packets', 'passport']);
+  eq([r.added, r.again], [2, 0]);
+  eq(r.extras, [['r-hydration-packets', 'Hydration packets'], ['r-passport', 'Passport']]);
+  eq(r.after, [], 'added items are no longer suggested');
+  eq(r.qi, [true, false, true, false, false]);
+  eq([r.t2, r.t3], [true, false]);
+  eq(r.quizOnly, 0, 'results list only what the quiz answers unlock');
+});
+
+test('quiz: each trip type sees 10 to 20 questions; keys and options are well formed', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const count = (type, transport, workouts, quiz) => q_visible({ start: '2027-01-30', end: '2027-02-02',
+      answers: Object.assign(firstAnswers(3), { tripType: type, transport, workoutsThere: workouts }), quiz }).length;
+    const most = { outdoors: ['hike'] };
+    const shape = QUIZ.every(x => /^[a-z]+$/.test(x.key) && ['one', 'multi'].includes(x.kind) &&
+      Object.keys(x.options).length >= 2 && Object.keys(x.options).every(o => /^[a-z]+$/.test(o)) &&
+      (x.only || []).every(o => has(x.options, o)) && typeof x.show === 'function');
+    return { max: ['work', 'personal', 'vacation'].map(t => count(t, 'fly', 2, most)),
+      min: ['work', 'personal', 'vacation'].map(t => count(t, 'drive', 0, {})),
+      unique: new Set(QUIZ.map(x => x.key)).size === QUIZ.length, shape };
+  });
+  eq(r.max, [16, 18, 19]);
+  r.min.forEach(n => assert(n >= 10, 'at least 10: ' + r.min));
+  assert(r.unique && r.shape, 'quiz keys and options');
 });
 //
 //

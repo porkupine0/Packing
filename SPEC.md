@@ -394,3 +394,74 @@ use made-up names such as "Allergy spray" or "Weekly dose". The owner gets their
   undoing an every-trip item drops its `standing.last` entry.
 - The Standing changes screen lists `state.standing.last` under "Pack last" with undo, and counts it.
 - `tests/fixtures/save-v1.json` still loads and saves back byte-for-byte equal.
+
+## Amendment 4 (owner's answers on 2026-12-07; overrides anything above it)
+
+The owner asked for (1) an optional planning quiz of 10–20 questions that helps decide what to bring, with different
+questions for different kinds of trip, and (2) a comprehensive list of easily forgotten items, travel and plane
+nice-to-haves, and situational items (after a night of drinking: hydration packets and a pain reliever; sunscreen or
+bug spray when the place warrants it). Their answers: trips include free time on work trips, international trips, and
+personal or vacation trips; the quiz ends on a results page with matches pre-ticked and one "Add to my list";
+**common over-the-counter product names may appear in the public catalog**; go live on main after tests and sign-off.
+
+### E1. Trip type (core, built by the coordinator before the chats start)
+- `answers.tripType`: `'work'` (default) | `'personal'` | `'vacation'`, labels Work / Personal / Vacation
+  (`TRIP_TYPES`). The new-trip screen asks it first ("What kind of trip?"). Missing in old saves means `'work'`, and
+  `cleanTrip` leaves it out when it is `'work'` (so `save-v1.json` still saves back byte-for-byte).
+- Not a work trip: the work-days question is hidden and `buildList` leaves out the work items: `work-shirts`,
+  `computer`, `mouse`, `charger`, `headset`, `business-cards` (`c.work` false). `workDays` is kept, so switching back
+  restores it. The answers summary starts with the type when it isn't Work and drops the work days.
+
+### E2. Data (coordinator)
+- `trip.quiz` and `draft.quiz`: `{ questionKey: optionKey | [optionKey, ...] }`, string values only. Unanswered means
+  absent (unknown), never a default. Defaulted to `{}` in `migrate()`, dropped when empty. Copy carries it; a new trip
+  starts with `{}`; Edit answers leaves it alone.
+- Forecast: each day may carry `uv` (daily max UV index) and the forecast may carry `elev` (metres, from Open-Meteo's
+  `elevation`). Both are kept only when they are numbers, so old forecasts save back unchanged. `dFacts(trip)` → null,
+  or `{ hi, lo, pop, uv, elev }` over the forecast days inside the trip's dates (`uv`/`elev` null when unknown).
+- Suggestions context (`f_list`'s `c`) gains: `q` (the trip's quiz), `type`, `work`, `abroad` (quiz `intl` is
+  `yes`, or the place's country is not `HOME_COUNTRY`, 'United States'), `place`, `fc` (`dFacts(trip)`). Helper
+  `qIs(c, key, opt)`: true when the answer is `opt` or an array holding it.
+
+### E3. The quiz (chat Q)
+- `QUIZ` (in the Q section, written by the coordinator; Q may reword labels but must not change keys or options):
+  `{ key, text, kind: 'one'|'multi', options: { key: label }, only?: [exclusive option keys], show(c) }` where
+  `c = { a: answers, type, q: answers so far, nights }`. With every condition met a trip type sees: work 16, personal 18,
+  vacation 19 questions (10–20 always).
+- Entry: a card on the checklist under the weather card (`quizCardHtml(trip)`): "Planning quiz · optional" with how
+  many questions, and Start / Continue / Retake plus "k of N answered" once begun. The quiz is a screen of its own
+  (`SCREENS.quiz`), one question per step with a progress bar, Back and Skip. A one-choice question moves on when
+  tapped; a multi-choice one has Next. In a multi question an `only` option clears the others and the others clear
+  it. Answers save as they are picked, so leaving halfway keeps them; retaking starts on the first question with the
+  saved answers shown.
+- Results: after the last question, the items whose suggestion depends on a quiz answer and now applies
+  (`f_quizMatches(trip)`), grouped by category, all ticked. Untick any, then "Add N to my list" adds the ticked ones to
+  this trip only (`f_addMany(trip, keys)`, the same Extras F's Add makes) and returns to the checklist. Nothing
+  ticked or nothing matched: say so and offer "Back to my list". Unticked items stay in "Suggested for this trip".
+- Q owns `/* ==== Q: quiz styles ==== */`, `// ==== Q: quiz ====` (after F, before boot), `// ==== Q tests ====`,
+  prefix `q_`. Q adds no state fields and no catalog entries.
+
+### E4. The catalog (chat F2)
+- Grow `SUGGESTIONS` from 27 to about 100–130 entries: easily forgotten, plane and road, health and recovery, night
+  out, sun and outdoors, water, cold and snow, work and presenting, international, staying with others, kids, events,
+  fitness, sleep, downtime. Keep all 27 existing keys (their `r-` ids and "never" keys are on the phone); their
+  `when` and wording may change.
+- Each entry gains `cat` (a key of `CATS`, an ordered `{ key: title }`) and, when its `when` reads a quiz answer,
+  `quiz: [questionKeys]`. Items gated on the quiz show only on a matching answer. Weather and place signals count
+  too: sunscreen on hot weather, `fc.uv >= 6`, or sun-heavy answers; bug spray on `bugs` yes, or outdoors answers with
+  a warm forecast; altitude items on `altitude` yes or `fc.elev >= 1500`.
+- Health items may use common over-the-counter product names, e.g. "Pain reliever (ibuprofen or naproxen)".
+  Never: a prescription drug, wording that presents anything as the owner's own medicine, doses or schedules.
+- "Suggested for this trip (N)" stays collapsed by default; open, it groups by category in `CATS` order.
+- A suggestion is hidden while a live item on the trip has the same name (trimmed, case-insensitive), as well as
+  by its `r-` id, Skip and "Don't suggest again".
+- F2 owns the F sections and `f_` tests; it adds no state fields.
+
+### E5. Tests (each chat adds its own; the coordinator adds the seams' tests)
+- Seams: trip type (vacation leaves out the six work items; work days hidden; summary), `quiz` round trip, copy
+  carries it, `uv`/`elev` kept and `save-v1.json` unchanged, `qIs`, `dFacts`, `f_quizMatches`, `f_addMany`, and
+  each trip type's question count with every condition met.
+- Q: the card, every step type, `only` options, Back/Skip, saving midway, results ticking and adding, empty results.
+- F2: keys unique kebab-case and names unique; every `quiz` key and option it reads exists in `QUIZ`; every
+  question unlocks at least one entry for some answer; every `when` is safe with `q = {}` and `fc = null`; same-name
+  hiding (e.g. Belt on a business night); the grouped section.

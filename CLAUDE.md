@@ -6,7 +6,7 @@ trip?", and chat D owns destination and weather. Amendment 2 (after it) override
 counts, the setup code and chat F's suggestions. Amendment 3 adds moving items into and out of the pack-last
 group. Amendment 4 adds the trip type, the optional planning quiz (chat Q) and the big suggestions catalog
 (chat F2). Amendment 5 makes the purpose Business / Leisure / Both, rewrites the question table (skiing and
-snowboarding, days on the mountain), and adds scaled suggestion counts. Amendment 6 (last) adds the Men's / Women's
+snowboarding, days on the mountain), and adds scaled suggestion counts. Amendment 6 adds the Men's / Women's
 profile (`HER_RULES`, About-you answers, her trip questions) and "Beach or cruise?" with its follow-ups.
 **Her profile:** the women's list is generic. Never put a real person's name or own items in the repo, a commit or a
 test. The period and nursing questions are optional; their answers stay on the phone.
@@ -220,3 +220,7 @@ section. The golden test now also expects `headset` and the six toiletry-kit rul
 Amendment 6 sub-blocks: seams (end of A and of Q), her rules `h_` (end of A), her catalog `hc_` and beach and cruise
 `bc_` (marked blocks in F), About you `ay_` (end of Q). Her golden trip is `h_`'s first test.
 Check layout changes with Playwright screenshots at 390×844; don't commit screenshots.
+
+## Amendment 7 (in progress)
+Family members on a trip: SPEC Amendment 7 (I1–I9). The owner's records and lists stay exactly as they are; each person
+on a trip has their own snapshot, overlay and packed counts, and the Shared tab has its own.

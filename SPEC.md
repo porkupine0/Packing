@@ -730,3 +730,85 @@ reef-safe sunscreen rules, how many formal nights a line has): say "check your l
 - Known, left as is: the new-trip form's defaults (workouts there = nights; "Working out the morning you leave?" Yes,
   which titles the pack-last group "Pack after the gym") are the owner's on both profiles; round 7 (people on a trip)
   is the place for per-person defaults.
+
+## Amendment 7 (owner's answers on 2026-12-07; overrides anything above it)
+Family members on a trip. The owner chose: adults and kids; a tab per person; things the family shares once, on a
+Shared tab; people saved once and picked per trip.
+
+### I1. Data (save format: additive only)
+- `state.people`: `[{ id: 'p-…', name, kind: 'him' | 'her' | 'kid', age?: 'baby' | 'toddler' | 'child' | 'teen',
+  me?: {} }]`. `name` is a first name (at most 30 characters) and stays on the phone. `age` is an age band, kids only:
+  never a birth date. `me` holds About-them answers, for `her` only, and never `me_nursing`.
+- `trip.party`: `[{ id, name, kind, age?, me?, answers, overlay, packed, repacked }]`, a snapshot taken when the person
+  joins the trip. It is copied, not read live: a child's band on a past trip never changes, and renaming or deleting a
+  person in Settings never touches a trip. `answers` = `{ workDays, workoutsThere, leaveDayWorkout, dressNights }`.
+- `trip.shared`: `{ overlay, packed, repacked }`, present only while the party has someone.
+- The owner's records stay exactly where they are, unprefixed: `trip.overlay`, `packed`, `repacked`, `notes`,
+  `standing`, `suggestSkipped`, `quiz`. Every other tab has its own `overlay`, `packed` and `repacked`, so two people's
+  `socks` never collide.
+- `migrate()` defaults the new fields; `cleanState()` leaves them out when empty. A save with no people is
+  byte-identical to today's, and the round-6 fixture still round-trips.
+
+### I2. Who each tab builds for
+- `whoOf(trip, tab)`: no tab (or `'me'`) is the owner, as today. A person gives `{ her, kid, age, me }` from the trip's
+  snapshot (`me` filtered like `q_me()`). It stays the only reader of profile and About-you answers.
+- Tables: the owner gets `RULES` (no profile or him) or `HER_RULES` (her). A `him` person gets `MEN_RULES` (new and
+  generic: none of the owner's own rows); a `her` person gets `HER_RULES`; a kid gets `KID_RULES`, whose rows read
+  `c.age`. A table shares an id with `RULES` only for the same item with the same name.
+- The owner's own rows, never on anyone else's tab: work-shirts (Merrill shirts), ipad, charging-station, airpods,
+  devotional, hair-pomade, and the contacts and glasses formulas. Owner only as well: the meds kit, setup-code items,
+  standing changes, after-trip notes, `period` and `me_nursing`.
+- `buildList(trip, tab)`: no tab = today's list, unchanged. For a person, `c.a` is the trip's answers (dates, trip
+  type, transport, weather, bags) with the person's own `answers` over them. `'shared'` builds the Shared tab.
+- Defaults when a person joins: work days 0, workouts 0, no leave-day workout, and the trip's dress nights. Kids never
+  get work or workouts. Adults can change theirs on their tab.
+- Trip-wide quiz answers (`sea` and its follow-ups, `stay`, the weather and outdoors questions, …) apply to every tab.
+  Her trip questions (`workwear`, `occasion`, `heels`, `underlayers`, `period`) apply only to the owner's tab this round.
+
+### I3. Shared tab
+- `SHARED_IDS` (pinned, coordinator): base-list rows a family packs once. To start: `toothpaste`, `snacks`; chat K2
+  adds kid rows. With a party, those rows leave every personal tab and appear once on Shared, counted as the largest
+  count among the tabs.
+- A catalog entry with `shared: true` adds to the Shared tab when the trip has a party, otherwise to You as today. A
+  shared first-aid item goes in a Shared "First aid" group, never the owner's meds kit.
+- The Shared tab uses the trip's bags.
+
+### I4. Suggestions and the quiz
+- Suggestions stay per trip and show on the You tab; `f_ctx` reads the owner. `hideIf` also looks at Shared rows.
+- With a party, `who` is derived and the question is hidden: an adult gives `partner`, a baby or toddler `baby`, a
+  child or teen `kids`. `q_answers` returns the derived value, so `f_kids` and every existing gate just work. With no
+  party, `who` is asked as today.
+
+### I5. Screens
+- Settings "People": add, edit and remove (first name; Men's, Women's or Kid; age band; About them for Women's, reusing
+  the About-you flow without nursing).
+- New trip and Edit answers: "Who's coming?" chips for saved people, plus "Add someone" (the person form inline).
+- Trip: tabs You | each name | Shared, shown only with a party. Each tab is today's checklist with its own packed
+  count; the trip card's count sums every tab. Adults' tabs get a small card for their work days, workouts and
+  leave-day workout. Repack works per tab.
+- Copy trip copies the party, refreshes age bands from saved people that still exist, and clears packed.
+- Removing someone from a trip asks first, and drops their snapshot from that trip only.
+
+### I6. Kids
+- Chat K1 researches kids' packing by age band (baby under 1, toddler 1–3, child 4–12, teen 13–17):
+  `docs/research-kids-list.md` with a base list per band, what the family shares, and suggestion-only items. It is
+  search summaries only, said plainly. Kids' medicine: generic over-the-counter names at most, never a dose.
+- The coordinator pins `KID_RULES` ids from it; chat K2 writes the counts.
+
+### I7. Chats and phases
+- **Phase A, in parallel:** K1 kids research (Sonnet, medium); P1 people model, per-tab build and save format,
+  `MEN_RULES`, a placeholder `KID_RULES`, and `SHARED_IDS` (Opus, high).
+- **Phase B, after P1 merges:** P2 people screens (Opus, medium); K2 kids' rule table (Opus, medium); C7 catalog and
+  quiz reconciliation (`who`, `shared: true`, the Shared hideIf) (Sonnet, medium).
+- Every chat runs the snapshot (`snap6.js` with no profile and with her, against the baselines from `7bef0ec`) and
+  reports zero list differences on trips with no party.
+
+### I8. Privacy
+- Family names live only in `state.people` and trip snapshots on the phone: never in the repo, briefs, tests,
+  commits or memory. Tests use made-up names. Only age bands, never a birth date or an age, and none in memory.
+
+### I9. Tests (P1's seams)
+- A trip with no party: the list (both profiles) and the save are unchanged.
+- A party trip saves, reloads and round-trips. Two tabs' `socks` pack separately. Shared rows show once.
+- No owner-only row, kit or standing change ever reaches another tab.
+- Deleting or renaming a saved person leaves past trips as they were; an age band is copied onto the trip.

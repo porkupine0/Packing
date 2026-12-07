@@ -282,7 +282,7 @@ self.addEventListener("fetch", e => {
 
 ## Amendment 2 (owner's answers on 2026-12-07, after v1 went live; this overrides anything above it)
 
-**Privacy rule (hard):** the owner's medicines and supplements live **only on their phone**. No medicine, supplement or
+**Privacy rule (hard):** personal items the owner keeps private live **only on their phone**. No medicine, supplement or
 drug name may appear anywhere in this repo: code, tests, fixtures, comments, SPEC, CLAUDE.md, commit messages. Tests
 use made-up names such as "Allergy spray" or "Weekly dose". The owner gets their personal list as a setup code (B4).
 
@@ -315,7 +315,7 @@ use made-up names such as "Allergy spray" or "Weekly dose". The owner gets their
   Without one, count works as before.
 - Built rows of a scheduled item show which days were counted, e.g. "2 · Wed evening, Sun morning", so a miscount is
   visible. A schedule that matches nothing gives count 0, so the item is left out like any zero-count item.
-- Example (owner's real pattern, test it with a made-up name): "Weekly dose" with
+- Example (made-up): "Weekly dose" with
   `[{at:'evening',days:[3]},{at:'morning',days:[0]}]`, consumable. Wed→Sat: 1 (Wed evening). Sun→Wed: 0 (Sun morning
   is at home, Wed evening is at home). Sat→Mon: 1 (Sun morning). Tue→Thu: 1. Mon→next Mon: 2.
 - Daily packs: `[{at:'morning',days:null}]` → one per morning away.

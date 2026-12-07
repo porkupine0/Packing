@@ -347,6 +347,24 @@ svg { display: block; }
 .q-wrap .row.done .name { color: var(--text); text-decoration: none; }
 .q-why { display: block; text-decoration: none; font-size: 12px; color: var(--faint); }
 .q-add, .q-none { margin-top: 18px; }
+/* Amendment 6: the profile chooser, Settings' Your list, the About-you line and optional questions */
+.q-card { flex-wrap: wrap; }
+.q-me { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  border-top: 1px solid var(--line); padding-top: 8px; }
+.q-me .q-text span { font-size: 14px; }
+.q-card .q-me .btn { min-height: 36px; }
+.q-prof p { margin: 0 0 10px; }
+.q-prof .seg { display: flex; }
+.q-prof .seg button { flex: 1; }
+.q-prof .q-me { margin-top: 12px; padding-top: 12px; }
+.q-prof .q-me .btn { flex: none; }
+.q-choose { display: flex; flex-direction: column; gap: 10px; margin: 14px 0; text-align: center; }
+.q-choose b { font-size: 17px; }
+.q-choose-btns { display: flex; gap: 8px; }
+.q-choose-btns .btn { flex: 1; }
+.q-optional { display: inline-block; vertical-align: middle; font-size: 12px; font-weight: 650; color: var(--muted);
+  background: var(--card2); border-radius: 999px; padding: 2px 8px; margin-left: 4px; }
+.q-intro { margin: 4px 0 0; }
 /*  */
 /*  */
 /*  */
@@ -3203,8 +3221,40 @@ function q_copyable(quiz) {
 }
 // Amendment 6 hooks, filled by the About-you chat: Settings' "Your list" block (profile, About you) and the home
 // screen's chooser on a phone with no trips and no profile yet. Each returns '' when it has nothing to show.
-function q_settingsHtml() { return ''; }
-function q_homeHtml() { return ''; }
+// ---- Amendment 6 (H1, H4): choosing the list, and the About-you flow (chat AY)
+// The About-you questions, in QUIZ order; k of N leaves the optional ones out (me_nursing).
+const ay_qs = () => QUIZ.filter(x => x.part === 'me');
+function ay_count() {
+  const req = ay_qs().filter(x => !x.optional), me = q_me();
+  return { k: req.filter(x => has(me, x.key)).length, n: req.length };
+}
+// Start when nothing is answered, Continue part way, Edit when every counted question has an answer
+const ay_verb = p => p.k === 0 ? 'Start' : p.k < p.n ? 'Continue' : 'Edit';
+function q_settingsHtml() {
+  const her = state.profile === 'her';
+  let h = '<h2>Your list</h2><div class="card q-prof"><p>Who is this list for? Women\'s changes the toiletries, ' +
+    'makeup, clothes and shoes.</p>' + seg('qProfile', 'profile', PROFILES, her ? 'her' : 'him');
+  if (her) {
+    const p = ay_count();
+    h += '<div class="q-me"><span class="q-text"><b>About you</b><span>' + p.k + ' of ' + p.n + ' answered</span></span>' +
+      '<button class="btn' + (p.k ? '' : ' primary') + '" data-act="ayStart"' + (p.k === p.n ? ' data-arg="edit"' : '') +
+      '>' + ay_verb(p) + '</button></div>';
+  }
+  return h + '</div>';
+}
+// the home screen's chooser: a phone with no trips and no profile yet. Non-blocking; one tap saves and it goes away.
+function q_homeHtml() {
+  if (state.trips.length || state.profile) return '';
+  return '<section class="card q-choose"><b>Who is this list for?</b><div class="q-choose-btns">' +
+    Object.keys(PROFILES).map(k => '<button class="btn" data-act="qProfile" data-arg="' + k + '">' + esc(PROFILES[k]) +
+      '</button>').join('') + '</div><span class="hint">You can change this in Settings.</span></section>';
+}
+// switching keeps state.me: on Men's it simply counts for nothing (q_me), and switching back brings it back
+ACTIONS.qProfile = el => {
+  if (!has(PROFILES, el.dataset.arg)) return;
+  state.profile = el.dataset.arg;
+  update();
+};
 // ---- the checklist card
 function quizCardHtml(trip) {
   // Amendment 6: optional questions (the period one) never count as unanswered
@@ -3214,7 +3264,15 @@ function quizCardHtml(trip) {
   return '<section class="card q-card"><div class="q-text"><b>Planning quiz · optional</b><span>' +
     (k ? k + ' of ' + n + ' answered' : n + ' quick questions about this trip') + '</span></div>' +
     '<button class="btn' + (k ? '' : ' primary') + '" data-act="qStart" data-id="' + esc(trip.id) + '">' + act +
-    '</button></section>';
+    '</button>' + ay_cardLine(trip) + '</section>';
+}
+// Amendment 6: on her profile, while About you has unanswered counted questions, one compact line offers it
+function ay_cardLine(trip) {
+  if (!whoOf(trip).her) return '';
+  const p = ay_count();
+  if (p.k >= p.n) return '';
+  return '<div class="q-me"><span class="q-text"><span>About you · ' + p.k + ' of ' + p.n + ' answered</span></span>' +
+    '<button class="btn" data-act="ayStart" data-id="' + esc(trip.id) + '">' + ay_verb(p) + '</button></div>';
 }
 // ---- screen-only memory: step is an index into q_visible(trip); step === length is the results page.
 // ticks holds only the results rows the owner unticked (false); everything else counts as ticked.
@@ -3229,16 +3287,16 @@ function q_set(trip, key, v) {
   if (!trip.quiz) trip.quiz = {};
   if (v == null || (Array.isArray(v) && !v.length)) delete trip.quiz[key]; else trip.quiz[key] = v;
 }
-function q_optBtn(x, o, on) {
-  return '<button class="q-opt" data-act="qPick" data-id="' + esc(x.key) + '" data-arg="' + esc(o) +
+function q_optBtn(x, o, on, act) {
+  return '<button class="q-opt" data-act="' + (act || 'qPick') + '" data-id="' + esc(x.key) + '" data-arg="' + esc(o) +
     '" aria-pressed="' + on + '"><span class="q-mark ' + x.kind + '">' + (on ? ICONS.check : '') + '</span><span>' +
     esc(x.options[o]) + '</span></button>';
 }
 // short numeric options (the days on the mountain) sit in one row of buttons instead of a tall list
 const q_compact = x => x.kind === 'one' && Object.keys(x.options).every(o => /^\d+$/.test(o));
-function q_numBtn(x, o, on) {
+function q_numBtn(x, o, on, act) {
   const label = x.options[o];
-  return '<button class="q-num" data-act="qPick" data-id="' + esc(x.key) + '" data-arg="' + esc(o) + '" aria-pressed="' + on +
+  return '<button class="q-num" data-act="' + (act || 'qPick') + '" data-id="' + esc(x.key) + '" data-arg="' + esc(o) + '" aria-pressed="' + on +
     '" aria-label="' + esc(label.replace('+', ' or more')) + '">' + esc(label) + '</button>';
 }
 function q_groups(matches) {
@@ -3272,6 +3330,29 @@ function q_resultsHtml(trip) {
     : '<p class="muted q-none">Nothing ticked.</p><button class="btn big primary q-add" data-act="qDone">Back to my list</button>';
   return h + '<div class="q-nav"><button class="btn" data-act="qBack">Back</button></div>';
 }
+// one question's step, shared by the trip quiz and About you. p: { act (the pick action), back, skip, cur (picked) }.
+// An optional question says so, and that its answer stays on this phone.
+function q_stepHtml(x, i, n, p) {
+  const c = q_compact(x), btn = c ? q_numBtn : q_optBtn;
+  return progressBar({ done: i + 1, total: n + 1 }) +
+    '<div class="bar-label">Question <b>' + (i + 1) + '</b> of <b>' + n + '</b></div>' + (p.intro || '') +
+    '<h2 class="q-h">' + esc(x.text) + (x.optional ? ' <span class="q-optional">Optional</span>' : '') + '</h2>' +
+    (x.optional ? '<p class="hint q-sub">Your answer stays on this phone.</p>' : '') +
+    (x.kind === 'multi' ? '<p class="hint q-sub">Pick all that apply.</p>' : '') +
+    '<div class="q-opts' + (c ? ' q-nums' : '') + '">' +
+    Object.keys(x.options).map(o => btn(x, o, p.cur.includes(o), p.act)).join('') + '</div>' +
+    '<div class="q-nav"><button class="btn" data-act="' + p.back + '">Back</button>' +
+    '<button class="btn" data-act="' + p.skip + '">Skip</button>' +
+    (x.kind === 'multi' ? '<button class="btn primary" data-act="' + p.skip + '" data-arg="next">Next</button>' : '') +
+    '</div>';
+}
+// a multi answer after tapping o: toggles it; an `only` option clears the others and the others clear it
+function q_toggle(x, cur, o) {
+  const only = arr(x.only);
+  if (cur.includes(o)) return cur.filter(v => v !== o);
+  if (only.includes(o)) return [o];
+  return cur.filter(v => !only.includes(v)).concat(o);
+}
 SCREENS.quiz = function () {
   const trip = curTrip();
   if (!trip) return SCREENS.home();
@@ -3279,16 +3360,8 @@ SCREENS.quiz = function () {
   const left = backBtn('qDone', 'List');
   if (step >= n) return topbar('Planning quiz', left) + '<main class="wrap q-wrap">' + q_resultsHtml(trip) + '</main>';
   const x = vis[step], ans = q_answers(trip)[x.key], cur = Array.isArray(ans) ? ans : ans ? [ans] : [];
-  return topbar('Planning quiz', left) + '<main class="wrap q-wrap">' + progressBar({ done: step + 1, total: n + 1 }) +
-    '<div class="bar-label">Question <b>' + (step + 1) + '</b> of <b>' + n + '</b></div>' +
-    '<h2 class="q-h">' + esc(x.text) + '</h2>' +
-    (x.kind === 'multi' ? '<p class="hint q-sub">Pick all that apply.</p>' : '') +
-    '<div class="q-opts' + (q_compact(x) ? ' q-nums' : '') + '">' +
-    Object.keys(x.options).map(o => (q_compact(x) ? q_numBtn : q_optBtn)(x, o, cur.includes(o))).join('') + '</div>' +
-    '<div class="q-nav"><button class="btn" data-act="qBack">Back</button>' +
-    '<button class="btn" data-act="qSkip">Skip</button>' +
-    (x.kind === 'multi' ? '<button class="btn primary" data-act="qSkip" data-arg="next">Next</button>' : '') +
-    '</div></main>';
+  return topbar('Planning quiz', left) + '<main class="wrap q-wrap">' +
+    q_stepHtml(x, step, n, { act: 'qPick', back: 'qBack', skip: 'qSkip', cur }) + '</main>';
 };
 ACTIONS.qStart = el => {
   const trip = findTrip(el.dataset.id);
@@ -3308,12 +3381,7 @@ ACTIONS.qPick = el => {
     if (saved === o) q_set(trip, x.key, null);
     else { q_set(trip, x.key, o); q_ui.step++; }
   } else {
-    const cur = arr(saved), only = arr(x.only);
-    let next;
-    if (cur.includes(o)) next = cur.filter(v => v !== o);
-    else if (only.includes(o)) next = [o];
-    else next = cur.filter(v => !only.includes(v)).concat(o);
-    q_set(trip, x.key, next);
+    q_set(trip, x.key, q_toggle(x, arr(saved), o));
   }
   update();
 };
@@ -3344,6 +3412,61 @@ ACTIONS.qAdd = () => {
   go('trip', trip.id);
 };
 ACTIONS.qDone = () => { const t = curTrip(); go(t ? 'trip' : 'home', t && t.id); };
+// ---- About you (SPEC H4): view { name: 'aboutYou', tripId }. tripId is the trip it was opened from (null: Settings),
+// and the done step returns there. Answers save into state.me as they are picked, so leaving halfway keeps them.
+// Screen-only memory: step indexes ay_qs(); step === length is the done step; null picks the first unanswered
+// question (so a reload mid-way continues where it left off).
+const ay_ui = { step: null };
+function ay_from() { const t = findTrip(state.view.tripId); return t ? t.id : null; }
+function ay_return() { const id = ay_from(); go(id ? 'trip' : 'settings', id); }
+function ay_first() {
+  const me = q_me(), i = ay_qs().findIndex(x => !has(me, x.key));
+  return i < 0 ? 0 : i;
+}
+SCREENS.aboutYou = function () {
+  if (state.profile !== 'her') { state.view = { name: 'settings', tripId: null }; return SCREENS.settings(); }
+  const qs = ay_qs(), n = qs.length;
+  if (ay_ui.step === null) ay_ui.step = ay_first();
+  ay_ui.step = Math.max(0, Math.min(ay_ui.step, n));
+  const from = ay_from(), back = from ? 'Back to my list' : 'Back to Settings';
+  let h = topbar('About you', backBtn('ayDone', from ? 'List' : 'Settings')) + '<main class="wrap q-wrap">';
+  if (ay_ui.step >= n) {
+    const p = ay_count();
+    return h + progressBar({ done: 1, total: 1 }) + '<h2 class="q-h">All set</h2>' +
+      '<p class="muted q-sub">' + p.k + ' of ' + p.n + ' answered. Your lists use these answers on every trip. ' +
+      'Change them any time in Settings.</p>' +
+      '<button class="btn big primary" data-act="ayDone">' + back + '</button>' +
+      '<div class="q-nav"><button class="btn" data-act="ayBack">Back</button></div></main>';
+  }
+  const x = qs[ay_ui.step], v = q_me()[x.key], cur = Array.isArray(v) ? v : v ? [v] : [];
+  return h + q_stepHtml(x, ay_ui.step, n, { act: 'ayPick', back: 'ayBack', skip: 'aySkip', cur,
+    intro: '<p class="hint q-intro">Answer once. It shapes every trip\'s list.</p>' }) + '</main>';
+};
+// data-id: the trip it is opened from (none from Settings); data-arg="edit" starts at question 1
+ACTIONS.ayStart = el => {
+  ay_ui.step = el.dataset.arg === 'edit' ? 0 : null;
+  go('aboutYou', el.dataset.id && findTrip(el.dataset.id) ? el.dataset.id : null);
+};
+ACTIONS.ayPick = el => {
+  const x = ay_qs().find(q => q.key === el.dataset.id), o = el.dataset.arg;
+  if (!x || !has(x.options, o) || state.profile !== 'her') return;
+  const saved = q_me()[x.key];
+  let v;
+  if (x.kind === 'one') {
+    v = saved === o ? null : o;
+    if (v) ay_ui.step++;
+  } else v = q_toggle(x, arr(saved), o);
+  if (!isObj(state.me)) state.me = {};
+  if (v == null || (Array.isArray(v) && !v.length)) delete state.me[x.key]; else state.me[x.key] = v;
+  update();
+};
+ACTIONS.aySkip = () => { ay_ui.step++; render(); window.scrollTo(0, 0); };
+ACTIONS.ayBack = () => {
+  if (!ay_ui.step) { ay_return(); return; }
+  ay_ui.step--;
+  render();
+};
+ACTIONS.ayDone = () => ay_return();
 //
 //
 //

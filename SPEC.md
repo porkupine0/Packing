@@ -904,4 +904,9 @@ Shared tab; people saved once and picked per trip.
   Add puts it (`f_where`: "Shared · First aid"). `hideIf` on a shared entry looks at every tab; on any other entry it
   looks at the owner's tab, Shared and the kids' tabs, never another adult's own rows. `baby-food` waits behind the
   kid's bottles row. A family trip with nothing answered (adult, toddler, child) shows at most 25 suggestions.
-- Tests: 183. The owner's lists match `7bef0ec` on 2,304 trips for both profiles (`tests/snap.js`).
+- People's tabs read the trip's dress nights (`personAnswers`), so Edit answers reaches every tab; a snapshot's own
+  `dressNights` stays saved, unread. The adult card asks "Does <name> work out the morning you leave?".
+- Known: a shared entry added with "Every trip" on a trip with no party is the owner's own standing item, so it shows
+  on his tab (a first-aid one in his meds kit) on later family trips too. That is his choice; Remove takes it off.
+  After a reload, a selected tab past the edge of the tab row isn't scrolled into view.
+- Tests: 184. The owner's lists match `7bef0ec` on 2,304 trips for both profiles (`tests/snap.js`).

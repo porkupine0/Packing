@@ -1406,7 +1406,7 @@ function ruleItem(r, c) {
 const HER_TRIP_KEYS = ['workwear', 'occasion', 'heels', 'underlayers', 'period'];
 function tabCtx(trip, tab) {
   const p = tab && tab !== 'me' ? partyMember(trip, tab) : null;
-  const a = p ? Object.assign({}, trip.answers, p.answers) : trip.answers, nights = tripNights(trip);
+  const a = p ? personAnswers(trip, p) : trip.answers, nights = tripNights(trip);
   // Amendment 6: her and q come from whoOf(); q is the trip's quiz answers that count plus the About-you answers
   const who = whoOf(trip, p ? p.id : undefined);
   const c = { a, nights, packedDays: nights, mornings: nights, work: hasWork(a), her: who.her,
@@ -1533,7 +1533,12 @@ function tabRec(trip, tab) {
 // the answers a tab's list is built from: the trip's, with a person's own over them
 function tabAnswers(trip, tab) {
   const p = tab && tab !== 'me' && tab !== 'shared' ? partyMember(trip, tab) : null;
-  return p ? Object.assign({}, trip.answers, p.answers) : trip.answers;
+  return p ? personAnswers(trip, p) : trip.answers;
+}
+// a person's answers over the trip's. Dress nights always follow the trip's (coordinator): no screen sets a person's own,
+// and a change in Edit answers must reach every tab. The snapshot's own dressNights stays saved, unread.
+function personAnswers(trip, p) {
+  return Object.assign({}, trip.answers, p.answers, { dressNights: trip.answers.dressNights });
 }
 // the open tab (state.view.tab) when it is on this trip, else 'me'
 function curTab(trip) {

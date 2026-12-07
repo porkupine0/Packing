@@ -2005,6 +2005,25 @@ test('shared first aid: its own "First aid" group on Shared, never the owner\'s 
   eq(r.oneTap, { shared: [null, true], own: 'antacid' }, 'a shared entry adds in one tap; the owner\'s own still asks this trip or every trip');
   eq(r.std, [], 'no standing copy from a shared Add');
 });
+test('people follow the trip\'s dress nights, also after Edit answers changes them', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    __reset(); __today('2027-01-20'); state.askReady = false;
+    const her = personAdd({ name: 'Test Adult', kind: 'her' }), kid = personAdd({ name: 'Test Kid', kind: 'kid', age: 'child' });
+    const t = __trip({ start: '2027-02-06', end: '2027-02-10', tripType: 'leisure', transport: 'fly', workoutsThere: 0,
+      weather: [], bags: ['checked', 'carryon'], dressNights: [] }, { name: 'Family' });
+    partyJoin(t, her.id); partyJoin(t, kid.id);
+    const ids = tab => listItems(buildList(t, tab)).map(i => i.id).sort().join(',');
+    const before = { her: ids(her.id), kid: ids(kid.id) };
+    t.answers.dressNights = ['bizcasual'];   // what Edit answers saves
+    const after = { her: ids(her.id), kid: ids(kid.id), dn: tabAnswers(t, kid.id).dressNights };
+    t.answers.dressNights = [];
+    return { before, after, back: { her: ids(her.id), kid: ids(kid.id) } };
+  });
+  assert(!r.before.kid.includes('k-ch-nice-outfit') && r.after.kid.includes('k-ch-nice-outfit'), 'the child gets a nicer outfit');
+  assert(r.before.her !== r.after.her, 'her tab follows the dress night');
+  eq(r.after.dn, ['bizcasual']);
+  eq(r.back, r.before, 'and both go back when it goes');
+});
 test('family suggestions: another adult\'s own rows never hide the owner\'s; kids\' and Shared rows do', async ({ page }) => {
   const r = await page.evaluate(() => {
     __reset(); __today('2027-01-20'); state.askReady = false;

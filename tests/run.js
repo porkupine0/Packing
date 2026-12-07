@@ -948,35 +948,58 @@ test('pack last: undoing an every-trip item drops its pack-last entry', async ({
 // ---- Amendment 4 seams: trip type, quiz answers, UV and elevation, quiz results helpers.
 const a_WORK_ITEMS = ['work-shirts', 'computer', 'mouse', 'charger', 'headset', 'business-cards'];
 
-test('trip type: personal and vacation trips leave out the work items; work is the default', async ({ page }) => {
+test('trip type: leisure trips leave out the work items; Business is the default; Both keeps them', async ({ page }) => {
+  const both = await listOf(page, Object.assign({}, CALIBRATION, { tripType: 'both' }));
   const work = await listOf(page, CALIBRATION);
-  const vac = await listOf(page, Object.assign({}, CALIBRATION, { tripType: 'vacation' }));
+  const vac = await listOf(page, Object.assign({}, CALIBRATION, { tripType: 'leisure' }));
   const all = l => Object.keys(l).filter(k => Array.isArray(l[k]) && k !== 'removed').flatMap(k => ids(l[k]));
   a_WORK_ITEMS.forEach(id => assert(all(work).includes(id), 'work trip has ' + id));
   a_WORK_ITEMS.forEach(id => assert(!all(vac).includes(id), 'vacation leaves out ' + id));
   eq(all(work).filter(id => !a_WORK_ITEMS.includes(id)), all(vac), 'nothing else changes');
+  eq(all(both), all(work), 'Both packs what Business packs');
   const r = await page.evaluate(() => {
     const t = state.trips[0];
     return { kept: t.answers.workDays, type: t.answers.tripType, summary: answersSummary(t.answers),
-      saved: cleanState(state).trips.map(x => x.answers.tripType) };
+      both: answersSummary(state.trips[2].answers), saved: cleanState(state).trips.map(x => x.answers.tripType) };
   });
-  eq([r.kept, r.type], [3, 'vacation'], 'work days are kept for switching back');
-  assert(r.summary.startsWith('Vacation · 3 workouts'), r.summary);
-  eq(r.saved, ['vacation', undefined], 'a work trip saves no trip type');
+  eq([r.kept, r.type], [3, 'leisure'], 'work days are kept for switching back');
+  assert(r.summary.startsWith('Leisure · 3 workouts'), r.summary);
+  assert(r.both.startsWith('Business and leisure · 3 work days · 3 workouts'), r.both);
+  eq(r.saved, ['leisure', undefined, 'both'], 'a Business trip saves no trip type');
   // the new-trip screen asks it first and hides work days off work trips
   await page.evaluate(() => { __reset(); openNewTrip(); });
-  eq(await page.locator('[data-act="draftType"]').allTextContents(), ['Work', 'Personal', 'Vacation']);
+  eq(await page.locator('[data-act="draftType"]').allTextContents(), ['Business', 'Leisure', 'Both']);
   assert((await textOf(page, 'main')).includes('Work days there'));
-  await page.locator('[data-act="draftType"][data-arg="personal"]').click();
+  await page.locator('[data-act="draftType"][data-arg="both"]').click();
+  assert((await textOf(page, 'main')).includes('Work days there'), 'Both asks for work days');
+  await page.locator('[data-act="draftType"][data-arg="leisure"]').click();
   assert(!(await textOf(page, 'main')).includes('Work days there'), 'work days hidden');
   await page.locator('[data-act="makeList"]').click();
-  eq(await page.evaluate(() => curTrip().answers.tripType), 'personal');
-  assert((await textOf(page, '.sum')).startsWith('Personal'), await textOf(page, '.sum'));
+  eq(await page.evaluate(() => curTrip().answers.tripType), 'leisure');
+  assert((await textOf(page, '.sum')).startsWith('Leisure'), await textOf(page, '.sum'));
 });
 
-test('trip type: a brand-new trip after a vacation is a work trip; copy and edit keep the type', async ({ page }) => {
+test('trip type: Amendment 4 personal and vacation trips read as leisure; a vacation keeps its vacation answers', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const trip = (id, tripType, quiz) => ({ id, start: '2027-03-02', end: '2027-03-05', answers: { tripType }, quiz });
+    const m = migrate({ trips: [trip('t1', 'personal', { event: ['wedding'] }), trip('t2', 'vacation', { vacation: ['beach'] }),
+      trip('t3', 'vacation', { kind: ['visit'] }), trip('t4', 'work'), trip('t5', 'both'), trip('t6', 'gala')],
+      draft: { start: '2027-03-02', end: '2027-03-05', answers: { tripType: 'vacation' } } });
+    state = m;
+    const saved = cleanState(m), again = migrate(JSON.parse(JSON.stringify(saved)));
+    return { types: m.trips.map(t => t.answers.tripType), quiz: m.trips.map(t => t.quiz), draft: m.draft.quiz,
+      counts: q_answers(m.trips[1]).vacation, stable: JSON.stringify(cleanState(again)) === JSON.stringify(saved) };
+  });
+  eq(r.types, ['leisure', 'leisure', 'leisure', 'work', 'both', 'work']);
+  eq(r.quiz, [{ event: ['wedding'] }, { kind: ['vacation'], vacation: ['beach'] }, { kind: ['visit'] }, {}, {}, {}]);
+  eq(r.draft, { kind: ['vacation'] });
+  eq(r.counts, ['beach'], 'its vacation answers still count');
+  assert(r.stable, 'migrating again changes nothing');
+});
+
+test('trip type: a brand-new trip after a leisure trip is a Business trip; copy and edit keep the type', async ({ page }) => {
   const r = await page.evaluate(cal => {
-    const v = __trip(Object.assign({}, cal, { tripType: 'vacation' }));
+    const v = __trip(Object.assign({}, cal, { tripType: 'leisure' }));
     openNewTrip();
     const fresh = [state.draft.answers.tripType, state.draft.answers.workoutsThere];
     copyTrip(v.id);
@@ -986,7 +1009,7 @@ test('trip type: a brand-new trip after a vacation is a work trip; copy and edit
     state.draft = null;
     return { fresh, copied, edited };
   }, CALIBRATION);
-  eq(r, { fresh: ['work', 3], copied: 'vacation', edited: 'vacation' });
+  eq(r, { fresh: ['work', 3], copied: 'leisure', edited: 'leisure' });
 });
 
 test('quiz: answers kept on the trip, cleaned, carried by copy; a new trip starts blank', async ({ page }) => {
@@ -1090,21 +1113,21 @@ test('quiz: answers to questions the trip no longer sees count for nothing', asy
   eq(r.driving.saved.flight, 'redeye', 'the saved answer is kept, in case the trip goes back to flying');
 });
 
-test('quiz: each trip type sees 10 to 20 questions; keys and options are well formed', async ({ page }) => {
+test('quiz: keys and options are well formed; show(c) is safe for every purpose with nothing known', async ({ page }) => {
   const r = await page.evaluate(() => {
-    const count = (type, transport, workouts, quiz) => q_visible({ start: '2027-01-30', end: '2027-02-02',
-      answers: Object.assign(firstAnswers(3), { tripType: type, transport, workoutsThere: workouts }), quiz }).length;
-    const most = { outdoors: ['hike'] };
     const shape = QUIZ.every(x => /^[a-z]+$/.test(x.key) && ['one', 'multi'].includes(x.kind) &&
-      Object.keys(x.options).length >= 2 && Object.keys(x.options).every(o => /^[a-z]+$/.test(o)) &&
+      Object.keys(x.options).length >= 2 && Object.keys(x.options).every(o => /^[a-z0-9]+$/.test(o)) &&
       (x.only || []).every(o => has(x.options, o)) && typeof x.show === 'function');
-    return { max: ['work', 'personal', 'vacation'].map(t => count(t, 'fly', 2, most)),
-      min: ['work', 'personal', 'vacation'].map(t => count(t, 'drive', 0, {})),
-      unique: new Set(QUIZ.map(x => x.key)).size === QUIZ.length, shape };
+    const seen = Object.keys(TRIP_TYPES).map(type => q_visible({ start: '2027-01-30', end: '2027-02-02',
+      answers: Object.assign(firstAnswers(3), { tripType: type }), quiz: {} }).length);
+    const months = [['2027-01-30', '2027-02-02'], ['2027-12-30', '2028-01-02'], ['2027-07-01', '2027-07-01']]
+      .map(([start, end]) => tripMonths({ start, end }));
+    return { unique: new Set(QUIZ.map(x => x.key)).size === QUIZ.length, shape, seen, months, none: tripMonths({}) };
   });
-  eq(r.max, [16, 18, 19]);
-  r.min.forEach(n => assert(n >= 10, 'at least 10: ' + r.min));
   assert(r.unique && r.shape, 'quiz keys and options');
+  r.seen.forEach(n => assert(n > 0, 'each purpose sees questions: ' + r.seen));
+  eq(r.months, [[1, 2], [12, 1], [7]]);
+  eq(r.none, []);
 });
 //
 //
@@ -1831,7 +1854,7 @@ test('catalog: shape, unique keys and names, categories, kits', async ({ page })
       (s.quiz !== undefined && (!Array.isArray(s.quiz) || !s.quiz.length))).map(s => s.key),
     used: Object.keys(CATS).filter(k => SUGGESTIONS.some(s => s.cat === k)),
   }));
-  assert(r.n >= 100 && r.n <= 130, 'about 100–130 entries, got ' + r.n);
+  assert(r.n >= 100, 'at least 100 entries, got ' + r.n);
   eq(r.keys.filter((k, i) => r.keys.indexOf(k) !== i), [], 'keys unique');
   eq(r.keys.filter(k => !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(k)), [], 'keys kebab-case');
   eq(r.names.filter((k, i) => r.names.indexOf(k) !== i), [], 'names unique');
@@ -1853,9 +1876,12 @@ test('catalog: quiz lists exactly the questions each when reads, and every optio
       for (const mode of modes) for (const type of Object.keys(TRIP_TYPES)) for (const transport of ['fly', 'drive'])
         for (const fc of fcs) for (const nights of [3, 6]) for (const workoutsThere of [0, 1]) {
           window.qIs = (c, k, o) => { read.add(k); opts.push([k, o]); return mode(k); };
-          const c = Object.assign({}, base, { type, work: type === 'work', fc, q: {}, abroad: mode('intl'), nights,
+          const c = Object.assign({}, base, { type, work: type !== 'leisure', leisure: type !== 'work', fc, q: {},
+            abroad: mode('intl'), nights, elev: fc && fc.elev,
             a: Object.assign({}, base.a, { transport, workoutsThere, weather: [], dressNights: [] }) });
-          s.when(new Proxy(c, { get(tg, p) { if (p === 'abroad') read.add('intl'); return tg[p]; } }));
+          const px = new Proxy(c, { get(tg, p) { if (p === 'abroad') read.add('intl'); return tg[p]; } });
+          s.when(px);
+          if (s.count) s.count(px);   // Amendment 5: what count reads counts too
         }
       window.qIs = realQIs;
       const badOpts = opts.filter(([k, o]) => { const x = QUIZ.find(y => y.key === k); return !x || !has(x.options, o); });
@@ -1868,8 +1894,10 @@ test('catalog: quiz lists exactly the questions each when reads, and every optio
   eq(r.filter(x => x.badOpts.length).map(x => [x.key, x.badOpts]), [], 'every option read exists in QUIZ');
 });
 
+// Amendment 5's new questions that the catalog doesn't read yet; F3 empties this list
+const f_PENDING = ['kind', 'skigear', 'golf', 'home'];
 test('catalog: every quiz question unlocks at least one entry for some answer', async ({ page }) => {
-  const r = await page.evaluate(() => {
+  const r = await page.evaluate(f_PENDING => {
     const t = __trip({ start: '2027-03-02', end: '2027-03-05', workoutsThere: 1 }), base = f_ctx(t, buildList(t));
     const locked = [], unlocks = {};
     QUIZ.forEach(x => {
@@ -1878,19 +1906,25 @@ test('catalog: every quiz question unlocks at least one entry for some answer', 
         for (const nights of [3, 6]) Object.keys(x.options).forEach(o => {
           const a = Object.assign({}, base.a, { transport, workoutsThere: 1, weather: [], dressNights: [] });
           const q0 = x.key === 'bugs' ? { outdoors: ['golf'] } : {};
-          if (!x.show({ a, type, q: q0, nights })) return;
-          const mk = q => Object.assign({}, base, { a, type, work: type === 'work', fc: null, nights, q,
-            abroad: q.intl === 'yes' });
-          const with_ = mk(Object.assign({}, q0, { [x.key]: x.kind === 'one' ? o : [o] })), without = mk(q0);
+          const q0x = x.key === 'event' || x.key === 'vacation' ? Object.assign({ kind: [x.key] }, q0) :
+            ['skidays', 'skigear'].includes(x.key) ? Object.assign({ snow: 'ski' }, q0) :
+            x.key === 'golf' ? Object.assign({ outdoors: ['golf'] }, q0) : q0;
+          if (!x.show(Object.assign(q_base(t), { a, type, work: type !== 'leisure', leisure: type !== 'work', q: q0x,
+            nights }))) return;
+          const mk = q => Object.assign({}, base, { a, type, work: type !== 'leisure', leisure: type !== 'work',
+            fc: null, elev: null, nights, q, abroad: q.intl === 'yes' });
+          const with_ = mk(Object.assign({}, q0x, { [x.key]: x.kind === 'one' ? o : [o] })), without = mk(q0x);
           SUGGESTIONS.forEach(s => {
-            if ((s.quiz || []).includes(x.key) && s.when(with_) && !s.when(without)) found.add(o + ':' + s.key);
+            if (!(s.quiz || []).includes(x.key) || !s.when(with_)) return;
+            // it unlocks the entry, or (Amendment 5) changes how many to pack
+            if (!s.when(without) || f_count(s, with_) !== f_count(s, without)) found.add(o + ':' + s.key);
           });
         });
-      if (!found.size) locked.push(x.key);
+      if (!found.size && !f_PENDING.includes(x.key)) locked.push(x.key);
       unlocks[x.key] = found.size;
     });
     return { locked, unlocks };
-  });
+  }, f_PENDING);
   eq(r.locked, [], 'questions that unlock nothing');
 });
 
@@ -1913,8 +1947,8 @@ test('catalog: nothing known keeps it short; no quiz-gated entry shows without a
     const tripGated = ['passport', 'pen', 'water-bottle', 'car-charger', 'phone-mount', 'neck-pillow', 'gum', 'stain-pen'];
     const quizGated = SUGGESTIONS.filter(s => s.quiz && !tripGated.includes(s.key)).map(s => s.key);
     const out = {};
-    [['work', cal], ['personal', Object.assign({}, cal, { tripType: 'personal', transport: 'fly' })],
-      ['vacation', Object.assign({}, cal, { tripType: 'vacation', transport: 'fly', bags: ['checked', 'backpack'] })]]
+    [['work', cal], ['personal', Object.assign({}, cal, { tripType: 'leisure', transport: 'fly' })],
+      ['vacation', Object.assign({}, cal, { tripType: 'leisure', transport: 'fly', bags: ['checked', 'backpack'] })]]
       .forEach(([k, a]) => {
         const t = __trip(a), keys = f_list(t, buildList(t)).map(s => s.key);
         out[k] = { n: keys.length, gated: keys.filter(x => quizGated.includes(x)), keys };
@@ -1926,18 +1960,18 @@ test('catalog: nothing known keeps it short; no quiz-gated entry shows without a
   eq([r.work.gated, r.personal.gated, r.vacation.gated], [[], [], []]);
 });
 
-test('catalog: a vacation trip shows no work-only entry, even with a saved work answer', async ({ page }) => {
+test('catalog: a leisure trip shows no work-only entry, even with a saved work answer', async ({ page }) => {
   const r = await page.evaluate(() => {
     const quiz = { work: ['present', 'clients', 'site', 'conference', 'office'], drinks: 'most', intl: 'yes' };
     const keys = tripType => { const t = __trip({ start: '2027-03-02', end: '2027-03-05', tripType, transport: 'fly',
       dressNights: ['business'] }, { quiz }); return f_list(t, buildList(t)).map(s => s.key); };
     const work = SUGGESTIONS.filter(s => s.cat === 'work').map(s => s.key);
-    return { work, vac: keys('vacation'), per: keys('personal'), job: keys('work') };
+    return { work, vac: keys('leisure'), per: keys('leisure'), job: keys('work'), both: keys('both') };
   });
   eq(r.vac.filter(k => r.work.includes(k)), [], 'vacation');
   eq(r.per.filter(k => r.work.includes(k)), [], 'personal');
   assert(['work-badge', 'laptop-adapters', 'pen-notebook', 'clicker', 'work-boots', 'power-strip']
-    .every(k => r.job.includes(k)), 'a work trip with those answers shows them');
+    .every(k => r.job.includes(k) && r.both.includes(k)), 'a Business or Both trip with those answers shows them');
   assert(r.vac.includes('hydration-packets') && r.vac.includes('passport'), 'other answers still count');
 });
 
@@ -1983,14 +2017,14 @@ test('catalog: the owner\'s examples', async ({ page }) => {
   for (const k of ['passport', 'plug-adapter', 'passport-copies', 'phone-plan', 'pen']) assert(intl.includes(k), k);
   const red = await f_keys(page, { transport: 'fly' }, { quiz: { flight: 'redeye', tz: 'big' } });
   for (const k of ['earplugs-eye-mask', 'sleep-aid', 'carry-toothbrush', 'compression-socks']) assert(red.includes(k), k);
-  const fam = await f_keys(page, { tripType: 'vacation' }, { quiz: { who: ['baby'], event: ['funeral'],
+  const fam = await f_keys(page, { tripType: 'leisure' }, { quiz: { kind: ['event', 'vacation'], who: ['baby'], event: ['funeral'],
     vacation: ['cruise'], outdoors: ['golf'] } });
   for (const k of ['diapers', 'funeral-outfit', 'motion-sickness', 'cruise-lanyard', 'golf-shoes', 'sunscreen'])
     assert(fam.includes(k), k);
 });
 
 test('catalog: the open section groups rows under category headings in CATS order', async ({ page }) => {
-  await f_open(page, { tripType: 'vacation', transport: 'fly' },
+  await f_open(page, { tripType: 'leisure', transport: 'fly' },
     { quiz: { drinks: 'once', intl: 'yes', outdoors: ['water'], who: ['kids'], downtime: ['read'] } });
   eq(await page.locator('.suggested .f-group').count(), 0, 'collapsed by default');
   const head = (await textOf(page, '.suggested .f-toggle')).trim();
@@ -2007,6 +2041,34 @@ test('catalog: the open section groups rows under category headings in CATS orde
   assert(r.cats.length >= 5, r.cats.join());
   eq(r.titles, await page.evaluate(cats => cats.map(k => CATS[k]), r.cats));
   eq(r.mismatched, []);
+});
+
+// Amendment 5 seam: count(c) scales what a suggestion packs; the row shows it, this trip saves it, every trip saves 1
+test('catalog: scaled counts show on the row, are saved for this trip, and every trip saves one', async ({ page }) => {
+  const id = await f_open(page, {}, { quiz: { snow: 'ski', skidays: '4' } });
+  await page.evaluate(() => { f_ui.open = true; render(); });
+  eq((await textOf(page, '[data-sug="ski-socks"] .name .n')).trim(), '4');
+  await page.locator('[data-sug="ski-socks"] [data-act="fAdd"]').click();
+  await page.locator('[data-sug="ski-socks"] [data-act="fAddSave"][data-arg="trip"]').click();
+  const r = await page.evaluate(id => {
+    const t = findTrip(id), item = listItems(buildList(t)).find(i => i.id === 'r-ski-socks');
+    const u = __trip({ start: '2027-03-02', end: '2027-03-05', transport: 'drive' }, { quiz: { snow: 'board', skidays: '5' } });
+    f_addMany(u, ['ski-socks']);
+    const v = __trip({ start: '2027-03-02', end: '2027-03-05', transport: 'drive' }, { quiz: { snow: 'both' } });
+    const guess = f_count(SUGGESTIONS.find(s => s.key === 'ski-socks'), f_ctx(v, buildList(v)));
+    return { extra: t.overlay.extras.map(x => [x.id, x.count]), item: item && item.count,
+      many: u.overlay.extras.map(x => [x.id, x.count]), guess, plain: f_count({ key: 'x' }, f_ctx(v, buildList(v))) };
+  }, id);
+  eq(r.extra, [['r-ski-socks', 4]]);
+  eq(r.item, 4, 'the list packs 4');
+  eq(r.many, [['r-ski-socks', 5]], 'the quiz results add the count too');
+  eq([r.guess, r.plain], [3, 1], 'unanswered days: one a night; no count(c): 1');
+  const every = await f_open(page, {}, { quiz: { snow: 'ski', skidays: '3' } });
+  await page.evaluate(() => { f_ui.open = true; render(); });
+  await page.locator('[data-sug="ski-socks"] [data-act="fAdd"]').click();
+  await page.locator('[data-sug="ski-socks"] [data-act="fAddSave"][data-arg="every"]').click();
+  eq(await page.evaluate(id => [state.standing.add.map(x => [x.id, x.count]), findTrip(id).standing.add.map(x => x.count)],
+    every), [[['r-ski-socks', 1]], [1]]);
 });
 //
 //
@@ -2117,14 +2179,14 @@ test('quiz: questions appear and disappear with earlier answers', async ({ page 
 
 test('quiz: each trip type sees its own questions', async ({ page }) => {
   const r = {};
-  for (const type of ['work', 'personal', 'vacation']) {
+  for (const type of ['work', 'leisure', 'both']) {
     r[type] = await page.evaluate(([t, a]) => q_visible(__trip(Object.assign({}, a, { tripType: t }))).map(x => x.key),
       [type, q_CAL]);
   }
-  assert(r.work.includes('work') && !r.work.includes('who') && !r.work.includes('vacation'), 'work');
-  assert(!r.personal.includes('work') && r.personal.includes('who') && r.personal.includes('event') && !r.personal.includes('vacation'), 'personal');
-  assert(!r.vacation.includes('work') && r.vacation.includes('who') && r.vacation.includes('vacation'), 'vacation');
-  [r.work, r.personal, r.vacation].forEach(l => assert(l.length >= 10 && l.length <= 20, 'size ' + l.length));
+  assert(r.work.includes('work') && !r.work.includes('who') && !r.work.includes('kind'), 'work');
+  assert(!r.leisure.includes('work') && r.leisure.includes('who') && r.leisure.includes('kind') &&
+    !r.leisure.includes('event') && !r.leisure.includes('vacation'), 'leisure: event and vacation wait for kind');
+  assert(r.both.includes('work') && r.both.includes('who') && r.both.includes('kind'), 'both');
 });
 
 test('quiz results: tick, untick, add to this trip only', async ({ page }) => {

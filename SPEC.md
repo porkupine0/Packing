@@ -478,3 +478,91 @@ personal or vacation trips; the quiz ends on a results page with matches pre-tic
 - F2: keys unique kebab-case and names unique; every `quiz` key and option it reads exists in `QUIZ`; every
   question unlocks at least one entry for some answer; every `when` is safe with `q = {}` and `fc = null`; same-name
   hiding (e.g. Belt on a business night); the grouped section.
+
+## Amendment 5 (owner's ask on 2026-12-07; overrides anything above it)
+
+The owner asked for questions about skiing and snowboarding and the gear that goes with them, scaled by the days on
+the mountain; a business, leisure or both question; a review of every quiz question (add or cut as many as it takes
+to narrow down the list); and a review of every suggestion so it is accurate, comprehensive and sometimes recalls
+non-typical, helpful things. Their answers: the purpose is Business / Leisure / Both; go live on main after tests and
+sign-off, as before. There is no longer a 10–20 question cap and no pinned question count.
+
+### G1. Purpose (coordinator)
+- `TRIP_TYPES`: `work` "Business" (default; the stored key is unchanged and still left out of the save), `leisure`
+  "Leisure", `both` "Both". `hasWork(a)` is true for Business and Both: they ask for work days and pack the work
+  items (`c.work`). Leisure is what Amendment 4's personal and vacation were.
+- Migration: a saved `'personal'` or `'vacation'` reads as `'leisure'`; a vacation trip or draft with no `kind`
+  answer also gets `quiz.kind = ['vacation']`, so its vacation answers still count. Migrating again changes nothing.
+- Summary: Business "3 work days · …" (unchanged), Both "Business and leisure · 3 work days · …", Leisure "Leisure · …".
+
+### G2. The question table (coordinator; pinned: Q may reword text and labels, never keys or option keys)
+Asked in this order; `show(c)` gets `q_base(trip, q)` = `{ a, type, work, leisure, q, nights, place, fc, elev, months }`
+(`elev`: the forecast's elevation in metres or null; `months`: the calendar months the dates touch).
+
+| key | question | kind | options | shown when |
+|---|---|---|---|---|
+| intl | Leaving the country? | one | yes, no | the place has no country |
+| flight | Longest flight? | one | short, long, redeye | flying |
+| drive | Longest drive? | one | short, long | driving |
+| around | Getting around there? | one | rental, transit, rideshare | flying |
+| stay | Where are you staying? | one | hotel, friends, rental (rental or cabin) | always |
+| pool | Pool or hot tub where you stay? | one | yes, no, unsure | always |
+| work | What does the work look like? | multi | office, conference, site, present, clients | Business or Both |
+| kind | What is the trip for? | multi | visit, vacation, event | Leisure or Both |
+| who | Who is coming? | multi, only alone | alone, partner, kids, baby | Leisure or Both |
+| event | What is the event? | multi | wedding, funeral, party, show | Leisure or Both, kind has event |
+| vacation | What kind of vacation? | multi | beach, city, mountains, parks, theme, cruise | Leisure or Both, kind has vacation |
+| snow | Skiing or snowboarding? | one | ski, board, both, no | dates in October–May, Cold chosen, or a forecast low ≤ 32°F |
+| skidays | Days on the mountain? | one | 1, 2, 3, 4, 5 ("5 or more") | snow is ski, board or both |
+| skigear | Your skis or board? | one | own, boots (my boots, renting skis or board), rent (renting skis or board and boots), all (renting everything, helmet too) | snow is ski, board or both |
+| outdoors | Time outdoors? | multi, only none | hike, water, golf, run, game, snow (snow play), none | always |
+| golf | Golf clubs? | one | own, rent | outdoors has golf |
+| bugs | Bugs likely there? | one | yes, no, unsure | an outdoors answer |
+| altitude | Going up high? | one | yes, no | the forecast has no elevation |
+| fitness | How are you working out there? | multi | gym, run, class, swim | workouts there |
+| drinks | Drinks out? | one | no, once, most | always |
+| tz | Time zone change? | one | none, some, big | always |
+| sleep | How do you sleep away from home? | one | fine, light | always |
+| health | Anything to plan for? | multi, only none | stomach, allergies, motion, none | always |
+| laundry | Laundry where you stay? | one | yes, no | 4 nights or more |
+| photos | Taking photos? | one | phone, camera | Leisure or Both |
+| home | Bringing things home? | multi, only none | gifts, bottles, none | always |
+| downtime | Downtime plans? | multi, only none | read, watch, games, none | always |
+
+- Changed from Amendment 4: `stomach` and `allergies` merged into `health` (with motion sickness); `vacation: snow`
+  moved to `snow` and `outdoors: snow`; `event: none` dropped (event now waits for `kind`); `personal`/`vacation`
+  gates became `kind`. Old answers to removed keys or options stay saved and count for nothing.
+- Neutral options unlock nothing and are kept so every trip has an answer: `around: rideshare` (a one-choice question
+  needs the common business answer) and `work: office` (a multi question with nothing picked stays unanswered).
+
+### G3. Scaled counts (coordinator seam)
+- A catalog entry may have `count(c)`: how many to pack on this trip. `f_count(s, c)` returns it clamped to 1–30, or 1
+  without one. The Suggested row shows the number ("4 Ski socks"). "Just this trip" and the quiz results
+  (`f_addMany`) save that count; "Every trip" saves 1.
+- Snow helpers: `f_ski` (snow is ski, board or both), `f_snowTime` (skiing or `outdoors: snow`), `f_skiDays` (the
+  `skidays` answer, 5 for "5 or more"; unanswered, one per night and at least 1). Seed entry `ski-socks` (count: days).
+- `f_ctx` gains `leisure` and `elev` (the forecast's elevation even when its days miss the trip's dates); `f_high`
+  uses `c.elev`. `work` is true for Business and Both.
+
+### G4. The catalog (chat F3)
+- Audit every entry for accuracy, wording and gates; add what is missing, including non-typical helpful things.
+  Never rename a key; an entry that no longer fits is re-gated, not deleted.
+- Snow gear in five groups: per mountain day (`count` from `f_skiDays`), once per trip, own gear only (`skigear` own or
+  boots), snowboard only (`snow` board or both), and driving to the mountain (driving and skiing).
+- Every new question and option unlocks something (empty the test's `f_PENDING`): `pool`, `kind`, `golf`, `home`,
+  `health: motion`, `vacation: parks`, `outdoors: snow`, and the `who`, `event`, `photos` answers on Both trips.
+- Re-gate for purpose: work-only entries on `c.work`; leisure-only entries on `c.leisure` where it matters.
+- The calibration trip with no answers still shows at most 25. New answer readers go through `qIs`. Privacy rule
+  unchanged: common over-the-counter names only, never a prescription drug, a dose or a schedule.
+
+### G5. The quiz (chat Q2)
+- Results rows show the count the same way (`f_count(m, f_ctx(trip, buildList(trip)))`).
+- Tests for the new table, independent of the catalog: each purpose sees its questions; `event` and `vacation` wait
+  for `kind`; the snow follow-ups wait for `snow`; `golf` and `bugs` wait for `outdoors`; `intl` hides with a place
+  country, `altitude` with a forecast elevation, `snow` out of season, `laundry` under 4 nights; numeric options.
+
+### G6. Tests (coordinator seams)
+- Purpose: Leisure leaves out the six work items, Both keeps them; summary; the new-trip choices; personal and vacation
+  migrate to leisure and a vacation keeps its vacation answers; migrating again changes nothing.
+- Counts: the row shows the count, Just this trip saves it, the quiz results save it, Every trip saves 1; the
+  unanswered-days guess. The question-shape test allows digit option keys.

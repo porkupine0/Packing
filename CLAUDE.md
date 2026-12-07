@@ -4,8 +4,9 @@ A phone-first packing checklist for 3–4 day work trips. `SPEC.md` is the full 
 Its Amendment 1 (at the end) overrides anything above it: bags are a question, adding asks "just this trip or every
 trip?", and chat D owns destination and weather. Amendment 2 (after it) overrides both: work tech, kits, scheduled
 counts, the setup code and chat F's suggestions. Amendment 3 adds moving items into and out of the pack-last
-group. Amendment 4 (last) adds the trip type, the optional planning quiz (chat Q) and the big suggestions catalog
-(chat F2).
+group. Amendment 4 adds the trip type, the optional planning quiz (chat Q) and the big suggestions catalog
+(chat F2). Amendment 5 (last) makes the purpose Business / Leisure / Both, rewrites the question table (skiing and
+snowboarding, days on the mountain), and adds scaled suggestion counts.
 **Privacy (hard rule):** the owner's own medicine and supplement list lives only on their phone (it arrives as a
 setup code): never put its items, doses or schedules in the repo or a commit message, and never word anything as the
 owner's own medicine. The one exception (owner's choice, Amendment 4): the `SUGGESTIONS` catalog may name common
@@ -66,9 +67,10 @@ and `quizCardHtml(trip)` (A renders it on the checklist under D's weather card).
   then one per bag taken) plus `removed`. Built items carry `kit` and `scheduleLabel` (null unless scheduled), and
   `last` with `lastHome` (without this trip's move) and `lastDefault` (the item's own rule).
 - Item ids are stable forever. Never rename one; add a new id.
-- Trip type (`TRIP_TYPES`: work, personal, vacation), asked first on the new-trip screen. Off work trips the
-  work-days question is hidden and `c.work` is false, which leaves out work-shirts, computer, mouse, charger, headset
-  and business-cards. `workDays` is kept.
+- Trip purpose (`TRIP_TYPES`: work "Business", leisure, both; Amendment 5), asked first on the new-trip screen.
+  `hasWork(a)` is true for Business and Both. On Leisure trips the work-days question is hidden and `c.work` is false,
+  which leaves out work-shirts, computer, mouse, charger, headset and business-cards. `workDays` is kept. Saved
+  `personal`/`vacation` read as leisure (a vacation also gets `quiz.kind = ['vacation']`).
 - Bags: `answers.bags` is a non-empty subset of `checked`, `carryon`, `backpack`. A rule's `order` is a bag preference
   (`CLOTHES`, `TECH`, or a function of `c` such as `WORK_TECH`: computer, mouse, charger and headset go in the carry-on
   when a checked bag is taken, else the backpack); an item goes to the first bag the trip takes. Extras prefer their
@@ -151,8 +153,9 @@ and `quizCardHtml(trip)` (A renders it on the checklist under D's weather card).
   Removed), when the key is in `trip.suggestSkipped`, or in `state.standing.never`. F adds no fields.
 
 ## Q: planning quiz (Amendment 4, E3)
-- `QUIZ` is pinned by SPEC: reword text and labels freely, but never change a key or an option key (F2's catalog and
-  the owner's saved answers use them). `show(c)` with `c = { a, type, q, nights }`; `only` options are exclusive.
+- `QUIZ` is pinned by SPEC (Amendment 5, G2): reword text and labels freely, but never change a key or an option key
+  (the catalog and the owner's saved answers use them). `show(c)` gets `q_base(trip, q)` = `{ a, type, work, leisure,
+  q, nights, place, fc, elev, months }`; `only` options are exclusive. `skidays` option keys are digits.
 - Answers live in `trip.quiz` (`{ key: option | [options] }`, unanswered = absent). Copy carries them. Read them
   through `q_answers(trip)`: only visible questions and known options count.
 - Results come from F's `f_quizMatches(trip)` and are added with `f_addMany(trip, keys)` (this trip only).
@@ -163,8 +166,11 @@ and `quizCardHtml(trip)` (A renders it on the checklist under D's weather card).
   order, with an unknown `cat` in a final "Other" group. Q's tests install their own small catalog.
 
 ## F2: the catalog (Amendment 4, E4)
-- Entries `{ key, name, cat, kit? | order, when(c), why, quiz? }`; `CATS` gives the category order. `c` adds `q`,
-  `type`, `work`, `abroad`, `place` and `fc` (`dFacts(trip)`: hi, lo, pop, uv, elev or null). Use `qIs(c, key, opt)`.
+- Entries `{ key, name, cat, kit? | order, when(c), why, quiz?, count? }`; `CATS` gives the category order. `c` adds
+  `q`, `type`, `work`, `leisure`, `abroad`, `place`, `fc` (`dFacts(trip)`: hi, lo, pop, uv, elev or null) and `elev`
+  (the forecast's elevation, even when its days miss the trip). Use `qIs(c, key, opt)`. `count(c)` (Amendment 5)
+  scales how many to pack; `f_count(s, c)` clamps it to 1–30; "Every trip" saves 1. Snow: `f_ski`, `f_snowTime`,
+  `f_skiDays`.
 - The original 27 keys stay forever. A suggestion is hidden by its `r-` id, Skip, Never, or a live item with the same
   name (case-insensitive; removed items don't count).
 - 130 entries in 21 categories: forgot, travel, health, night, outdoors, water, cold, high (altitude), work, abroad,

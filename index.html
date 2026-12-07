@@ -305,6 +305,7 @@ svg { display: block; }
 .f-top { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .f-top .name { flex: 1; font-size: 16px; }
 .f-top .why { display: block; font-size: 12px; color: var(--faint); }
+.f-top .name .n { font-weight: 700; margin-right: 2px; font-variant-numeric: tabular-nums; }
 .f-add { color: var(--accent); font-weight: 600; font-size: 15px; padding: 10px 12px; }
 .f-choose { display: flex; gap: 8px; padding: 4px 8px 6px 0; }
 .f-choose .btn { flex: 1; min-height: 42px; padding: 0 8px; }
@@ -373,8 +374,11 @@ const LEVELS = { casual: 'Casual', bizcasual: 'Business casual', business: 'Busi
 const LEVELS_SHORT = { casual: 'Casual', bizcasual: 'Biz casual', business: 'Business' };
 const TRANSPORT = { drive: 'Drive', fly: 'Fly' };
 const WEATHER = { cold: 'Cold', rain: 'Rain', hot: 'Hot' };
-// Amendment 4: the kind of trip. Not a work trip leaves out the work items and the work-days question.
-const TRIP_TYPES = { work: 'Work', personal: 'Personal', vacation: 'Vacation' };
+// Amendment 5: the trip's purpose. work (Business, the default and never saved) and both (Business and leisure) have
+// work days and the work items; leisure has neither. Amendment 4's personal and vacation trips read as leisure.
+const TRIP_TYPES = { work: 'Business', leisure: 'Leisure', both: 'Both' };
+const OLD_TRIP_TYPES = { personal: 'leisure', vacation: 'leisure' };
+const hasWork = a => (a.tripType || 'work') !== 'leisure';
 const HOME_COUNTRY = 'United States';   // a place in another country counts as abroad
 
 // ---- the master list (SPEC §3). Ids are stable forever: never rename one, add a new id instead.
@@ -596,12 +600,14 @@ function migrateAnswers(x, nights) {
     transport: oneOf(x.transport, TRANSPORT, d.transport),
     weather: Object.keys(WEATHER).filter(w => arr(x.weather).includes(w)),
     bags: migrateBags(x.bags) || d.bags,
-    tripType: oneOf(x.tripType, TRIP_TYPES, 'work'),
+    tripType: has(OLD_TRIP_TYPES, x.tripType) ? OLD_TRIP_TYPES[x.tripType] : oneOf(x.tripType, TRIP_TYPES, 'work'),
   };
 }
 // Amendment 4: quiz answers, { questionKey: optionKey | [optionKey, ...] }. Strings only; unanswered is absent.
-function migrateQuiz(x) {
+function migrateQuiz(x, answers) {
   const out = {};
+  // Amendment 5: an Amendment 4 vacation trip becomes leisure, for a vacation, so its vacation answers still count
+  if (isObj(answers) && answers.tripType === 'vacation' && !(isObj(x) && has(x, 'kind'))) out.kind = ['vacation'];
   if (!isObj(x)) return out;
   Object.keys(x).forEach(k => {
     if (!/^[a-z][a-z0-9-]{0,30}$/.test(k)) return;
@@ -632,7 +638,7 @@ function migrateTrip(t) {
     place: migratePlace(t.place),
     forecast: migrateForecast(t.forecast),
     suggestSkipped: strs(t.suggestSkipped),   // F: suggestion keys skipped on this trip
-    quiz: migrateQuiz(t.quiz),                 // Amendment 4: planning quiz answers
+    quiz: migrateQuiz(t.quiz, t.answers),      // Amendment 4: planning quiz answers
   };
 }
 function migrateDraft(d) {
@@ -641,7 +647,7 @@ function migrateDraft(d) {
   return {
     name: str(d.name), start, end, answers: migrateAnswers(d.answers, nights), overlay: migrateOverlay(d.overlay),
     copiedFrom: str(d.copiedFrom) || null, editingTripId: str(d.editingTripId) || null,
-    place: migratePlace(d.place), forecast: migrateForecast(d.forecast), quiz: migrateQuiz(d.quiz),
+    place: migratePlace(d.place), forecast: migrateForecast(d.forecast), quiz: migrateQuiz(d.quiz, d.answers),
   };
 }
 function migrate(raw) {
@@ -804,7 +810,7 @@ function extraItem(x, source, trip) {
 // kit is null or a KITS key; scheduleLabel is null unless the item has a schedule.
 function buildList(trip) {
   const a = trip.answers, nights = tripNights(trip), takes = a.bags;
-  const c = { a, nights, packedDays: nights, mornings: nights, work: (a.tripType || 'work') === 'work' };
+  const c = { a, nights, packedDays: nights, mornings: nights, work: hasWork(a) };
   const st = trip.standing || emptyStanding(), ov = trip.overlay || emptyOverlay();
   const stLast = st.last || {}, ovLast = ov.last || {};
   let items = RULES.map(r => ({
@@ -868,8 +874,8 @@ function tripTitle(trip) {
 }
 function findTrip(id) { return state.trips.find(t => t.id === id) || null; }
 function answersSummary(a) {
-  const work = (a.tripType || 'work') === 'work';
-  const parts = (work ? [a.workDays + ' work day' + (a.workDays === 1 ? '' : 's')] : [TRIP_TYPES[a.tripType]])
+  const type = a.tripType || 'work', days = a.workDays + ' work day' + (a.workDays === 1 ? '' : 's');
+  const parts = (type === 'work' ? [days] : type === 'both' ? ['Business and leisure', days] : ['Leisure'])
     .concat([a.workoutsThere + ' workout' + (a.workoutsThere === 1 ? '' : 's')]);
   if (a.dressNights.length) parts.push(a.dressNights.map(l => LEVELS[l]).join(', ') + ' night' +
     (a.dressNights.length === 1 ? '' : 's'));
@@ -1075,7 +1081,7 @@ SCREENS.newTrip = function () {
     '<label>Leave<input class="date-in" type="date" data-change="draftStart" value="' + esc(d.start) + '"></label>' +
     '<label>Return<input class="date-in" type="date" data-change="draftEnd" value="' + esc(d.end) + '"' +
     (d.start ? ' min="' + esc(d.start) + '"' : '') + '></label></div>' + range + '</div>' +
-    (a.tripType === 'work' ? '<div class="q"><span class="label">Work days there</span>' +
+    (hasWork(a) ? '<div class="q"><span class="label">Work days there</span>' +
       stepper('draftStep', 'workDays', a.workDays, 0, nn + 1, 'Work days') + '</div>' : '') +
     '<div class="q"><span class="label">Working out the morning you leave?</span>' +
     seg('draftLeave', 'leave', { yes: 'Yes', no: 'No' }, a.leaveDayWorkout ? 'yes' : 'no') + '</div>' +
@@ -2184,10 +2190,11 @@ ACTIONS.dOfferNo = el => {
 // trip.suggestSkipped (keys skipped on this trip) and state.standing.never (keys never to suggest again). An added
 // suggestion is an Extra with id 'r-' + key. A renders suggestedHtml(trip, list) on the checklist, above Removed.
 function suggestedHtml(trip, list) { return f_html(trip, list); }
-// Catalog (B5, Amendment 4). { key, name, cat, kit? | order, when(c), why, quiz? }. cat is a CATS key; quiz lists the
+// Catalog (B5, Amendment 4). { key, name, cat, kit? | order, when(c), why, quiz?, count? }. count(c), when there, is
+// how many to pack on this trip (Amendment 5); "Every trip" saves 1. cat is a CATS key; quiz lists the
 // QUIZ keys `when` reads (directly, through a helper, or through c.abroad, which reads intl). c = f_ctx(trip, list) =
-// { a: answers, nights, list, items, meds, q: quiz answers that count, type, work, abroad, place, fc: dFacts(trip) or
-// null }. Unanswered quiz questions are unknown: qIs is false for them, so a quiz-gated entry needs a matching answer.
+// { a: answers, nights, list, items, meds, q: quiz answers that count, type, work, leisure, abroad, place, fc: dFacts(trip)
+// or null, elev: the forecast's elevation in meters or null }. Unanswered quiz questions are unknown: qIs is false for them, so a quiz-gated entry needs a matching answer.
 // Keep it short when nothing is known: an entry with no quiz, weather or place gate shows on every trip.
 // Keys are stable forever (r- ids and "never" keys are saved on the phone). Generic over-the-counter products only:
 // never a prescription drug, a dose or a schedule.
@@ -2220,10 +2227,15 @@ const f_vac = (c, ...opts) => f_any(c, 'vacation', opts);                       
 const f_who = (c, ...opts) => f_any(c, 'who', opts);                              // who
 const f_work = (c, ...opts) => f_any(c, 'work', opts);                            // work
 const f_event = (c, ...opts) => f_any(c, 'event', opts);                          // event
-const f_outside = c => f_out(c, 'hike', 'water', 'golf', 'run', 'game');          // outdoors
-const f_high = c => qIs(c, 'altitude', 'yes') || f_atLeast(f_fc(c, 'elev'), 1500);   // altitude
-const f_sunny = c => f_hot(c) || f_atLeast(f_fc(c, 'uv'), 6) || f_high(c) ||        // altitude, outdoors, vacation
-  f_out(c, 'water', 'golf', 'hike', 'game') || f_vac(c, 'beach', 'cruise', 'theme', 'snow');
+const f_outside = c => f_out(c, 'hike', 'water', 'golf', 'run', 'game', 'snow');  // outdoors
+const f_high = c => qIs(c, 'altitude', 'yes') || f_atLeast(c.elev, 1500);          // altitude
+// Amendment 5: skiing or snowboarding (snow), and any snow time (snow, outdoors). f_skiDays reads skidays; unanswered,
+// it guesses a day on the mountain for each night, at least one.
+const f_ski = c => qIs(c, 'snow', 'ski') || qIs(c, 'snow', 'board') || qIs(c, 'snow', 'both');   // snow
+const f_snowTime = c => f_ski(c) || f_out(c, 'snow');                               // snow, outdoors
+const f_skiDays = c => [5, 4, 3, 2, 1].find(n => qIs(c, 'skidays', String(n))) || Math.max(1, c.nights);   // skidays
+const f_sunny = c => f_hot(c) || f_atLeast(f_fc(c, 'uv'), 6) || f_high(c) ||        // altitude, outdoors, vacation, snow
+  f_out(c, 'water', 'golf', 'hike', 'game') || f_vac(c, 'beach', 'cruise', 'theme') || f_snowTime(c);
 const f_bugs = c => qIs(c, 'bugs', 'yes') || (f_outside(c) && f_warm(c));          // bugs, outdoors
 const f_longFlight = c => qIs(c, 'flight', 'long') || qIs(c, 'flight', 'redeye');  // flight
 const f_kids = c => f_who(c, 'kids', 'baby');                                     // who
@@ -2231,9 +2243,9 @@ const f_drinks = c => qIs(c, 'drinks', 'once') || qIs(c, 'drinks', 'most');     
 const f_run = c => qIs(c, 'fitness', 'run') || f_out(c, 'run');                   // fitness, outdoors
 const f_walk = c => qIs(c, 'around', 'transit') || f_work(c, 'conference') ||      // around, work, vacation
   f_vac(c, 'city', 'theme');
-const f_swim = c => f_out(c, 'water') || qIs(c, 'fitness', 'swim') ||               // outdoors, fitness, vacation
-  f_vac(c, 'beach', 'cruise');
-const f_snowy = c => f_vac(c, 'snow') || (f_cold(c) && f_outside(c));             // vacation, outdoors
+const f_swim = c => f_out(c, 'water') || qIs(c, 'fitness', 'swim') ||               // outdoors, fitness, vacation, pool
+  f_vac(c, 'beach', 'cruise') || qIs(c, 'pool', 'yes');
+const f_snowy = c => f_snowTime(c) || (f_cold(c) && f_outside(c));                 // snow, outdoors
 const f_flyChecked = c => f_fly(c) && c.a.bags.includes('checked');
 const SUGGESTIONS = [
   // ---- the original 27 (B5); keys stay forever, their when and wording may change
@@ -2241,7 +2253,7 @@ const SUGGESTIONS = [
   { key: 'laundry-bag', name: 'Laundry bag', cat: 'clothes', order: CLOTHES, when: f_always,
     why: 'Keeps worn clothes apart' },
   { key: 'swimsuit', name: 'Swimsuit', cat: 'water', order: CLOTHES, when: f_swim, why: 'Pool, beach or lake time',
-    quiz: ['outdoors', 'fitness', 'vacation'] },
+    quiz: ['fitness', 'outdoors', 'pool', 'vacation'] },
   { key: 'casual-shoes', name: 'Casual shoes', cat: 'clothes', order: CLOTHES, when: f_always,
     why: 'A comfortable pair for off hours' },
   // a Business night puts the rule's Belt on the list, and a live item with the same name hides this one
@@ -2270,7 +2282,7 @@ const SUGGESTIONS = [
   { key: 'lip-balm', name: 'Lip balm', cat: 'cold', kit: 'toiletry', when: c => f_cold(c) || f_high(c),
     why: 'Cold or dry mountain air', quiz: ['altitude'] },
   { key: 'sunscreen', name: 'Sunscreen', cat: 'outdoors', kit: 'toiletry', when: f_sunny,
-    why: 'Strong sun: heat, high UV, altitude or time outside', quiz: ['altitude', 'outdoors', 'vacation'] },
+    why: 'Strong sun: heat, high UV, altitude or time outside', quiz: ['altitude', 'outdoors', 'snow', 'vacation'] },
   { key: 'hand-sanitizer', name: 'Hand sanitizer', cat: 'toiletry', kit: 'toiletry', when: f_always, why: 'Handy on the road' },
   { key: 'floss', name: 'Floss', cat: 'toiletry', kit: 'toiletry', when: f_always, why: 'Not in the toiletry kit yet' },
   { key: 'razor', name: 'Razor', cat: 'toiletry', kit: 'toiletry', when: f_always, why: 'Not in the toiletry kit yet' },
@@ -2304,8 +2316,8 @@ const SUGGESTIONS = [
     when: c => qIs(c, 'stay', 'hotel') || f_vac(c, 'cruise'), why: 'For housekeeping and bell staff',
     quiz: ['stay', 'vacation'] },
   { key: 'insurance-card', name: 'Health insurance card', cat: 'forgot', order: TECH,
-    when: c => f_kids(c) || f_out(c, 'hike') || f_vac(c, 'snow'), why: 'Kids or riskier outings along',
-    quiz: ['who', 'outdoors', 'vacation'] },
+    when: c => f_kids(c) || f_out(c, 'hike') || f_snowTime(c), why: 'Kids or riskier outings along',
+    quiz: ['outdoors', 'snow', 'who'] },
   // plane and road
   { key: 'luggage-tag', name: 'Luggage tag', cat: 'travel', order: CLOTHES, when: f_flyChecked, why: 'You are checking a bag' },
   { key: 'compression-socks', name: 'Compression socks', cat: 'travel', order: CLOTHES,
@@ -2320,7 +2332,8 @@ const SUGGESTIONS = [
   { key: 'eye-drops', name: 'Eye drops', cat: 'travel', kit: 'toiletry', when: c => f_longFlight(c) || f_high(c),
     why: 'Dry cabin or mountain air', quiz: ['flight', 'altitude'] },
   { key: 'motion-sickness', name: 'Motion sickness tablets', cat: 'travel', kit: 'meds',
-    when: c => f_vac(c, 'cruise') || qIs(c, 'drive', 'long'), why: 'A boat or a long ride', quiz: ['vacation', 'drive'] },
+    when: c => qIs(c, 'health', 'motion') || f_vac(c, 'cruise') || qIs(c, 'drive', 'long'),
+    why: 'A boat, a long ride or a queasy stomach', quiz: ['health', 'vacation', 'drive'] },
   { key: 'transit-card', name: 'Transit card or app', cat: 'travel', order: TECH, when: c => qIs(c, 'around', 'transit'),
     why: 'Set it up before you arrive', quiz: ['around'] },
   { key: 'headphone-splitter', name: 'Headphone splitter', cat: 'travel', order: TECH,
@@ -2328,24 +2341,24 @@ const SUGGESTIONS = [
     quiz: ['who', 'drive'] },
   // health and recovery
   { key: 'pain-reliever', name: 'Pain reliever (ibuprofen or naproxen)', cat: 'health', kit: 'meds',
-    when: c => f_drinks(c) || f_high(c) || f_out(c, 'hike', 'golf') || f_vac(c, 'snow'),
-    why: 'A sore head or sore legs', quiz: ['drinks', 'altitude', 'outdoors', 'vacation'] },
-  { key: 'antacid', name: 'Antacid', cat: 'health', kit: 'meds', when: c => qIs(c, 'stomach', 'yes') || qIs(c, 'drinks', 'most'),
-    why: 'Rich food or nights out', quiz: ['stomach', 'drinks'] },
-  { key: 'anti-diarrheal', name: 'Anti-diarrheal tablets', cat: 'health', kit: 'meds', when: c => qIs(c, 'stomach', 'yes'),
-    why: 'Unfamiliar food', quiz: ['stomach'] },
+    when: c => f_drinks(c) || f_high(c) || f_out(c, 'hike', 'golf') || f_snowTime(c),
+    why: 'A sore head or sore legs', quiz: ['altitude', 'drinks', 'outdoors', 'snow'] },
+  { key: 'antacid', name: 'Antacid', cat: 'health', kit: 'meds', when: c => qIs(c, 'health', 'stomach') || qIs(c, 'drinks', 'most'),
+    why: 'Rich food or nights out', quiz: ['health', 'drinks'] },
+  { key: 'anti-diarrheal', name: 'Anti-diarrheal tablets', cat: 'health', kit: 'meds', when: c => qIs(c, 'health', 'stomach'),
+    why: 'Unfamiliar food', quiz: ['health'] },
   { key: 'allergy-pills', name: 'Allergy pills (antihistamine)', cat: 'health', kit: 'meds',
-    when: c => qIs(c, 'allergies', 'yes'), why: 'Pollen or pets where you stay', quiz: ['allergies'] },
+    when: c => qIs(c, 'health', 'allergies'), why: 'Pollen or pets where you stay', quiz: ['health'] },
   { key: 'tissues', name: 'Pocket tissues', cat: 'health', order: TECH,
-    when: c => qIs(c, 'allergies', 'yes') || f_event(c, 'funeral', 'wedding'), why: 'Allergies or an emotional day',
-    quiz: ['allergies', 'event'] },
+    when: c => qIs(c, 'health', 'allergies') || f_event(c, 'funeral', 'wedding'), why: 'Allergies or an emotional day',
+    quiz: ['event', 'health'] },
   { key: 'throat-lozenges', name: 'Throat lozenges', cat: 'health', kit: 'meds',
     when: c => f_work(c, 'present', 'conference'), why: 'A lot of talking ahead', quiz: ['work'] },
   { key: 'blister-pads', name: 'Blister pads', cat: 'health', kit: 'meds', when: c => f_walk(c) || f_out(c, 'hike'),
     why: 'Long days on your feet', quiz: ['around', 'work', 'vacation', 'outdoors'] },
   { key: 'first-aid', name: 'Small first-aid kit', cat: 'health', kit: 'meds',
-    when: c => f_out(c, 'hike') || f_kids(c) || f_vac(c, 'snow') || qIs(c, 'stay', 'rental'),
-    why: 'Trails, kids or a rental far from a store', quiz: ['outdoors', 'who', 'vacation', 'stay'] },
+    when: c => f_out(c, 'hike') || f_kids(c) || f_snowTime(c) || qIs(c, 'stay', 'rental'),
+    why: 'Trails, kids or a rental far from a store', quiz: ['outdoors', 'snow', 'stay', 'who'] },
   // night out
   { key: 'going-out-outfit', name: 'Going-out outfit', cat: 'night', order: CLOTHES, when: f_drinks,
     why: 'Nights out planned', quiz: ['drinks'] },
@@ -2370,7 +2383,7 @@ const SUGGESTIONS = [
     when: c => f_hot(c) && (f_outside(c) || f_vac(c, 'theme')), why: 'Hot days outside', quiz: ['outdoors', 'vacation'] },
   // pool and beach
   { key: 'flip-flops', name: 'Flip-flops', cat: 'water', order: CLOTHES, when: f_swim, why: 'Pool deck, beach or showers',
-    quiz: ['outdoors', 'fitness', 'vacation'] },
+    quiz: ['fitness', 'outdoors', 'pool', 'vacation'] },
   { key: 'beach-towel', name: 'Beach towel', cat: 'water', order: CLOTHES,
     when: c => f_vac(c, 'beach') || (f_out(c, 'water') && !qIs(c, 'stay', 'hotel')),
     why: 'Rentals and beaches rarely have one', quiz: ['vacation', 'outdoors', 'stay'] },
@@ -2380,21 +2393,23 @@ const SUGGESTIONS = [
   { key: 'cover-up', name: 'Cover-up or rash guard', cat: 'water', order: CLOTHES, when: c => f_vac(c, 'beach', 'cruise'),
     why: 'Shade between swims', quiz: ['vacation'] },
   // cold, rain and snow
+  { key: 'ski-socks', name: 'Ski socks', cat: 'cold', order: CLOTHES, when: f_ski, count: f_skiDays,
+    why: 'A fresh pair for each day on the mountain', quiz: ['snow', 'skidays'] },
   { key: 'warm-hat', name: 'Warm beanie', cat: 'cold', order: CLOTHES, when: f_snowy, why: 'Cold time outside',
-    quiz: ['vacation', 'outdoors'] },
+    quiz: ['outdoors', 'snow'] },
   { key: 'hand-warmers', name: 'Hand warmers', cat: 'cold', order: TECH,
-    when: c => f_snowy(c) || (f_cold(c) && f_out(c, 'game')), why: 'Cold time outside', quiz: ['vacation', 'outdoors'] },
+    when: c => f_snowy(c) || (f_cold(c) && f_out(c, 'game')), why: 'Cold time outside', quiz: ['outdoors', 'snow'] },
   { key: 'thermal-layer', name: 'Thermal base layer', cat: 'cold', order: CLOTHES, when: f_snowy,
-    why: 'Cold time outside', quiz: ['vacation', 'outdoors'] },
+    why: 'Cold time outside', quiz: ['outdoors', 'snow'] },
   { key: 'wool-socks', name: 'Wool socks', cat: 'cold', order: CLOTHES,
-    when: c => f_vac(c, 'snow') || (f_cold(c) && f_out(c, 'hike')), why: 'Snow or cold trails',
-    quiz: ['vacation', 'outdoors'] },
+    when: c => f_snowTime(c) || (f_cold(c) && f_out(c, 'hike')), why: 'Snow or cold trails',
+    quiz: ['outdoors', 'snow'] },
   { key: 'scarf', name: 'Scarf or neck gaiter', cat: 'cold', order: CLOTHES, when: f_snowy, why: 'Cold time outside',
-    quiz: ['vacation', 'outdoors'] },
-  { key: 'snow-boots', name: 'Snow boots', cat: 'cold', order: CLOTHES, when: c => f_vac(c, 'snow'), why: 'Snow planned',
-    quiz: ['vacation'] },
-  { key: 'ski-goggles', name: 'Ski goggles', cat: 'cold', order: CLOTHES, when: c => f_vac(c, 'snow'), why: 'Snow planned',
-    quiz: ['vacation'] },
+    quiz: ['outdoors', 'snow'] },
+  { key: 'snow-boots', name: 'Snow boots', cat: 'cold', order: CLOTHES, when: c => f_snowTime(c), why: 'Snow planned',
+    quiz: ['outdoors', 'snow'] },
+  { key: 'ski-goggles', name: 'Ski goggles', cat: 'cold', order: CLOTHES, when: c => f_snowTime(c), why: 'Snow planned',
+    quiz: ['outdoors', 'snow'] },
   { key: 'ice-scraper', name: 'Ice scraper', cat: 'cold', order: TECH, when: c => f_cold(c) && (f_drive(c) ||
     qIs(c, 'around', 'rental')), why: 'Driving in cold weather', quiz: ['around'] },
   { key: 'poncho', name: 'Rain poncho', cat: 'cold', order: TECH,
@@ -2537,17 +2552,21 @@ const SUGGESTIONS = [
 ];
 const f_never = () => state.standing.never || [];   // tolerant of a bare standing object
 const f_ui = { open: false, choosing: null };   // screen-only memory, never saved
-function f_extra(s) {
+// how many to pack (Amendment 5): count(c) when the entry has one, else 1; always 1 to 30
+function f_count(s, c) { return s.count ? Math.min(30, Math.max(1, s.count(c) | 0)) : 1; }
+function f_extra(s, n) {
   const kit = s.kit || null;
-  return { id: 'r-' + s.key, name: s.name, bag: kit ? KIT_ORDER[kit][0] : s.order[0], count: 1, last: false,
+  return { id: 'r-' + s.key, name: s.name, bag: kit ? KIT_ORDER[kit][0] : s.order[0], count: n || 1, last: false,
     consumable: false, kit, schedule: null, spare: 0 };
 }
 // the context every `when` gets (Amendment 4 E2)
 function f_ctx(trip, list) {
   const items = listItems(list);
   const q = q_answers(trip), type = trip.answers.tripType || 'work';   // only answers that count (Q section)
+  const fc = trip.forecast;
   return { a: trip.answers, nights: tripNights(trip), list, items, meds: items.filter(i => i.kit === 'meds'), q, type,
-    work: type === 'work', place: trip.place || null, fc: dFacts(trip),
+    work: type !== 'leisure', leisure: type !== 'work', place: trip.place || null, fc: dFacts(trip),
+    elev: fc && typeof fc.elev === 'number' ? fc.elev : null,
     abroad: q.intl === 'yes' || !!(trip.place && trip.place.country && trip.place.country !== HOME_COUNTRY) };
 }
 const f_name = s => String(s || '').trim().toLowerCase();
@@ -2560,9 +2579,10 @@ function f_list(trip, list) {
     !trip.suggestSkipped.includes(s.key) && !f_never().includes(s.key) && s.when(c));
 }
 const f_cat = s => has(CATS, s.cat) ? s.cat : 'forgot';
-function f_row(s) {
+function f_row(s, n) {
   const choosing = f_ui.choosing === s.key;
-  return '<li class="f-row" data-sug="' + s.key + '"><div class="f-top"><span class="name">' + esc(s.name) +
+  return '<li class="f-row" data-sug="' + s.key + '"><div class="f-top"><span class="name">' +
+    (n > 1 ? '<span class="n">' + n + '</span> ' : '') + esc(s.name) +
     '<span class="why">' + esc(s.kit ? KITS[s.kit] + ' · ' + s.why : s.why) + '</span></span>' +
     (choosing ? '' : '<button class="f-add" data-act="fAdd" data-id="' + s.key + '">Add</button>') + '</div>' +
     (choosing ? '<div class="f-choose"><button class="btn primary" data-act="fAddSave" data-id="' + s.key +
@@ -2574,10 +2594,11 @@ function f_row(s) {
 function f_html(trip, list) {
   const sugs = f_list(trip, list);
   if (!sugs.length) return '';
+  const c = f_ctx(trip, list), row = s => f_row(s, f_count(s, c));
   const groups = f_ui.open ? Object.keys(CATS).map(k => {
     const g = sugs.filter(s => f_cat(s) === k);
     return g.length ? '<div class="f-group" data-cat="' + k + '"><h3 class="f-cat">' + esc(CATS[k]) +
-      '</h3><ul class="rows">' + g.map(f_row).join('') + '</ul></div>' : '';
+      '</h3><ul class="rows">' + g.map(row).join('') + '</ul></div>' : '';
   }).join('') : '';
   return '<section class="suggested"><button class="f-toggle" data-act="fToggle" aria-expanded="' + f_ui.open +
     '">' + ICONS.chevron + 'Suggested for this trip (' + sugs.length + ')</button>' + groups + '</section>';
@@ -2588,8 +2609,9 @@ ACTIONS.fAdd = el => { f_ui.choosing = f_ui.choosing === el.dataset.id ? null : 
 ACTIONS.fAddSave = el => {
   const s = SUGGESTIONS.find(x => x.key === el.dataset.id), trip = curTrip();
   if (!s) return;
-  const x = f_extra(s);
-  if (el.dataset.arg === 'every') {
+  // every trip saves one; this trip saves the count for this trip
+  const every = el.dataset.arg === 'every', x = f_extra(s, every ? 1 : f_count(s, f_ctx(trip, buildList(trip))));
+  if (every) {
     if (!state.standing.add.some(o => o.id === x.id)) state.standing.add.push(clone(x));
     if (!trip.standing.add.some(o => o.id === x.id)) trip.standing.add.push(clone(x));
   } else if (!trip.overlay.extras.some(o => o.id === x.id)) {
@@ -2617,11 +2639,12 @@ function f_quizMatches(trip) {
   return f_list(trip, buildList(trip)).filter(s => Array.isArray(s.quiz) && s.quiz.some(k => has(q, k)));
 }
 function f_addMany(trip, keys) {
+  const c = f_ctx(trip, buildList(trip));
   let n = 0;
   keys.forEach(key => {
     const s = SUGGESTIONS.find(x => x.key === key);
     if (!s || trip.overlay.extras.some(o => o.id === 'r-' + key)) return;
-    trip.overlay.extras.push(f_extra(s));
+    trip.overlay.extras.push(f_extra(s, f_count(s, c)));
     n++;
   });
   return n;
@@ -2644,68 +2667,111 @@ ACTIONS.fUndoNever = el => { state.standing.never = f_never().filter(k => k !== 
 // Q (Planning quiz, Amendment 4 E3) fills this in: the checklist card quizCardHtml(trip), SCREENS.quiz (one question
 // per step, then the results page) and its actions. Answers live in trip.quiz (defined in A's migrate). Results come
 // from F's f_quizMatches(trip) and are added with f_addMany(trip, keys).
-// QUIZ is pinned by SPEC Amendment 4: Q may reword text and labels but must not change keys or options, because
-// F2's catalog reads them. show(c) gets c = { a: answers, type, q: answers so far, nights }. In a multi question an
-// `only` option is exclusive: it clears the others and the others clear it.
+// QUIZ is pinned by SPEC Amendment 5: Q may reword text and labels but must not change keys or options, because the
+// catalog reads them. Questions are asked in this order. show(c) gets q_base(trip, q): { a: answers, type ('work',
+// 'leisure' or 'both'), work, leisure (both are true on a Both trip), q: the answers that count so far, nights, place,
+// fc: dFacts(trip) or null, elev: the forecast's elevation in meters or null, months: the calendar months (1-12) the
+// trip's dates touch }. In a multi question an `only` option is exclusive: it clears the others and the others clear
+// it. A neutral option (rideshare, office, no) unlocks nothing; it is there so every trip has an answer.
 const q_any = () => true;
-const q_types = (...types) => c => types.includes(c.type);
+const q_work = c => c.work;         // Business and Both
+const q_leisure = c => c.leisure;   // Leisure and Both
+const q_picked = (c, key, ...opts) => { const v = c.q[key]; return opts.some(o => Array.isArray(v) ? v.includes(o) : v === o); };
 const q_outside = c => Array.isArray(c.q.outdoors) && c.q.outdoors.some(o => o !== 'none');
+// ski season or a cold trip: dates in October to May, Cold chosen, or a forecast low at or below freezing
+const q_snowSeason = c => !c.months.length || c.months.some(m => m >= 10 || m <= 5) || c.a.weather.includes('cold') ||
+  !!(c.fc && typeof c.fc.lo === 'number' && c.fc.lo <= 32);
+const q_skiing = c => q_picked(c, 'snow', 'ski', 'board', 'both');
 const QUIZ = [
-  { key: 'intl', text: 'Leaving the country?', kind: 'one', options: { yes: 'Yes', no: 'No' }, show: q_any },
+  { key: 'intl', text: 'Leaving the country?', kind: 'one', options: { yes: 'Yes', no: 'No' },
+    show: c => !(c.place && c.place.country) },   // the place's country already says
   { key: 'flight', text: 'Longest flight?', kind: 'one',
     options: { short: 'Under 3 hours', long: '3 hours or more', redeye: 'Overnight' },
     show: c => c.a.transport === 'fly' },
   { key: 'drive', text: 'Longest drive?', kind: 'one', options: { short: 'Under 3 hours', long: '3 hours or more' },
     show: c => c.a.transport === 'drive' },
   { key: 'around', text: 'Getting around there?', kind: 'one',
-    options: { rental: 'Rental car', rideshare: 'Rideshare or taxi', transit: 'Transit and walking' },
+    options: { rental: 'Rental car', transit: 'Transit and walking', rideshare: 'Rideshare or taxi' },
     show: c => c.a.transport === 'fly' },
   { key: 'stay', text: 'Where are you staying?', kind: 'one',
-    options: { hotel: 'Hotel', friends: 'With friends or family', rental: 'Vacation rental' }, show: q_any },
-  { key: 'drinks', text: 'Drinks out?', kind: 'one', options: { no: 'No', once: 'One night', most: 'Most nights' },
-    show: q_any },
+    options: { hotel: 'Hotel', friends: 'With friends or family', rental: 'Vacation rental or cabin' }, show: q_any },
+  { key: 'pool', text: 'Pool or hot tub where you stay?', kind: 'one',
+    options: { yes: 'Yes', no: 'No', unsure: 'Not sure' }, show: q_any },
+  { key: 'work', text: 'What does the work look like?', kind: 'multi',
+    options: { office: 'Office days', conference: 'Conference or trade show', site: 'Site visit or field work',
+      present: 'Presenting', clients: 'Meeting clients' }, show: q_work },
+  { key: 'kind', text: 'What is the trip for?', kind: 'multi',
+    options: { visit: 'Visiting family or friends', vacation: 'Vacation', event: 'An event (wedding, party, game)' },
+    show: q_leisure },
+  { key: 'who', text: 'Who is coming?', kind: 'multi', only: ['alone'],
+    options: { alone: 'Just me', partner: 'Partner or friends', kids: 'Kids', baby: 'A baby or toddler' },
+    show: q_leisure },
+  { key: 'event', text: 'What is the event?', kind: 'multi',
+    options: { wedding: 'Wedding', funeral: 'Funeral', party: 'Birthday or holiday', show: 'Concert or game' },
+    show: c => q_leisure(c) && q_picked(c, 'kind', 'event') },
+  { key: 'vacation', text: 'What kind of vacation?', kind: 'multi',
+    options: { beach: 'Beach', city: 'City', mountains: 'Mountains', parks: 'National parks', theme: 'Theme park',
+      cruise: 'Cruise' }, show: c => q_leisure(c) && q_picked(c, 'kind', 'vacation') },
+  { key: 'snow', text: 'Skiing or snowboarding?', kind: 'one',
+    options: { ski: 'Skiing', board: 'Snowboarding', both: 'Both', no: 'No' }, show: q_snowSeason },
+  { key: 'skidays', text: 'Days on the mountain?', kind: 'one',
+    options: { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5 or more' }, show: q_skiing },
+  { key: 'skigear', text: 'Your skis or board?', kind: 'one',
+    options: { own: 'Bringing all my own', boots: 'My boots, renting skis or board',
+      rent: 'Renting skis or board and boots', all: 'Renting everything, helmet too' }, show: q_skiing },
   { key: 'outdoors', text: 'Time outdoors?', kind: 'multi', only: ['none'],
     options: { hike: 'Hiking or trails', water: 'Beach, lake or pool', golf: 'Golf', run: 'Running outside',
-      game: 'Outdoor game or concert', none: 'None' }, show: q_any },
+      game: 'Outdoor game or concert', snow: 'Snow play (sledding, snowshoes)', none: 'None' }, show: q_any },
+  { key: 'golf', text: 'Golf clubs?', kind: 'one', options: { own: 'Bringing my clubs', rent: 'Renting clubs' },
+    show: c => q_picked(c, 'outdoors', 'golf') },
   { key: 'bugs', text: 'Bugs likely there?', kind: 'one', options: { yes: 'Yes', no: 'No', unsure: 'Not sure' },
     show: q_outside },
   { key: 'altitude', text: 'Going up high (mountains, 5,000 ft or more)?', kind: 'one',
-    options: { yes: 'Yes', no: 'No' }, show: q_any },
+    options: { yes: 'Yes', no: 'No' }, show: c => c.elev === null },   // the forecast's elevation already says
+  { key: 'fitness', text: 'How are you working out there?', kind: 'multi',
+    options: { gym: 'Hotel gym', run: 'Running outside', class: 'A class (yoga, cycling)', swim: 'Swimming laps' },
+    show: c => c.a.workoutsThere > 0 },
+  { key: 'drinks', text: 'Drinks out?', kind: 'one', options: { no: 'No', once: 'One night', most: 'Most nights' },
+    show: q_any },
   { key: 'tz', text: 'Time zone change?', kind: 'one',
     options: { none: 'None or 1 hour', some: '2 or 3 hours', big: '4 hours or more' }, show: q_any },
   { key: 'sleep', text: 'How do you sleep away from home?', kind: 'one',
     options: { fine: 'Fine', light: 'Light sleeper' }, show: q_any },
-  { key: 'laundry', text: 'Laundry where you stay?', kind: 'one', options: { yes: 'Yes', no: 'No' }, show: q_any },
-  { key: 'stomach', text: 'Unfamiliar food or a touchy stomach?', kind: 'one', options: { yes: 'Yes', no: 'No' },
-    show: q_any },
-  { key: 'allergies', text: 'Allergies likely (pollen, or pets where you stay)?', kind: 'one',
-    options: { yes: 'Yes', no: 'No' }, show: q_any },
-  { key: 'fitness', text: 'How are you working out there?', kind: 'multi',
-    options: { gym: 'Hotel gym', run: 'Running outside', class: 'A class (yoga, cycling)', swim: 'Swimming laps' },
-    show: c => c.a.workoutsThere > 0 },
-  { key: 'work', text: 'What does the work look like?', kind: 'multi',
-    options: { office: 'An office', conference: 'Conference or trade show', site: 'Site visit or field work',
-      present: 'Presenting', clients: 'Meeting clients' }, show: q_types('work') },
-  { key: 'who', text: 'Who is coming?', kind: 'multi', only: ['alone'],
-    options: { alone: 'Just me', partner: 'Partner or friends', kids: 'Kids', baby: 'A baby or toddler' },
-    show: q_types('personal', 'vacation') },
-  { key: 'event', text: 'Any special event?', kind: 'multi', only: ['none'],
-    options: { wedding: 'Wedding', funeral: 'Funeral', party: 'Birthday or holiday', show: 'Concert or game',
-      none: 'None' }, show: q_types('personal', 'vacation') },
-  { key: 'vacation', text: 'What kind of vacation?', kind: 'multi',
-    options: { beach: 'Beach', city: 'City', mountains: 'Mountains', snow: 'Skiing or snow', theme: 'Theme park',
-      cruise: 'Cruise' }, show: q_types('vacation') },
+  { key: 'health', text: 'Anything to plan for?', kind: 'multi', only: ['none'],
+    options: { stomach: 'A touchy stomach or new food', allergies: 'Allergies (pollen, pets)',
+      motion: 'Motion sickness', none: 'None' }, show: q_any },
+  { key: 'laundry', text: 'Laundry where you stay?', kind: 'one', options: { yes: 'Yes', no: 'No' },
+    show: c => c.nights >= 4 },   // short trips don't wash clothes
   { key: 'photos', text: 'Taking photos?', kind: 'one', options: { phone: 'Phone is enough', camera: 'Bringing a camera' },
-    show: q_types('personal', 'vacation') },
+    show: q_leisure },
+  { key: 'home', text: 'Bringing things home?', kind: 'multi', only: ['none'],
+    options: { gifts: 'Gifts or shopping', bottles: 'Wine or other bottles', none: 'No' }, show: q_any },
   { key: 'downtime', text: 'Downtime plans?', kind: 'multi', only: ['none'],
     options: { read: 'Reading', watch: 'Shows or movies', games: 'Games', none: 'None' }, show: q_any },
 ];
+// the calendar months (1-12) a trip's dates touch, in order; none without dates
+function tripMonths(trip) {
+  if (!isDate(trip.start)) return [];
+  const end = isDate(trip.end) && trip.end >= trip.start ? trip.end : trip.start, out = [];
+  let y = +trip.start.slice(0, 4), m = +trip.start.slice(5, 7);
+  while (out.length < 12 && (y < +end.slice(0, 4) || (y === +end.slice(0, 4) && m <= +end.slice(5, 7)))) {
+    out.push(m);
+    if (++m > 12) { m = 1; y++; }
+  }
+  return out;
+}
+// the context show(c) gets, with q as the answers that count so far
+function q_base(trip, q) {
+  const type = trip.answers.tripType || 'work', fc = trip.forecast;
+  return { a: trip.answers, type, work: type !== 'leisure', leisure: type !== 'work', q: q || {},
+    nights: tripNights(trip), place: trip.place || null, fc: dFacts(trip),
+    elev: fc && typeof fc.elev === 'number' ? fc.elev : null, months: tripMonths(trip) };
+}
 // The answers that count: only for questions the trip sees now, and only known options. Walked in QUIZ order, so a
 // question's show() sees the earlier answers that count (bugs after outdoors). An answer to a question that is now
 // hidden (flight after switching to Drive) stays saved but counts for nothing.
 function q_answers(trip) {
-  const saved = trip.quiz || {}, q = {};
-  const c = { a: trip.answers, type: trip.answers.tripType || 'work', q, nights: tripNights(trip) };
+  const saved = trip.quiz || {}, q = {}, c = q_base(trip, q);
   QUIZ.forEach(x => {
     if (!has(saved, x.key) || !x.show(c)) return;
     const v = saved[x.key];
@@ -2716,9 +2782,7 @@ function q_answers(trip) {
   return q;
 }
 // the questions this trip sees now, given its type and the answers that count
-function q_ctx(trip) {
-  return { a: trip.answers, type: trip.answers.tripType || 'work', q: q_answers(trip), nights: tripNights(trip) };
-}
+function q_ctx(trip) { return q_base(trip, q_answers(trip)); }
 function q_visible(trip) { const c = q_ctx(trip); return QUIZ.filter(x => x.show(c)); }
 // ---- the checklist card
 function quizCardHtml(trip) {

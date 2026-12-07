@@ -699,3 +699,28 @@ reef-safe sunscreen rules, how many formal nights a line has): say "check your l
 - `sea` migration; no `show(c)` reads the list; optional questions stay out of k of N; Copy drops `nocopy` answers.
 - `hideIf` hides while a named id is live, and every named id exists. The unlock test also counts a changed base-list
   row, on either profile. The quiz-reads test runs with `her` false and true.
+
+### H10. As built (round 6 merge notes)
+- **HR:** A-section helpers above `HER_RULES`: `ruleAny`, `yes`, `wearDressed`, `wearUniform`, `cruiseFormals`,
+  `herOccasion`, `cocktailDresses`, `dressyShoes`, `inHeels`, `contactsOn`, `makeupOn`, `periodOn`, `pumping`. `H_TODO`
+  stays defined for the shape test; no row uses it. Decisions: casual or uniform workwear also drops the work blazer and
+  dressy shoes unless something dressy is planned or there is a Business night, and presenting keeps the blazer; a
+  cruise's cocktail dresses replace the dress or dressy outfit; foldable flats and heel grips only while dressy shoes
+  count; heat protectant goes with any heat tool (even when the dryer stays home on a hotel stay); leave-in also on any
+  beach or cruise answer; casual bottoms are 2 on five or more leisure days (plus jeans).
+- **HC:** an entry that reads a `me_` answer also needs a trip-level gate (a flight, nights, a dressy night, the place),
+  so About-you answers never put it on every trip. Entries read answers through `qIs` only (never `dressyPlanned`).
+  Her-only entries read `c.her`; generic ones (either profile): sewing-kit, water-shoes-or-boots, shoe-bag,
+  packing-cubes, deodorant-wipes, heating-patch, shower-shoes, luggage-tracker, door-stop-alarm, personal-alarm,
+  lanyard-clip. `backup-bottoms` never names its reason.
+- **BC:** `f_beachDays`, `f_portDays` and `f_seaCount(c, beach, cruise)` (the larger of the beach-day and cruise-night
+  counts). Swimsuits: at most 3 (`ceil(days / 2) + 1`, or `ceil(nights / 3) + 1` on a cruise). Reef-safe sunscreen, once
+  added, hides plain sunscreen (`hideIf: ['r-reef-safe-sunscreen']`). Power strip and travel steamer are hidden on a
+  cruise (cabin power strip instead); wrinkle spray shows on a cruise.
+- **AY:** `SCREENS.aboutYou` with `ay_ui`, the `ay*` actions and `ACTIONS.qProfile`; `q_stepHtml` and `q_toggle` are shared
+  with the trip quiz. About you resumes at the first unanswered question after a reload.
+- **Coordinator at merge:** weather alone adds no new generic entry: sun hat and sunglasses follow a beach, cruise or
+  water day; the UV shirt needs a sunny trip with the sunburn answer, a beach or water activity, or a beach or cruise
+  with UV 8 or more; shoe bags follow a hike or golf; deodorant wipes follow transit or a city or theme-park trip. With
+  nothing answered, his suggestions differ from round 5 only by packing cubes on long trips; his built list is unchanged
+  across the 2,304-trip snapshot.

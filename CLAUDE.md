@@ -75,7 +75,9 @@ and `quizCardHtml(trip)` (A renders it on the checklist under D's weather card).
   `{ her, me }`; `buildList`, `f_ctx` and `q_base` read it, never a rule. A rule's `c` has `her` and `q` (About-you
   answers plus `q_answers(trip)`); read answers only with `ruleIs(c, key, opt)`. A `HER_RULES` id is shared with `RULES`
   only for the same item with the same name. An answer may add a row to her list without a tap (SPEC H3). With no
-  profile or him, every list must stay exactly as it was.
+  profile or him, every list must stay exactly as it was. Her rows count through small helpers just above `HER_RULES`
+  (`wearDressed`, `cruiseFormals`, `cocktailDresses`, `dressyShoes`, …; SPEC H10); `dressyPlanned(c)` is the one
+  "something dressy" rule that the questions and the rows share.
 - Trip purpose (`TRIP_TYPES`: work "Business", leisure, both; Amendment 5), asked first on the new-trip screen.
   `hasWork(a)` is true for Business and Both. On Leisure trips the work-days question is hidden and `c.work` is false,
   which leaves out work-shirts, computer, mouse, charger, headset and business-cards. `workDays` is kept. Saved
@@ -172,6 +174,8 @@ and `quizCardHtml(trip)` (A renders it on the checklist under D's weather card).
   `me`. A `show(c)` reads answers only, never the built list. `sea` (beach, cruise, both, no) is asked on every trip; its
   follow-ups are beachdays, beachsetup, beachact, portdays, excursions, cabin, formal, embark. Her trip questions:
   workwear, occasion, heels, underlayers, period. Hooks: `q_settingsHtml()` (Settings) and `q_homeHtml()` (home).
+- About you (chat AY): `SCREENS.aboutYou` with `ay_ui`, the `ay*` actions, `ACTIONS.qProfile`; `q_stepHtml` and
+  `q_toggle` are shared with the trip quiz. It resumes at the first unanswered question after a reload.
 - Results come from F's `f_quizMatches(trip)` and are added with `f_addMany(trip, keys)` (this trip only).
 - Screen-only state is `q_ui` (`{ tripId, step, ticks }`; ticks store the unticked rows). Actions: `qStart`, `qPick`,
   `qSkip`, `qBack`, `qTick`, `qAdd`, `qDone` (the top bar's "List"). Continue starts at the first unanswered visible
@@ -203,7 +207,9 @@ and `quizCardHtml(trip)` (A renders it on the checklist under D's weather card).
 - Amendment 6: `c.her`; About-you answers are in `c.q` (list their `me_` keys in `quiz`). `hideIf: [ids]` hides an
   entry while a named base-list id or `'r-' + key` is live; use it rather than relying on a matching name. Beach and
   cruise read `sea` through `f_beach`, `f_cruise`, `f_sea`; `f_formalNights`. No `why` states a cruise line's or a
-  place's rule as fact ("check your line").
+  place's rule as fact ("check your line"). An entry that reads a `me_` answer also needs a trip-level gate, and
+  weather alone adds no new generic entry (SPEC H10). Beach and cruise counts: `f_beachDays`, `f_portDays`,
+  `f_seaCount`. 226 entries after round 6.
 
 ## Tests
 Shared helpers at the top of `tests/run.js`; in-page helpers `__reset()`, `__trip(partialAnswers, extra)` and
@@ -211,4 +217,6 @@ Shared helpers at the top of `tests/run.js`; in-page helpers `__reset()`, `__tri
 Sections `// ==== A tests ====`, `// ==== B tests ====`, `// ==== C tests ====`, `// ==== D tests ====`, `// ==== Q tests ====` (after F),
 `// ==== F tests ====`; prefix constants `a_` / `b_` / `c_` / `d_` / `f_`. Amendment 2's tests sit at the end of A's
 section. The golden test now also expects `headset` and the six toiletry-kit rules beyond the screenshot.
+Amendment 6 sub-blocks: seams (end of A and of Q), her rules `h_` (end of A), her catalog `hc_` and beach and cruise
+`bc_` (marked blocks in F), About you `ay_` (end of Q). Her golden trip is `h_`'s first test.
 Check layout changes with Playwright screenshots at 390×844; don't commit screenshots.

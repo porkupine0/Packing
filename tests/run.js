@@ -474,6 +474,143 @@ test('add item: Just this trip vs Every trip', async ({ page }) => {
 //
 //
 // ==== B tests ====
+const b_PLACE = { name: 'Denver', region: 'Colorado', country: 'US', lat: 39.74, lon: -104.99 };
+const b_FORECAST = { fetchedAt: 1, days: [{ date: '2027-02-01', hi: 40, lo: 20, pop: 10 }], suggests: ['cold'], declined: [] };
+
+test('copy keeps answers, overlay and place; drops dates, ticks, notes and forecast', async ({ page }) => {
+  const r = await page.evaluate(([cal, place, fc]) => {
+    __today('2027-03-01');
+    const src = __trip(Object.assign({}, cal, { bags: ['checked', 'backpack'], weather: ['cold'] }), {
+      name: 'Denver', place, forecast: fc,
+      overlay: { counts: { socks: 9 }, removed: ['hat'], bags: { mouse: 'checked' },
+        extras: [{ id: 'x-1', name: 'Razor', bag: 'checked', count: 1 }] },
+      packed: { socks: 9 }, notes: { forgot: [{ id: 'f1', text: 'Cable', bag: 'backpack', handled: false }],
+        unneeded: [], doneAt: 5 } });
+    copyTrip(src.id);
+    const d = state.draft, onScreen = state.view.name;
+    const out = { onScreen, name: d.name, start: d.start, end: d.end, answers: d.answers, overlay: d.overlay,
+      place: d.place, forecast: d.forecast, from: d.copiedFrom === src.id };
+    commitDraft();
+    const t = state.trips[0];
+    out.trip = { packed: t.packed, repacked: t.repacked, notes: t.notes, forecast: t.forecast, copiedFrom: t.copiedFrom === src.id };
+    return out;
+  }, [CALIBRATION, b_PLACE, b_FORECAST]);
+  eq(r.onScreen, 'newTrip');
+  eq(r.name, 'Denver');
+  assert(r.start !== '2027-01-30' && r.end !== '2027-02-02', 'source dates are not carried: ' + r.start);
+  eq(r.start, '2027-03-01', 'A prefills from today');
+  eq(r.end, '2027-03-04');
+  eq(r.answers.bags, ['checked', 'backpack']);
+  eq(r.answers.weather, ['cold']);
+  eq(r.answers.workoutsThere, 3);
+  eq(r.overlay.counts, { socks: 9 });
+  eq(r.overlay.removed, ['hat']);
+  eq(r.overlay.bags, { mouse: 'checked' });
+  eq(r.overlay.extras.map(x => x.name), ['Razor']);
+  eq(r.place, b_PLACE);
+  eq(r.forecast, null);
+  eq(r.from, true);
+  eq(r.trip, { packed: {}, repacked: {}, notes: { forgot: [], unneeded: [], doneAt: null }, forecast: null,
+    copiedFrom: true });
+});
+
+test('copy from the ⋯ menu opens the new-trip screen', async ({ page }) => {
+  await page.evaluate(cal => { __today('2027-03-01'); __trip(cal); go('home'); }, CALIBRATION);
+  await page.locator('[data-act="tripMenu"]').click();
+  await page.locator('.tc-menu [data-act="copyTrip"]').click();
+  eq(await page.evaluate(() => [state.view.name, state.draft.copiedFrom !== null]), ['newTrip', true]);
+});
+
+test('delete asks first', async ({ page }) => {
+  await page.evaluate(cal => { __trip(cal); go('home'); }, CALIBRATION);
+  await page.locator('[data-act="tripMenu"]').click();
+  await page.locator('[data-act="deleteAsk"]').click();
+  await page.locator('[data-act="deleteCancel"]').click();
+  eq(await page.evaluate(() => state.trips.length), 1);
+  await page.locator('[data-act="tripMenu"]').click();
+  await page.locator('[data-act="deleteAsk"]').click();
+  await page.locator('[data-act="deleteGo"]').click();
+  eq(await page.evaluate(() => state.trips.length), 0);
+});
+
+test('trips list: upcoming and past sort correctly across a month boundary', async ({ page }) => {
+  await page.evaluate(() => {
+    __today('2027-02-01');
+    const mk = (name, start, end) => __trip({ start, end, workDays: 1, workoutsThere: 0 }, { name });
+    mk('Past-Jan', '2027-01-25', '2027-01-28');
+    mk('Past-Dec', '2026-12-29', '2027-01-02');
+    mk('Now', '2027-01-30', '2027-02-02');
+    mk('Next-Mar', '2027-03-02', '2027-03-05');
+    mk('Next-Feb', '2027-02-27', '2027-03-01');
+    go('home');
+  });
+  const names = sel => page.locator(sel + ' .tc-title').allTextContents();
+  const sections = await page.evaluate(() => {
+    const out = {}; let cur = null;
+    document.querySelectorAll('.sec-h, .trip-card').forEach(el => {
+      if (el.classList.contains('sec-h')) { cur = el.textContent; out[cur] = []; }
+      else out[cur].push(el.querySelector('.tc-title').textContent);
+    });
+    return out;
+  });
+  eq(sections, { 'Coming up and now': ['Nownow', 'Next-Feb', 'Next-Mar'], Past: ['Past-Jan', 'Past-Dec'] });
+});
+
+test('trip that ends today is still coming up; ends yesterday is past', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    __today('2027-03-01');
+    const a = __trip({ start: '2027-02-26', end: '2027-03-01' }), b = __trip({ start: '2027-02-25', end: '2027-02-28' });
+    return [b_isPast(a), b_isPast(b)];
+  });
+  eq(r, [false, true]);
+});
+
+test('repack skips consumables and has its own ticks', async ({ page }) => {
+  const r = await page.evaluate(cal => {
+    const t = __trip(cal, { packed: { socks: 6 } });
+    const all = buildList(t).groups.flatMap(g => g.items), rg = b_repackGroups(t).flatMap(g => g.items);
+    const before = b_repackProgress(t);
+    go('repack', t.id);
+    return { hasSnacks: all.some(i => i.id === 'snacks'), repackSnacks: rg.some(i => i.id === 'snacks'),
+      diff: all.length - rg.length, before };
+  }, CALIBRATION);
+  eq([r.hasSnacks, r.repackSnacks, r.diff], [true, false, 1]);
+  eq(r.before.done, 0, 'packing ticks do not count as repacked');
+  await page.locator('[data-act="repackTick"][data-id="socks"]').click();
+  await page.locator('[data-act="repackTick"][data-id="toiletries"]').click();
+  const s = await page.evaluate(() => { const t = state.trips[0]; return [t.packed, t.repacked, b_repackProgress(t)]; });
+  eq(s[0], { socks: 6 }, 'packing ticks untouched');
+  eq(s[1], { socks: 6, toiletries: 1 });
+  eq(s[2].done, 2);
+  await page.locator('[data-act="repackTick"][data-id="socks"]').click();
+  eq(await page.evaluate(() => [state.trips[0].packed, state.trips[0].repacked]), [{ socks: 6 }, { toiletries: 1 }]);
+  assert((await textOf(page, '.bar-label')).includes('repacked'));
+});
+
+test('repack: last things go in their own group; groups follow the trip bags', async ({ page }) => {
+  const r = await page.evaluate(cal => {
+    const g = a => b_repackGroups(__trip(Object.assign({}, cal, a))).map(x => [x.key, x.title]);
+    return [g({}), g({ bags: ['checked', 'carryon', 'backpack'] }), g({ bags: ['backpack'] }),
+      g({ bags: ['checked', 'backpack'] })];
+  }, CALIBRATION);
+  const L = 'Last things before you leave the room';
+  eq(r[0], [['carryon', 'Carry-on'], ['backpack', 'Backpack'], ['last', L]]);
+  eq(r[1], [['checked', 'Checked suitcase'], ['backpack', 'Backpack'], ['last', L]], 'empty carry-on is left out');
+  eq(r[2], [['backpack', 'Backpack'], ['last', L]]);
+  eq(r[3], [['checked', 'Checked suitcase'], ['backpack', 'Backpack'], ['last', L]]);
+  const items = await page.evaluate(cal => b_repackGroups(__trip(Object.assign({}, cal, { bags: ['backpack'] })))
+    .map(g => [g.key, g.items.map(i => i.id)]), CALIBRATION);
+  assert(items[0][1].includes('socks') && !items[0][1].includes('toiletries'), 'clothes ride in the backpack');
+  eq(items[1][1], ['toiletries', 'ipad', 'charging-station', 'airpods']);
+});
+
+test('checklist has a Repack button that opens the repack screen', async ({ page }) => {
+  await page.evaluate(cal => __trip(cal), CALIBRATION);
+  await page.locator('[data-act="openRepack"]').click();
+  eq(await page.evaluate(() => state.view.name), 'repack');
+  await page.locator('.back').click();
+  eq(await page.evaluate(() => state.view.name), 'trip');
+});
 //
 //
 //

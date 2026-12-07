@@ -207,6 +207,23 @@ svg { display: block; }
 /*  */
 /*  */
 /* ==== B: trips styles ==== */
+.sec-h { margin: 22px 2px 8px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+  font-weight: 600; }
+.trip-card { position: relative; margin-bottom: 10px; padding: 0; }
+.tc-main { display: block; width: 100%; padding: 14px 56px 14px 16px; min-height: 56px; }
+.tc-title { display: block; font-size: 18px; font-weight: 650; }
+.tc-now { margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--accent-ink); background: var(--accent);
+  border-radius: 99px; padding: 1px 8px; vertical-align: 2px; }
+.tc-dates { display: block; font-size: 14px; margin-top: 2px; }
+.tc-main .bar { display: block; margin-top: 10px; }
+.tc-main .bar-label { display: block; }
+.tc-more { position: absolute; top: 4px; right: 4px; width: 48px; height: 48px; font-size: 24px; color: var(--muted);
+  border-radius: 12px; text-align: center; }
+.tc-menu { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
+.tc-menu .btn { flex: 1; }
+.tc-menu.confirm { flex-wrap: wrap; }
+.tc-menu.confirm span { flex-basis: 100%; font-size: 14px; color: var(--warn); }
+.repack-btn { width: 100%; margin-bottom: 4px; }
 /*  */
 /*  */
 /*  */
@@ -1175,23 +1192,119 @@ window.__trip = (partialAnswers, extra) => {
 //
 //
 // ==== B: trips ====
-// Stubs that B (Trips) replaces: the home screen, trip actions on the checklist and copying a trip.
+// B (Trips): the trips list, copying a trip and the repack pass.
+let b_menu = null, b_confirm = null;   // which card's ⋯ menu is open, and which card is asking to delete
+// "Coming up and now": the trip hasn't finished (return date today or later). Dates compare by parts, not as strings.
+function b_isPast(t) { return isDate(t.end) && daysBetween(todayStr(), t.end) < 0; }
+// dates compare by parts: soonest first for upcoming, most recent first for past
+const b_gap = (a, b) => isDate(a.start) && isDate(b.start) ? daysBetween(a.start, b.start) : 0;
+function b_split() {
+  return { upcoming: state.trips.filter(t => !b_isPast(t)).sort((a, b) => b_gap(b, a)),
+    past: state.trips.filter(b_isPast).sort(b_gap) };
+}
+function b_cardHtml(t) {
+  const p = tripProgress(t), open = b_menu === t.id, ask = b_confirm === t.id;
+  const live = !b_isPast(t) && isDate(t.start) && daysBetween(todayStr(), t.start) <= 0;
+  let h = '<div class="trip-card card" data-trip="' + esc(t.id) + '">' +
+    '<button class="tc-main" data-act="openTrip" data-id="' + esc(t.id) + '">' +
+    '<span class="tc-title">' + esc(tripTitle(t)) + (live ? '<span class="tc-now">now</span>' : '') + '</span>' +
+    '<span class="muted tc-dates">' + esc(fmtRange(t.start, t.end)) + '</span>' + progressBar(p) +
+    '<span class="bar-label">' + p.done + ' of ' + p.total + ' packed</span></button>' +
+    '<button class="tc-more" data-act="tripMenu" data-id="' + esc(t.id) + '" aria-expanded="' + open +
+    '" aria-label="More for ' + esc(tripTitle(t)) + '">⋯</button>';
+  if (open && !ask) {
+    h += '<div class="tc-menu"><button class="btn" data-act="copyTrip" data-id="' + esc(t.id) + '">Copy</button>' +
+      '<button class="btn ghost danger" data-act="deleteAsk" data-id="' + esc(t.id) + '">Delete</button></div>';
+  }
+  if (ask) {
+    h += '<div class="tc-menu confirm"><span>Delete this trip and its ticks?</span>' +
+      '<button class="btn" data-act="deleteCancel">Keep</button>' +
+      '<button class="btn danger" data-act="deleteGo" data-id="' + esc(t.id) + '">Delete</button></div>';
+  }
+  return h + '</div>';
+}
 SCREENS.home = function () {
-  const t = state.trips[0];
+  const s = b_split();
   let h = topbar('Pack List', '', gearBtn()) + '<main class="wrap">';
-  if (t) {
-    const p = tripProgress(t);
-    h += '<button class="card home-card" data-act="openTrip" data-id="' + esc(t.id) + '">' +
-      '<div class="title">' + esc(tripTitle(t)) + '</div>' +
-      '<div class="muted">' + esc(fmtRange(t.start, t.end)) + '</div>' +
-      progressBar(p) + '<div class="bar-label">' + p.done + ' of ' + p.total + ' packed</div></button>';
-  } else {
+  h += '<button class="btn primary big" data-act="newTrip">New trip</button>';
+  if (!state.trips.length) {
     h += '<div class="empty"><b>Ready for a trip?</b>Answer a few questions and get your packing list.</div>';
   }
-  return h + '<button class="btn primary big" data-act="newTrip">New trip</button></main>';
+  if (s.upcoming.length) h += '<h2 class="sec-h">Coming up and now</h2>' + s.upcoming.map(b_cardHtml).join('');
+  if (s.past.length) h += '<h2 class="sec-h">Past</h2>' + s.past.map(b_cardHtml).join('');
+  return h + '</main>';
 };
-function tripActionsB(trip) { return ''; }
-function copyTrip(id) {}
+ACTIONS.tripMenu = el => {
+  b_menu = b_menu === el.dataset.id ? null : el.dataset.id; b_confirm = null; render();
+};
+ACTIONS.deleteAsk = el => { b_confirm = el.dataset.id; render(); };
+ACTIONS.deleteCancel = () => { b_confirm = null; b_menu = null; render(); };
+ACTIONS.deleteGo = el => {
+  state.trips = state.trips.filter(t => t.id !== el.dataset.id);
+  b_menu = b_confirm = null;
+  update();
+};
+function tripActionsB(trip) {
+  return '<button class="btn repack-btn" data-act="openRepack" data-id="' + esc(trip.id) + '">' +
+    'Repack before checkout</button>';
+}
+ACTIONS.openRepack = el => go('repack', el.dataset.id);
+// Copy: answers (with bags), overlay (counts, removed, extras, bags) and place carry over. Dates, ticks, notes and
+// forecast don't; A's draft prefills new dates.
+function copyTrip(id) {
+  const t = findTrip(id);
+  if (!t) return;
+  b_menu = b_confirm = null;
+  openNewTrip({ name: t.name, answers: clone(t.answers), overlay: clone(t.overlay), copiedFrom: t.id,
+    place: clone(t.place) });
+}
+// Repack: the built list again, with its own ticks in trip.repacked. Consumables are skipped, `last` items go to the
+// end under their own heading, and the bag groups are the ones this trip takes (empty ones are left out).
+const B_LAST_TITLE = 'Last things before you leave the room';
+function b_repackGroups(trip) {
+  const groups = [];
+  buildList(trip).groups.forEach(g => {
+    const items = g.items.filter(it => !it.consumable);
+    if (items.length) groups.push({ key: g.key, title: g.key === 'last' ? B_LAST_TITLE : g.title, items });
+  });
+  // the last-things group goes at the end: it is the final sweep of the room
+  return groups.filter(g => g.key !== 'last').concat(groups.filter(g => g.key === 'last'));
+}
+function b_repackProgress(trip) {
+  const items = b_repackGroups(trip).reduce((all, g) => all.concat(g.items), []);
+  return { done: items.filter(it => isPacked(trip.repacked, it)).length, total: items.length };
+}
+SCREENS.repack = function () {
+  const trip = curTrip();
+  if (!trip) return SCREENS.home();
+  const groups = b_repackGroups(trip), p = b_repackProgress(trip);
+  let h = topbar('Repack', backBtn('openTrip', tripTitle(trip), trip.id), gearBtn()) + '<main class="wrap">' +
+    '<section class="trip-head"><div class="when"><b>' + esc(tripTitle(trip)) + '</b></div>' +
+    '<div class="sum">Everything back in the bags. Snacks and other consumables are skipped.</div>' +
+    progressBar(p) + '<div class="bar-label"><b>' + p.done + '</b> of <b>' + p.total + '</b> repacked</div></section>';
+  groups.forEach(g => {
+    const left = g.items.filter(it => !isPacked(trip.repacked, it)).length;
+    h += '<section class="group ' + g.key + '" data-group="' + g.key + '"><h2><span>' + esc(g.title) + '</span>' +
+      '<span class="left' + (left ? '' : ' all') + '">' + (left ? left + ' left' : 'all packed') + '</span></h2>' +
+      '<ul class="rows">' + g.items.map(it => {
+        const done = isPacked(trip.repacked, it);
+        const name = (it.multi || it.count > 1 ? '<span class="n">' + it.count + '</span> ' : '') + esc(it.name);
+        return '<li class="row' + (done ? ' done' : '') + '" data-item="' + esc(it.id) + '">' +
+          '<button class="tick" data-act="repackTick" data-id="' + esc(it.id) + '" aria-pressed="' + done + '">' +
+          '<span class="check">' + (done ? ICONS.check : '') + '</span><span class="name">' + name + '</span>' +
+          (g.key === 'last' ? '<span class="tag">' + BAGS_SHORT[it.bag] + '</span>' : '') + '</button></li>';
+      }).join('') + '</ul></section>';
+  });
+  if (!groups.length) h += '<div class="empty"><b>Nothing to repack</b></div>';
+  return h + '</main>';
+};
+ACTIONS.repackTick = el => {
+  const trip = curTrip(), id = el.dataset.id;
+  const it = b_repackGroups(trip).reduce((all, g) => all.concat(g.items), []).find(x => x.id === id);
+  if (!it) return;
+  if (isPacked(trip.repacked, it)) delete trip.repacked[id]; else trip.repacked[id] = it.count;
+  update();
+};
 //
 //
 //

@@ -1900,8 +1900,8 @@ test('catalog: quiz lists exactly the questions each when reads, and every optio
   eq(r.filter(x => x.badOpts.length).map(x => [x.key, x.badOpts]), [], 'every option read exists in QUIZ');
 });
 
-// Amendment 5's new questions that the catalog doesn't read yet; F3 empties this list
-const f_PENDING = ['kind', 'skigear', 'golf', 'home'];
+// questions the catalog doesn't read yet (F3 emptied it)
+const f_PENDING = [];
 test('catalog: every quiz question unlocks at least one entry for some answer', async ({ page }) => {
   const r = await page.evaluate(f_PENDING => {
     const t = __trip({ start: '2027-03-02', end: '2027-03-05', workoutsThere: 1 }), base = f_ctx(t, buildList(t));
@@ -1953,8 +1953,8 @@ test('catalog: nothing known keeps it short; no quiz-gated entry shows without a
     const tripGated = ['passport', 'pen', 'water-bottle', 'car-charger', 'phone-mount', 'neck-pillow', 'gum', 'stain-pen'];
     const quizGated = SUGGESTIONS.filter(s => s.quiz && !tripGated.includes(s.key)).map(s => s.key);
     const out = {};
-    [['work', cal], ['personal', Object.assign({}, cal, { tripType: 'leisure', transport: 'fly' })],
-      ['vacation', Object.assign({}, cal, { tripType: 'leisure', transport: 'fly', bags: ['checked', 'backpack'] })]]
+    [['work', cal], ['leisure', Object.assign({}, cal, { tripType: 'leisure', transport: 'fly' })],
+      ['both', Object.assign({}, cal, { tripType: 'both', transport: 'fly', bags: ['checked', 'backpack'] })]]
       .forEach(([k, a]) => {
         const t = __trip(a), keys = f_list(t, buildList(t)).map(s => s.key);
         out[k] = { n: keys.length, gated: keys.filter(x => quizGated.includes(x)), keys };
@@ -1962,8 +1962,9 @@ test('catalog: nothing known keeps it short; no quiz-gated entry shows without a
     return out;
   }, CALIBRATION);
   assert(r.work.n <= 25, 'calibration trip shows ' + r.work.n + ': ' + r.work.keys.join(', '));
-  assert(r.personal.n <= 25 && r.vacation.n <= 25, JSON.stringify([r.personal.n, r.vacation.n]));
-  eq([r.work.gated, r.personal.gated, r.vacation.gated], [[], [], []]);
+  assert(r.leisure.n <= 25 && r.both.n <= 25, JSON.stringify([r.leisure.n, r.both.n]));
+  assert(r.both.n >= r.leisure.n && r.both.n >= r.work.n, 'Both is the widest: ' + [r.work.n, r.leisure.n, r.both.n]);
+  eq([r.work.gated, r.leisure.gated, r.both.gated], [[], [], []]);
 });
 
 test('catalog: a leisure trip shows no work-only entry, even with a saved work answer', async ({ page }) => {
@@ -2076,6 +2077,121 @@ test('catalog: scaled counts show on the row, are saved for this trip, and every
   eq(await page.evaluate(id => [state.standing.add.map(x => [x.id, x.count]), findTrip(id).standing.add.map(x => x.count),
     listItems(buildList(findTrip(id))).find(i => i.id === 'r-ski-socks').count], every), [[['r-ski-socks', 1]], [1], 3],
     'every trip saves 1; this trip packs 3');
+});
+// ---- F3 (Amendment 5 G4): snow gear in six groups, per-option unlocks, counts
+// keys for a trip with these answers and quiz answers, with the computed counts
+const f_snowKeys = (page, ans, quiz) => page.evaluate(([a, q]) => {
+  const t = __trip(a, { quiz: q }), list = buildList(t), c = f_ctx(t, list);
+  return Object.fromEntries(f_list(t, list).map(s => [s.key, f_count(s, c)]));
+}, [Object.assign({}, f_BASE, ans), quiz]);
+const f_GROUPS = {
+  perDay: ['ski-socks', 'hand-warmers', 'toe-warmers', 'ski-snacks'],
+  once: ['thermal-layer', 'mid-layer', 'ski-jacket', 'snow-pants', 'ski-gloves', 'scarf', 'ski-goggles', 'lift-pass',
+    'snow-boots', 'lip-balm', 'sunscreen', 'warm-hat'],
+  ownBoots: ['boot-bag'], ownGear: ['skis-board', 'ski-wax', 'ski-lock'], skisOwn: ['ski-poles', 'ski-straps'],
+  board: ['wrist-guards', 'impact-shorts'], drive: ['ice-scraper', 'traction'], driveOnly: ['winter-car-kit'],
+  flyGear: ['padded-ski-bag'], flyBoots: ['boots-carry-on'],
+};
+const f_has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const f_hasAll = (k, keys, msg) => keys.forEach(x => assert(f_has(k, x), msg + ': missing ' + x));
+const f_hasNone = (k, keys, msg) => keys.forEach(x => assert(!f_has(k, x), msg + ': unexpected ' + x));
+
+test('catalog snow: per-day counts follow skidays and the unanswered guess; layers stay few', async ({ page }) => {
+  for (const d of ['1', '2', '3', '4', '5']) {
+    const k = await f_snowKeys(page, {}, { snow: 'ski', skidays: d });
+    for (const x of f_GROUPS.perDay) eq(k[x], +d, x + ' for ' + d + ' days');
+    eq(k['thermal-layer'], +d >= 4 ? 2 : 1, 'base layers for ' + d + ' days');
+    for (const x of ['mid-layer', 'ski-jacket', 'snow-pants', 'ski-goggles', 'helmet']) eq(k[x], 1, x);
+  }
+  const guess = await f_snowKeys(page, { end: '2027-03-06' }, { snow: 'board' });   // 4 nights, days unanswered
+  for (const x of f_GROUPS.perDay) eq(guess[x], 4, 'guess: ' + x);
+  const play = await f_snowKeys(page, {}, { outdoors: ['snow'] });
+  eq(play['hand-warmers'], 2, 'snow play: a couple of pairs');
+  f_hasNone(play, ['ski-socks', 'toe-warmers', 'lift-pass', 'ski-goggles', 'helmet', 'ski-jacket'], 'snow play is not skiing');
+  f_hasAll(play, ['snow-pants', 'ski-gloves', 'snow-boots', 'warm-hat'], 'snow play');
+  const none = await f_snowKeys(page, {}, { snow: 'no' });
+  f_hasNone(none, [].concat(...Object.values(f_GROUPS)), 'not skiing');
+});
+
+test('catalog snow: once per trip, own gear, helmet, snowboard only', async ({ page }) => {
+  const rent = await f_snowKeys(page, {}, { snow: 'ski', skigear: 'rent' });
+  f_hasAll(rent, f_GROUPS.once.concat(['helmet', 'ski-rental']), 'renting');
+  f_hasNone(rent, f_GROUPS.ownBoots.concat(f_GROUPS.ownGear, f_GROUPS.skisOwn, ['ski-boots', 'boot-dryer']), 'renting');
+  const all = await f_snowKeys(page, {}, { snow: 'ski', skigear: 'all' });
+  assert(!f_has(all, 'helmet') && f_has(all, 'ski-rental'), 'no helmet when renting everything');
+  assert(f_has(await f_snowKeys(page, {}, { snow: 'ski' }), 'helmet'), 'helmet with gear unanswered');
+  const boots = await f_snowKeys(page, {}, { snow: 'ski', skigear: 'boots', skidays: '3' });
+  f_hasAll(boots, f_GROUPS.ownBoots.concat(['ski-boots', 'boot-dryer', 'ski-rental']), 'own boots');
+  f_hasNone(boots, f_GROUPS.ownGear.concat(f_GROUPS.skisOwn), 'own boots, rented skis');
+  assert(!f_has(await f_snowKeys(page, {}, { snow: 'ski', skigear: 'boots', skidays: '2' }), 'boot-dryer'), 'dryer: 3+ days');
+  const own = await f_snowKeys(page, {}, { snow: 'ski', skigear: 'own' });
+  f_hasAll(own, f_GROUPS.ownBoots.concat(f_GROUPS.ownGear, f_GROUPS.skisOwn, ['helmet']), 'own skis');
+  f_hasNone(own, f_GROUPS.board.concat(['snowboard-tool', 'ski-rental']), 'skiing only');
+  const board = await f_snowKeys(page, {}, { snow: 'board', skigear: 'own' });
+  f_hasAll(board, f_GROUPS.board.concat(['snowboard-tool', 'skis-board']), 'snowboarding');
+  f_hasNone(board, f_GROUPS.skisOwn, 'no poles or ski straps for a board');
+  const both = await f_snowKeys(page, {}, { snow: 'both', skigear: 'own' });
+  f_hasAll(both, f_GROUPS.board.concat(f_GROUPS.skisOwn), 'both');
+  assert(!f_has(await f_snowKeys(page, {}, { snow: 'board', skigear: 'rent' }), 'snowboard-tool'), 'tool: own board');
+});
+
+test('catalog snow: driving to the mountain and flying with own gear', async ({ page }) => {
+  const drive = await f_snowKeys(page, { transport: 'drive' }, { snow: 'ski', skigear: 'own' });
+  f_hasAll(drive, f_GROUPS.drive.concat(f_GROUPS.driveOnly, ['ski-boots']), 'driving');
+  f_hasNone(drive, f_GROUPS.flyGear.concat(f_GROUPS.flyBoots, ['ski-rack']), 'driving');
+  const flyRide = await f_snowKeys(page, { transport: 'fly' }, { snow: 'ski', skigear: 'own', around: 'rideshare' });
+  f_hasAll(flyRide, f_GROUPS.flyGear.concat(f_GROUPS.flyBoots), 'flying with own gear');
+  f_hasNone(flyRide, f_GROUPS.drive.concat(f_GROUPS.driveOnly, ['ski-boots', 'ski-rack']), 'flying, no car');
+  const flyCar = await f_snowKeys(page, { transport: 'fly' }, { snow: 'board', skigear: 'own', around: 'rental' });
+  f_hasAll(flyCar, f_GROUPS.drive.concat(['ski-rack']), 'flying with a rental');
+  f_hasNone(flyCar, f_GROUPS.driveOnly, 'no shovel on a plane');
+  const flyBoots = await f_snowKeys(page, { transport: 'fly' }, { snow: 'ski', skigear: 'boots' });
+  f_hasAll(flyBoots, f_GROUPS.flyBoots, 'boots fly in the cabin');
+  f_hasNone(flyBoots, f_GROUPS.flyGear.concat(['ski-rack']), 'no ski bag with rented skis');
+  const flyRent = await f_snowKeys(page, { transport: 'fly' }, { snow: 'ski', skigear: 'rent', around: 'rental' });
+  f_hasNone(flyRent, f_GROUPS.flyGear.concat(f_GROUPS.flyBoots), 'renting: nothing to fly');
+  assert(f_has(flyRent, 'traction'), 'a rental still drives to the mountain');
+  const noSki = await f_snowKeys(page, { transport: 'drive' }, { snow: 'no' });
+  f_hasNone(noSki, ['traction', 'winter-car-kit', 'ice-scraper'], 'not skiing, not cold');
+  assert(await page.evaluate(() => SUGGESTIONS.find(s => s.key === 'boots-carry-on').order[0] === 'carryon'),
+    'boots prefer the carry-on');
+});
+
+// each option the brief names unlocks an entry (or changes a count) against the same trip without it
+test('catalog: every new option unlocks something on its own', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const cases = [['health', 'motion'], ['vacation', 'parks', { kind: ['vacation'] }], ['outdoors', 'snow'],
+      ['golf', 'own', { outdoors: ['golf'] }], ['golf', 'rent', { outdoors: ['golf'] }], ['home', 'gifts'],
+      ['home', 'bottles'], ['kind', 'visit'], ['kind', 'vacation'], ['kind', 'event'], ['pool', 'yes']];
+    return cases.filter(([key, o, pre]) => {
+      const x = QUIZ.find(y => y.key === key), found = [];
+      for (const tripType of Object.keys(TRIP_TYPES)) for (const transport of ['fly', 'drive']) {
+        const mk = q => { const t = __trip({ start: '2027-03-02', end: '2027-03-05', tripType, transport }, { quiz: q });
+          const l = buildList(t), c = f_ctx(t, l); return Object.fromEntries(f_list(t, l).map(s => [s.key, f_count(s, c)])); };
+        const without = mk(Object.assign({}, pre)), with_ = mk(Object.assign({}, pre, { [key]: x.kind === 'one' ? o : [o] }));
+        Object.keys(with_).forEach(k => { if (without[k] !== with_[k]) found.push(k); });
+      }
+      return !found.length;
+    }).map(([k, o]) => k + ':' + o);
+  });
+  eq(r, [], 'options that unlock nothing');
+});
+
+test('catalog: every count(c) is 1 to 30 for every skidays answer', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const bad = [];
+    for (const days of [undefined, '1', '2', '3', '4', '5']) for (const snow of ['ski', 'board', 'both', 'no'])
+      for (const end of ['2027-03-03', '2027-03-05', '2027-03-12']) {
+        const q = Object.assign({ snow, outdoors: ['snow'], skigear: 'own' }, days ? { skidays: days } : {});
+        const t = __trip({ start: '2027-03-02', end, transport: 'drive' }, { quiz: q }), c = f_ctx(t, buildList(t));
+        SUGGESTIONS.filter(s => s.count).forEach(s => {
+          const n = s.count(c);
+          if (!(Number.isInteger(n) && n >= 1 && n <= 30)) bad.push([s.key, days, snow, end, n].join(' '));
+        });
+      }
+    return bad;
+  });
+  eq(r, []);
 });
 //
 //

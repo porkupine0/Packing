@@ -473,21 +473,41 @@ const dressyPlanned = c => anyNight(c.a, ['bizcasual', 'business']) || ruleIs(c,
   ((ruleIs(c, 'sea', 'cruise') || ruleIs(c, 'sea', 'both')) && !ruleIs(c, 'formal', 'none'));
 const hasWx = (c, w) => c.a.weather.includes(w);
 const H_TODO = () => 0;   // a row whose count the her-rules chat writes (SPEC H3); none may remain at merge
+// her rows that answers unlock (SPEC H3). Unanswered adds nothing; each question's neutral option equals no answer.
+const ruleAny = (c, key, ...opts) => opts.some(o => ruleIs(c, key, o));
+const yes = b => b ? 1 : 0;
+// workwear (Business or Both): casual and uniform need no blazer or dressy shoes for work; uniform tops replace
+// work tops and bottoms. Unanswered and bizcasual are the base list.
+const wearDressed = c => c.work && !ruleAny(c, 'workwear', 'casual', 'uniform');
+const wearUniform = c => c.work && ruleIs(c, 'workwear', 'uniform');
+// a cruise's formal nights: the answer, or unanswered 2 on six nights or more, else 1; none gives 0
+const cruiseFormals = c => !ruleAny(c, 'sea', 'cruise', 'both') || ruleIs(c, 'formal', 'none') ? 0 :
+  ruleIs(c, 'formal', 'two') ? 2 : ruleIs(c, 'formal', 'one') ? 1 : c.nights >= 6 ? 2 : 1;
+const herOccasion = c => ruleAny(c, 'occasion', 'cocktail', 'gown');
+const cocktailDresses = c => Math.max(yes(ruleIs(c, 'occasion', 'cocktail')), cruiseFormals(c));
+// dressy shoes: for work (not casual or uniform) or something dressy, unless heels is none
+const dressyShoes = c => (wearDressed(c) || dressyPlanned(c)) && !ruleIs(c, 'heels', 'none');
+const inHeels = c => dressyShoes(c) && ruleIs(c, 'heels', 'heels');
+const contactsOn = c => ruleAny(c, 'me_vision', 'contacts', 'both');
+const makeupOn = c => ruleAny(c, 'me_makeup', 'light', 'full');
+const periodOn = c => ruleAny(c, 'period', 'likely', 'maybe');
+const pumping = c => ruleIs(c, 'me_nursing', 'pump');
 const HER_RULES = [
   // clothes
   { id: 'work-tops', name: 'Work tops', order: CLOTHES, multi: true,
-    count: c => c.work ? Math.ceil(c.a.workDays * 0.75) : 0 },
+    count: c => c.work && !wearUniform(c) ? Math.ceil(c.a.workDays * 0.75) : 0 },
   { id: 'casual-tops', name: 'Casual tops', order: CLOTHES, multi: true,
     count: c => Math.max(1, Math.ceil(leisureDays(c) * 0.75) + (c.work ? 1 : 0)) },
   { id: 'work-bottoms', name: 'Work pants or skirts', order: CLOTHES, multi: true,
-    count: c => c.work ? Math.min(3, Math.ceil(c.a.workDays / 2)) : 0 },
+    count: c => !c.work || wearUniform(c) ? 0 :
+      Math.min(ruleIs(c, 'workwear', 'casual') ? 1 : 3, Math.ceil(c.a.workDays / 2)) },
   sameRule('jeans'),
   { id: 'casual-bottoms', name: 'Casual bottoms (shorts, skirt or pants)', order: CLOTHES,
-    count: c => leisureDays(c) >= 2 ? 1 : 0 },
-  { id: 'dress-up-outfit', name: 'Dress or dressy outfit', order: CLOTHES,
-    count: c => anyNight(c.a, ['bizcasual', 'business']) ? 1 : 0 },
+    count: c => leisureDays(c) >= 5 ? 2 : leisureDays(c) >= 2 ? 1 : 0 },   // jeans is the first pair
+  { id: 'dress-up-outfit', name: 'Dress or dressy outfit', order: CLOTHES,   // a cocktail dress or gown replaces it
+    count: c => yes(anyNight(c.a, ['bizcasual', 'business']) && !herOccasion(c) && !cocktailDresses(c)) },
   { id: 'blazer', name: 'Blazer or dressy jacket', order: CLOTHES,
-    count: c => c.work || anyNight(c.a, ['business']) ? 1 : 0 },
+    count: c => yes(wearDressed(c) || anyNight(c.a, ['business']) || (c.work && ruleIs(c, 'work', 'present'))) },
   { id: 'light-layer', name: 'Cardigan or light wrap', order: CLOTHES, count: () => 1 },
   { id: 'workout-tops', name: 'Workout tops', order: CLOTHES, multi: true, count: c => c.a.workoutsThere },
   { id: 'workout-bottoms', name: 'Workout bottoms', order: CLOTHES, multi: true, count: c => c.a.workoutsThere },
@@ -498,12 +518,14 @@ const HER_RULES = [
   { id: 'bras', name: 'Bras', order: CLOTHES, multi: true, count: c => Math.min(3, Math.max(1, Math.ceil(c.nights / 2))) },
   { id: 'sleepwear', name: 'Sleepwear', order: CLOTHES, count: () => 1 },
   { id: 'tights', name: 'Tights', order: CLOTHES,
-    count: c => anyNight(c.a, ['business']) || (anyNight(c.a, ['bizcasual']) && hasWx(c, 'cold')) ? 1 : 0 },
-  { id: 'dressy-shoes', name: 'Dressy shoes', order: CLOTHES, count: c => c.work || dressyPlanned(c) ? 1 : 0 },
+    count: c => anyNight(c.a, ['business']) || (anyNight(c.a, ['bizcasual']) && hasWx(c, 'cold')) ||
+      (c.work && ruleIs(c, 'workwear', 'suit')) ? 1 : 0 },
+  { id: 'dressy-shoes', name: 'Dressy shoes', order: CLOTHES, count: c => yes(dressyShoes(c)) },
   { id: 'comfy-shoes', name: 'Comfortable walking shoes', order: CLOTHES, count: () => 1 },
   { id: 'boots', name: 'Boots or warm shoes', order: CLOTHES, count: c => hasWx(c, 'cold') ? 1 : 0 },
   { id: 'sandals', name: 'Sandals', order: CLOTHES, count: c => hasWx(c, 'hot') ? 1 : 0 },
-  { id: 'sun-hat', name: 'Sun hat', order: CLOTHES, count: c => hasWx(c, 'hot') ? 1 : 0 },
+  { id: 'sun-hat', name: 'Sun hat', order: CLOTHES,
+    count: c => yes(hasWx(c, 'hot') || ruleIs(c, 'me_sun', 'burns')) },   // I burn easily: every trip
   sameRule('warm-jacket'),
   sameRule('gloves'),
   sameRule('umbrella'),
@@ -531,61 +553,89 @@ const HER_RULES = [
   { id: 'face-moisturizer', name: 'Moisturizer', order: CLOTHES, kit: 'toiletry', count: () => 1 },
   // ---- rows that answers unlock (SPEC H3). Ids pinned: the catalog's hideIf lists name them. Counts: her-rules chat.
   // glasses or contacts (me_vision)
-  Object.assign({}, sameRule('contacts'), { count: H_TODO }),
-  Object.assign({}, sameRule('glasses'), { count: H_TODO }),
-  { id: 'contact-solution', name: 'Contact lens solution', order: CLOTHES, kit: 'toiletry', count: H_TODO },
-  { id: 'lens-case', name: 'Lens case', order: CLOTHES, kit: 'toiletry', count: H_TODO },
-  { id: 'spare-glasses', name: 'Backup glasses', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  Object.assign({}, sameRule('contacts'), { count: c => contactsOn(c) ? c.mornings + 1 : 0 }),
+  Object.assign({}, sameRule('glasses'), { count: c => yes(ruleAny(c, 'me_vision', 'glasses', 'both')) }),
+  { id: 'contact-solution', name: 'Contact lens solution', order: CLOTHES, kit: 'toiletry',
+    count: c => yes(contactsOn(c)) },
+  { id: 'lens-case', name: 'Lens case', order: CLOTHES, kit: 'toiletry', count: c => yes(contactsOn(c)) },
+  { id: 'spare-glasses', name: 'Backup glasses', order: CLOTHES, kit: 'toiletry',
+    count: c => yes(ruleIs(c, 'me_vision', 'contacts')) },
   // hair (me_hair_tools, me_hair_care)
-  { id: 'hair-dryer', name: 'Hair dryer', order: CLOTHES, count: H_TODO },
-  { id: 'flat-iron', name: 'Flat iron', order: CLOTHES, count: H_TODO },
-  { id: 'curling-iron', name: 'Curling iron or wand', order: CLOTHES, count: H_TODO },
-  { id: 'heat-protectant', name: 'Heat protectant spray', order: CLOTHES, kit: 'toiletry', count: H_TODO },
-  { id: 'shampoo-conditioner', name: 'Shampoo and conditioner', order: CLOTHES, kit: 'toiletry', count: H_TODO },
-  { id: 'hair-styling', name: 'Styling products', order: CLOTHES, kit: 'toiletry', count: H_TODO },
-  { id: 'leave-in', name: 'Leave-in conditioner or hair oil', order: CLOTHES, kit: 'toiletry', count: H_TODO },
-  { id: 'wide-tooth-comb', name: 'Wide-tooth comb', order: CLOTHES, kit: 'toiletry', count: H_TODO },
-  { id: 'claw-clips', name: 'Claw clips', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'hair-dryer', name: 'Hair dryer', order: CLOTHES,
+    count: c => yes(ruleIs(c, 'me_hair_tools', 'dryer') && !ruleIs(c, 'stay', 'hotel')) },
+  { id: 'flat-iron', name: 'Flat iron', order: CLOTHES, count: c => yes(ruleIs(c, 'me_hair_tools', 'straight')) },
+  { id: 'curling-iron', name: 'Curling iron or wand', order: CLOTHES,
+    count: c => yes(ruleIs(c, 'me_hair_tools', 'curl')) },
+  { id: 'heat-protectant', name: 'Heat protectant spray', order: CLOTHES, kit: 'toiletry',
+    count: c => yes(ruleAny(c, 'me_hair_tools', 'dryer', 'straight', 'curl')) },
+  { id: 'shampoo-conditioner', name: 'Shampoo and conditioner', order: CLOTHES, kit: 'toiletry',
+    count: c => yes(ruleIs(c, 'me_hair_care', 'shampoo')) },
+  { id: 'hair-styling', name: 'Styling products', order: CLOTHES, kit: 'toiletry',
+    count: c => yes(ruleIs(c, 'me_hair_care', 'style')) },
+  { id: 'leave-in', name: 'Leave-in conditioner or hair oil', order: CLOTHES, kit: 'toiletry',
+    count: c => yes(ruleIs(c, 'me_hair_care', 'leavein') || ruleAny(c, 'sea', 'beach', 'cruise', 'both')) },
+  { id: 'wide-tooth-comb', name: 'Wide-tooth comb', order: CLOTHES, kit: 'toiletry',
+    count: c => yes(ruleIs(c, 'me_hair_care', 'long')) },
+  { id: 'claw-clips', name: 'Claw clips', order: CLOTHES, kit: 'toiletry',
+    count: c => yes(ruleIs(c, 'me_hair_care', 'long')) },
   // makeup and skin (me_makeup, me_skin, me_skin_needs, me_sun)
-  { id: 'makeup-bag', name: 'Makeup bag', order: CLOTHES, kit: 'toiletry', count: H_TODO },
-  { id: 'makeup-remover', name: 'Makeup remover', order: CLOTHES, kit: 'toiletry', count: H_TODO },
-  { id: 'makeup-brushes', name: 'Makeup brushes or sponge', order: CLOTHES, kit: 'toiletry', count: H_TODO },
-  { id: 'touch-up-kit', name: 'Touch-up kit for your purse', order: TECH, count: H_TODO },
-  { id: 'skin-serum', name: 'Face serum', order: CLOTHES, kit: 'toiletry', count: H_TODO },
-  { id: 'eye-cream', name: 'Eye cream', order: CLOTHES, kit: 'toiletry', count: H_TODO },
-  { id: 'night-moisturizer', name: 'Night moisturizer or mask', order: CLOTHES, kit: 'toiletry', count: H_TODO },
-  { id: 'hand-cream', name: 'Hand cream', order: CLOTHES, kit: 'toiletry', count: H_TODO },
-  { id: 'spot-patches', name: 'Spot patches', order: CLOTHES, kit: 'toiletry', count: H_TODO },
-  { id: 'gentle-wipes', name: 'Gentle fragrance-free wipes', order: CLOTHES, kit: 'toiletry', count: H_TODO },
-  { id: 'face-sunscreen', name: 'Face sunscreen (SPF 30 or higher)', order: CLOTHES, kit: 'toiletry', count: H_TODO },
+  { id: 'makeup-bag', name: 'Makeup bag', order: CLOTHES, kit: 'toiletry', count: c => yes(makeupOn(c)) },
+  { id: 'makeup-remover', name: 'Makeup remover', order: CLOTHES, kit: 'toiletry', count: c => yes(makeupOn(c)) },
+  { id: 'makeup-brushes', name: 'Makeup brushes or sponge', order: CLOTHES, kit: 'toiletry',
+    count: c => yes(ruleIs(c, 'me_makeup', 'full')) },
+  { id: 'touch-up-kit', name: 'Touch-up kit for your purse', order: TECH, count: c => yes(makeupOn(c)) },
+  { id: 'skin-serum', name: 'Face serum', order: CLOTHES, kit: 'toiletry',
+    count: c => yes(ruleIs(c, 'me_skin', 'full')) },
+  { id: 'eye-cream', name: 'Eye cream', order: CLOTHES, kit: 'toiletry',
+    count: c => yes(ruleIs(c, 'me_skin', 'full')) },
+  { id: 'night-moisturizer', name: 'Night moisturizer or mask', order: CLOTHES, kit: 'toiletry',
+    count: c => yes(ruleIs(c, 'me_skin', 'full')) },
+  { id: 'hand-cream', name: 'Hand cream', order: CLOTHES, kit: 'toiletry',
+    count: c => yes(ruleIs(c, 'me_skin_needs', 'dry')) },
+  { id: 'spot-patches', name: 'Spot patches', order: CLOTHES, kit: 'toiletry',
+    count: c => yes(ruleIs(c, 'me_skin_needs', 'breakouts')) },
+  { id: 'gentle-wipes', name: 'Gentle fragrance-free wipes', order: CLOTHES, kit: 'toiletry',
+    count: c => yes(ruleIs(c, 'me_skin_needs', 'sensitive')) },
+  { id: 'face-sunscreen', name: 'Face sunscreen (SPF 30 or higher)', order: CLOTHES, kit: 'toiletry',
+    count: c => yes(ruleIs(c, 'me_sun', 'face')) },
   // nails and jewelry (me_nails, me_jewelry)
   { id: 'nail-kit', name: 'Nail kit (file, clippers, polish remover wipes)', order: CLOTHES, kit: 'toiletry',
-    count: H_TODO },
-  { id: 'press-on-kit', name: 'Spare press-ons and glue', order: CLOTHES, kit: 'toiletry', count: H_TODO },
-  { id: 'jewelry-pouch', name: 'Jewelry pouch', order: TECH, count: H_TODO },
-  { id: 'dressy-jewelry', name: 'Dressy earrings and necklace', order: TECH, count: H_TODO },
+    count: c => yes(ruleIs(c, 'me_nails', 'polish')) },
+  { id: 'press-on-kit', name: 'Spare press-ons and glue', order: CLOTHES, kit: 'toiletry',
+    count: c => yes(ruleIs(c, 'me_nails', 'press')) },
+  { id: 'jewelry-pouch', name: 'Jewelry pouch', order: TECH,
+    count: c => yes(ruleAny(c, 'me_jewelry', 'everyday', 'dressy')) },
+  { id: 'dressy-jewelry', name: 'Dressy earrings and necklace', order: TECH,
+    count: c => yes(ruleIs(c, 'me_jewelry', 'dressy') && dressyPlanned(c)) },
   // nursing or pumping (me_nursing, optional)
-  { id: 'breast-pump', name: 'Breast pump', order: TECH, count: H_TODO },
-  { id: 'pump-parts', name: 'Spare pump parts and cleaning wipes', order: TECH, count: H_TODO },
-  { id: 'milk-bags', name: 'Milk storage bags and a small cooler bag', order: TECH, count: H_TODO },
-  { id: 'pump-power', name: 'Pump charger or batteries', order: TECH, count: H_TODO },
-  { id: 'nursing-pads', name: 'Nursing pads', order: CLOTHES, kit: 'toiletry', count: H_TODO },
-  { id: 'nursing-cover', name: 'Nursing cover or wrap', order: TECH, count: H_TODO },
+  { id: 'breast-pump', name: 'Breast pump', order: TECH, count: c => yes(pumping(c)) },
+  { id: 'pump-parts', name: 'Spare pump parts and cleaning wipes', order: TECH, count: c => yes(pumping(c)) },
+  { id: 'milk-bags', name: 'Milk storage bags and a small cooler bag', order: TECH, count: c => yes(pumping(c)) },
+  { id: 'pump-power', name: 'Pump charger or batteries', order: TECH, count: c => yes(pumping(c)) },
+  { id: 'nursing-pads', name: 'Nursing pads', order: CLOTHES, kit: 'toiletry',
+    count: c => yes(ruleIs(c, 'me_nursing', 'nurse')) },
+  { id: 'nursing-cover', name: 'Nursing cover or wrap', order: TECH,
+    count: c => yes(ruleIs(c, 'me_nursing', 'nurse')) },
   // this trip (workwear, heels, occasion, underlayers, and the cruise's formal nights)
-  { id: 'uniform-tops', name: 'Uniform or company tops', order: CLOTHES, multi: true, count: H_TODO },
-  { id: 'foldable-shoes', name: 'Foldable flats to change into', order: CLOTHES, count: H_TODO },
-  { id: 'heel-grips', name: 'Heel grips or cushions', order: CLOTHES, count: H_TODO },
-  { id: 'cocktail-dress', name: 'Cocktail dress or dressy jumpsuit', order: CLOTHES, multi: true, count: H_TODO },
-  { id: 'formal-gown', name: 'Formal gown', order: CLOTHES, count: H_TODO },
-  { id: 'evening-bag', name: 'Clutch or evening bag', order: TECH, count: H_TODO },
-  { id: 'garment-bag', name: 'Garment bag', order: CLOTHES, count: H_TODO },
-  { id: 'strapless-bra', name: 'Strapless or backless bra', order: CLOTHES, count: H_TODO },
-  { id: 'shapewear-slip', name: 'Slip or shapewear', order: CLOTHES, count: H_TODO },
+  { id: 'uniform-tops', name: 'Uniform or company tops', order: CLOTHES, multi: true,
+    count: c => wearUniform(c) ? c.a.workDays : 0 },
+  { id: 'foldable-shoes', name: 'Foldable flats to change into', order: CLOTHES, count: c => yes(inHeels(c)) },
+  { id: 'heel-grips', name: 'Heel grips or cushions', order: CLOTHES, count: c => yes(inHeels(c)) },
+  { id: 'cocktail-dress', name: 'Cocktail dress or dressy jumpsuit', order: CLOTHES, multi: true,
+    count: cocktailDresses },
+  { id: 'formal-gown', name: 'Formal gown', order: CLOTHES, count: c => yes(ruleIs(c, 'occasion', 'gown')) },
+  { id: 'evening-bag', name: 'Clutch or evening bag', order: TECH,
+    count: c => yes(herOccasion(c) || cruiseFormals(c) > 0) },
+  { id: 'garment-bag', name: 'Garment bag', order: CLOTHES, count: c => yes(ruleIs(c, 'occasion', 'gown')) },
+  { id: 'strapless-bra', name: 'Strapless or backless bra', order: CLOTHES,
+    count: c => yes(ruleIs(c, 'underlayers', 'strapless') && dressyPlanned(c)) },
+  { id: 'shapewear-slip', name: 'Slip or shapewear', order: CLOTHES,
+    count: c => yes(ruleIs(c, 'underlayers', 'slip') && dressyPlanned(c)) },
   // period (optional; the answer is never copied to another trip)
-  { id: 'period-products', name: 'Period products', order: CLOTHES, kit: 'toiletry', count: H_TODO },
-  { id: 'period-underwear', name: 'Spare or period underwear', order: CLOTHES, count: H_TODO },
-  { id: 'period-purse-kit', name: 'A few period products for your purse', order: TECH, count: H_TODO },
-  { id: 'heat-patch', name: 'Heating patch', order: TECH, kit: 'meds', count: H_TODO },
+  { id: 'period-products', name: 'Period products', order: CLOTHES, kit: 'toiletry', count: c => yes(periodOn(c)) },
+  { id: 'period-underwear', name: 'Spare or period underwear', order: CLOTHES, count: c => yes(periodOn(c)) },
+  { id: 'period-purse-kit', name: 'A few period products for your purse', order: TECH, count: c => yes(periodOn(c)) },
+  { id: 'heat-patch', name: 'Heating patch', order: TECH, kit: 'meds', count: c => yes(ruleIs(c, 'period', 'likely')) },
 ];
 // Amendment 6: who the list is for, read once per build. Today one device-level profile; round 7 makes it per person
 // (hence the trip argument, unused for now). her: the women's list. me: the About-you answers that count (only on her

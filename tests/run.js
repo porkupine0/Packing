@@ -2594,6 +2594,192 @@ test('quiz: optional questions stay out of k of N; Copy trip leaves nocopy answe
   eq(r.copied, { drinks: 'most' }, 'period is not copied');
   assert(!r.me, 'About-you questions are never in a trip\'s quiz');
 });
+// ---- Amendment 6, About you (chat AY)
+const ay_her = page => page.evaluate(() => { state.profile = 'her'; update(); });
+const ay_pick = (page, key, opt) => page.locator('[data-act="ayPick"][data-id="' + key + '"][data-arg="' + opt + '"]').click();
+const ay_key = page => page.evaluate(() => ay_ui.step < ay_qs().length ? ay_qs()[ay_ui.step].key : null);
+const ay_me = page => page.evaluate(() => state.me || {});
+const ay_ME_KEYS = ['me_vision', 'me_hair_tools', 'me_hair_care', 'me_makeup', 'me_skin', 'me_skin_needs', 'me_sun',
+  'me_nails', 'me_jewelry', 'me_nursing'];
+
+test('about you: the home chooser shows on an empty phone, saves and goes away', async ({ page, ctx }) => {
+  eq(await page.locator('.q-choose').count(), 1, 'empty phone, no profile');
+  assert((await textOf(page, '.q-choose')).includes('Who is this list for?'), 'the question');
+  await page.locator('.q-choose [data-act="qProfile"][data-arg="her"]').click();
+  eq(await page.evaluate(() => state.profile), 'her');
+  eq(await page.locator('.q-choose').count(), 0, 'gone once chosen');
+  await page.reload();
+  eq(await page.locator('.q-choose').count(), 0, 'still gone after a reload');
+  eq(await page.evaluate(() => state.profile), 'her');
+  // Men's saves him, and the chooser also goes away
+  await page.evaluate(() => __reset());
+  await page.locator('.q-choose [data-act="qProfile"][data-arg="him"]').click();
+  eq(await page.evaluate(() => [state.profile, document.querySelectorAll('.q-choose').length]), ['him', 0]);
+  // never on a phone with trips, even with no profile
+  await page.evaluate(cal => { __reset(); __trip(cal); go('home'); }, CALIBRATION);
+  eq(await page.evaluate(() => state.profile), null);
+  eq(await page.locator('.q-choose').count(), 0, 'a phone with trips');
+});
+
+test('about you: Settings switches the list, keeps About-you answers, survives a reload', async ({ page }) => {
+  const tid = await page.evaluate(cal => { const t = __trip(cal); go('settings'); return t.id; }, CALIBRATION);
+  eq(await page.locator('.q-prof [data-act="qProfile"][aria-pressed="true"]').textContent(), "Men's", 'no profile reads as him');
+  eq(await page.locator('.q-prof .q-me').count(), 0, 'no About-you line on his list');
+  const built = () => page.evaluate(id => buildList(findTrip(id)).groups.flatMap(g => g.items.map(i => i.id)).sort(), tid);
+  const him = await built();
+  await page.locator('.q-prof [data-act="qProfile"][data-arg="her"]').click();
+  const her = await built();
+  assert(JSON.stringify(him) !== JSON.stringify(her), 'the list changes');
+  const herIds = await page.evaluate(() => HER_RULES.map(r => r.id));
+  assert(her.every(id => herIds.includes(id)), 'every row comes from HER_RULES: ' + her.filter(id => !herIds.includes(id)));
+  assert(him.includes('hair-pomade') && !her.includes('hair-pomade'), 'his own rows leave');
+  assert((await textOf(page, '.q-prof .q-me')).includes('0 of 9 answered'), await textOf(page, '.q-prof .q-me'));
+  eq(await textOf(page, '.q-prof .q-me .btn'), 'Start');
+  await page.evaluate(() => { state.me = { me_vision: 'glasses', me_makeup: 'light' }; update(); });
+  assert((await textOf(page, '.q-prof .q-me')).includes('2 of 9 answered'), 'counts');
+  eq(await textOf(page, '.q-prof .q-me .btn'), 'Continue');
+  // Men's keeps state.me (counting for nothing); Women's brings it back
+  await page.locator('.q-prof [data-act="qProfile"][data-arg="him"]').click();
+  eq(await built(), him, 'back to his list');
+  eq(await page.evaluate(() => [state.me, q_me()]), [{ me_vision: 'glasses', me_makeup: 'light' }, {}]);
+  await page.reload();
+  eq(await page.evaluate(() => [state.profile, state.me.me_vision]), ['him', 'glasses']);
+  await page.locator('.q-prof [data-act="qProfile"][data-arg="her"]').click();
+  await page.reload();
+  eq(await page.evaluate(() => [state.profile, q_me()]), ['her', { me_vision: 'glasses', me_makeup: 'light' }]);
+  eq(await built(), her, 'her list again after a reload');
+  assert((await textOf(page, '.q-prof .q-me')).includes('2 of 9 answered'), 'still counted');
+});
+
+test('about you: steps, only, Back and Skip, clearing, saving midway and a reload', async ({ page }) => {
+  await ay_her(page);
+  await page.evaluate(() => go('settings'));
+  await page.locator('.q-prof [data-act="ayStart"]').click();
+  eq(await page.evaluate(() => state.view.name), 'aboutYou');
+  assert((await textOf(page, '.q-wrap')).includes('Answer once. It shapes every trip\'s list.'), 'intro');
+  eq(await page.locator('[data-act="ayPick"]').count(), 4, 'me_vision options');
+  eq(await ay_key(page), 'me_vision');
+  // one-choice records and moves on; Back shows it picked; tapping it again clears and stays
+  await ay_pick(page, 'me_vision', 'contacts');
+  eq(await ay_key(page), 'me_hair_tools');
+  eq((await ay_me(page)).me_vision, 'contacts');
+  await page.locator('[data-act="ayBack"]').click();
+  eq(await page.locator('[data-act="ayPick"][aria-pressed="true"]').getAttribute('data-arg'), 'contacts');
+  await ay_pick(page, 'me_vision', 'contacts');
+  eq(await ay_key(page), 'me_vision', 'clearing stays');
+  assert(!('me_vision' in await ay_me(page)), 'cleared');
+  await ay_pick(page, 'me_vision', 'glasses');
+  // multi: picks stay on the step; only is exclusive both ways; Next moves on
+  await ay_pick(page, 'me_hair_tools', 'dryer');
+  await ay_pick(page, 'me_hair_tools', 'curl');
+  eq(await ay_key(page), 'me_hair_tools', 'multi stays');
+  eq((await ay_me(page)).me_hair_tools, ['dryer', 'curl']);
+  assert((await textOf(page, '.q-wrap')).includes('Pick all that apply.'), 'multi hint');
+  await ay_pick(page, 'me_hair_tools', 'none');
+  eq((await ay_me(page)).me_hair_tools, ['none']);
+  await ay_pick(page, 'me_hair_tools', 'straight');
+  eq((await ay_me(page)).me_hair_tools, ['straight']);
+  await page.locator('[data-act="aySkip"][data-arg="next"]').click();
+  eq(await ay_key(page), 'me_hair_care');
+  // Skip never changes an answer
+  await page.locator('[data-act="aySkip"]:not([data-arg])').click();
+  eq(await ay_key(page), 'me_makeup');
+  assert(!('me_hair_care' in await ay_me(page)), 'skipped is unanswered');
+  await ay_pick(page, 'me_makeup', 'light');
+  // saved midway: a reload continues at the first unanswered question (me_hair_care)
+  await page.reload();
+  eq(await page.evaluate(() => state.view.name), 'aboutYou');
+  eq(await ay_key(page), 'me_hair_care');
+  eq(await ay_me(page), { me_vision: 'glasses', me_hair_tools: ['straight'], me_makeup: 'light' });
+  // never in a trip's quiz: nothing written to trips
+  await page.evaluate(() => go('settings'));
+  assert((await textOf(page, '.q-prof .q-me')).includes('3 of 9 answered'), 'k of N');
+  eq(await textOf(page, '.q-prof .q-me .btn'), 'Continue');
+  await page.locator('.q-prof [data-act="ayStart"]').click();
+  eq(await ay_key(page), 'me_hair_care', 'Continue picks up at the first unanswered');
+});
+
+test('about you: optional nursing, k of N, the done step and its return; never in a trip\'s quiz', async ({ page }) => {
+  await ay_her(page);
+  const tid = await page.evaluate(cal => { const t = __trip(cal, { quiz: { drinks: 'most' } }); go('trip', t.id); return t.id; }, CALIBRATION);
+  // opened from the trip's quiz card
+  assert((await textOf(page, '.q-card .q-me')).includes('About you · 0 of 9 answered'), await textOf(page, '.q-card'));
+  await page.locator('.q-card [data-act="ayStart"]').click();
+  eq(await page.evaluate(() => state.view), { name: 'aboutYou', tripId: tid });
+  const pick = { me_vision: 'none', me_hair_tools: 'none', me_hair_care: 'none', me_makeup: 'none', me_skin: 'basic',
+    me_skin_needs: 'none', me_sun: 'none', me_nails: 'bare', me_jewelry: 'none' };
+  for (let i = 0; i < 12; i++) {
+    const key = await ay_key(page);
+    if (!key) break;
+    if (key === 'me_nursing') {
+      const t = await textOf(page, '.q-wrap');
+      assert(t.includes('Optional') && t.includes('Your answer stays on this phone.'), t);
+      assert((await page.evaluate(() => ay_count())).k === 9, 'all nine counted before nursing');
+      await page.locator('[data-act="aySkip"]').click();
+      continue;
+    }
+    assert(!(await textOf(page, '.q-wrap')).includes('Optional'), key + ' is not optional');
+    await ay_pick(page, key, pick[key]);
+    const kind = await page.evaluate(k => QUIZ.find(x => x.key === k).kind, key);
+    if (kind === 'multi') await page.locator('[data-act="aySkip"][data-arg="next"]').click();
+  }
+  eq(await textOf(page, '.q-h'), 'All set');
+  assert((await textOf(page, '.q-wrap')).includes('9 of 9 answered'), 'nursing left out of k of N');
+  eq(await textOf(page, '.q-wrap .btn.primary'), 'Back to my list');
+  const r = await page.evaluate(id => ({ quiz: findTrip(id).quiz, me: Object.keys(state.me) }), tid);
+  eq(r.quiz, { drinks: 'most' }, 'About-you answers never land in a trip\'s quiz');
+  eq(r.me.sort(), Object.keys(pick).sort());
+  assert(!ay_ME_KEYS.some(k => k in r.quiz), 'no me_ keys in the trip');
+  await page.locator('.q-wrap .btn.primary').click();
+  eq(await page.evaluate(() => state.view), { name: 'trip', tripId: tid }, 'returns to the trip');
+  eq(await page.locator('.q-card .q-me').count(), 0, 'all answered: no line');
+  // answering nursing still keeps it out of k of N, and Edit starts at question 1
+  await page.evaluate(() => { state.me.me_nursing = 'pump'; go('settings'); });
+  assert((await textOf(page, '.q-prof .q-me')).includes('9 of 9 answered'), 'nursing not counted');
+  eq(await textOf(page, '.q-prof .q-me .btn'), 'Edit');
+  await page.locator('.q-prof [data-act="ayStart"]').click();
+  eq(await ay_key(page), 'me_vision', 'Edit starts at 1');
+  await page.locator('[data-act="ayDone"]').first().click();
+  eq(await page.evaluate(() => state.view.name), 'settings', 'from Settings returns to Settings');
+  // Back on the first step returns too
+  await page.locator('.q-prof [data-act="ayStart"]').click();
+  await page.locator('[data-act="ayBack"]').click();
+  eq(await page.evaluate(() => state.view.name), 'settings');
+  // on Men's the screen is not reachable
+  await page.evaluate(() => { state.profile = 'him'; go('aboutYou'); });
+  eq(await page.evaluate(() => state.view.name), 'settings');
+});
+
+test('about you: her trip questions; the quiz card line only on her profile with questions left', async ({ page }) => {
+  const keys = (ans, her) => page.evaluate(([a, h]) => { state.profile = h ? 'her' : 'him';
+    return q_visible(__trip(a)).map(x => x.key); }, [Object.assign({}, CALIBRATION, ans), her]);
+  const HERS = ['workwear', 'occasion', 'heels', 'underlayers', 'period'];
+  const biz = await keys({}, true);
+  assert(biz.includes('workwear'), 'Business: workwear');
+  eq(biz[biz.length - 1], 'period', 'period is last');
+  assert(!(await keys({ tripType: 'leisure', dressNights: [] }, true)).includes('workwear'), 'Leisure: no workwear');
+  assert((await keys({ tripType: 'both' }, true)).includes('workwear'), 'Both: workwear');
+  const his = await keys({}, false);
+  assert(!HERS.some(k => his.includes(k)), 'Men\'s: none of hers');
+  assert(!ay_ME_KEYS.some(k => biz.includes(k)), 'About you is never in a trip quiz');
+  // the period step says it is optional and stays on the phone
+  await page.evaluate(cal => { state.profile = 'her'; const t = __trip(cal); go('trip', t.id);
+    q_ui.tripId = t.id; q_ui.step = q_visible(t).length - 1; go('quiz', t.id); }, CALIBRATION);
+  eq(await page.evaluate(() => q_visible(curTrip())[q_ui.step].key), 'period');
+  const t = await textOf(page, '.q-wrap');
+  assert(t.includes('Optional') && t.includes('Your answer stays on this phone.'), t);
+  // the card line: her profile with unanswered questions only
+  const line = () => page.evaluate(() => { go('trip', state.trips[0].id); return document.querySelectorAll('.q-card .q-me').length; });
+  eq(await line(), 1, 'her, nothing answered');
+  await page.evaluate(() => { state.me = { me_vision: 'none', me_hair_tools: ['none'], me_hair_care: ['none'], me_makeup: 'none',
+    me_skin: 'basic', me_skin_needs: ['none'], me_sun: ['none'], me_nails: 'bare' }; });
+  eq(await line(), 1, 'one left');
+  assert((await textOf(page, '.q-card .q-me')).includes('8 of 9'), 'k of N');
+  await page.evaluate(() => { state.me.me_jewelry = 'none'; });
+  eq(await line(), 0, 'all answered (nursing is optional)');
+  await page.evaluate(() => { state.me = {}; state.profile = 'him'; });
+  eq(await line(), 0, 'Men\'s: never');
+});
 //
 //
 //

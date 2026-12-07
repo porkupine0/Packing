@@ -1,7 +1,8 @@
 // Pack List tests: one Playwright/Chromium file.
 // Run: NODE_PATH=$(npm root -g) node tests/run.js        (one test: ... node tests/run.js "golden")
 // Each test gets a fresh browser context at 390×844 with index.html loaded over file:// and an empty state.
-// Any page error or console error fails the test. All one scope: B and C prefix their constants b_ and c_.
+// Any page error or console error fails the test. All one scope: B, C, D and F prefix their constants b_, c_, d_, f_.
+// Test data uses made-up item names only (see SPEC Amendment 2, privacy rule).
 const { chromium } = require('playwright');
 const path = require('path');
 
@@ -36,6 +37,8 @@ const a_SCREENSHOT_IDS = ['gym-shirts', 'gym-shorts', 'gym-shoes', 'socks', 'und
   'casual-shirts', 'dress-pants', 'dress-jacket', 'jeans', 'hat', 'toiletries', 'ipad', 'charging-station',
   'airpods', 'computer', 'mouse', 'charger', 'portable-charger', 'devotional', 'business-cards', 'snacks',
   'usb-c-cable'];
+const a_BEYOND = ['dress-shoes', 'belt', 'headset', 'deodorant', 'toothpaste', 'toothbrush', 'hair-pomade', 'contacts',
+  'glasses'];
 
 test('golden: calibration trip builds exactly the owner\'s list', async ({ page }) => {
   const r = await page.evaluate(cal => {
@@ -45,8 +48,12 @@ test('golden: calibration trip builds exactly the owner\'s list', async ({ page 
   }, CALIBRATION);
   eq(r, [
     { key: 'last', title: 'Pack after the gym', items: [
-      ['toiletries', 1, 'Toiletries', 'carryon'], ['ipad', 1, 'iPad', 'backpack'],
+      ['toiletries', 1, 'Toiletry bag', 'carryon'], ['ipad', 1, 'iPad', 'backpack'],
       ['charging-station', 1, 'Charging station', 'backpack'], ['airpods', 1, 'AirPods', 'backpack']] },
+    { key: 'toiletry', title: 'Toiletry bag', items: [
+      ['deodorant', 1, 'Deodorant', 'carryon'], ['toothpaste', 1, 'Toothpaste', 'carryon'],
+      ['toothbrush', 1, 'Toothbrush', 'carryon'], ['hair-pomade', 1, 'Hair pomade', 'carryon'],
+      ['contacts', 4, '4 Contacts (pairs)', 'carryon'], ['glasses', 1, 'Glasses', 'carryon']] },
     { key: 'carryon', title: 'Carry-on', items: [
       ['gym-shirts', 3, '3 Gym shirts', 'carryon'], ['gym-shorts', 3, '3 Gym shorts', 'carryon'],
       ['gym-shoes', 1, 'Gym shoes', 'carryon'], ['socks', 6, '6 Socks', 'carryon'],
@@ -56,20 +63,24 @@ test('golden: calibration trip builds exactly the owner\'s list', async ({ page 
       ['belt', 1, 'Belt', 'carryon'], ['jeans', 1, 'Jeans', 'carryon'], ['hat', 1, 'Hat', 'carryon']] },
     { key: 'backpack', title: 'Backpack', items: [
       ['computer', 1, 'Computer', 'backpack'], ['mouse', 1, 'Mouse', 'backpack'], ['charger', 1, 'Charger', 'backpack'],
-      ['portable-charger', 1, 'Portable charger', 'backpack'], ['devotional', 1, 'Devotional book', 'backpack'],
+      ['headset', 1, 'Headset', 'backpack'], ['portable-charger', 1, 'Portable charger', 'backpack'],
+      ['devotional', 1, 'Devotional book', 'backpack'],
       ['business-cards', 1, 'Business cards', 'backpack'], ['snacks', 1, 'Snacks', 'backpack'],
       ['usb-c-cable', 1, 'Charging cable (USB-C)', 'backpack']] },
     { removed: 0 },
   ]);
-  const all = r.slice(0, 3).flatMap(g => g.items.map(i => i[0]));
-  eq(all.filter(id => !a_SCREENSHOT_IDS.includes(id)), ['dress-shoes', 'belt'], 'only items beyond the screenshot');
+  const all = r.slice(0, 4).flatMap(g => g.items.map(i => i[0]));
+  eq(all.filter(id => !a_SCREENSHOT_IDS.includes(id)).sort(), a_BEYOND.slice().sort(),
+    'only items beyond the screenshot');
   eq(a_SCREENSHOT_IDS.filter(id => !all.includes(id)), [], 'every screenshot item is on the list');
-  eq(await page.evaluate(() => RULES.filter(r => r.beyond).map(r => r.id)), ['dress-shoes', 'belt']);
-  // and the checklist shows it
+  eq((await page.evaluate(() => RULES.filter(r => r.beyond).map(r => r.id))).sort(), a_BEYOND.slice().sort());
+  // and the checklist shows it, kit rows tagged with their bag, and no meds kit while it has nothing in it
   const text = await page.locator('main').textContent();
-  for (const s of ['Pack after the gym', '6 Socks', '3 Merrill shirts', 'Charging cable (USB-C)', '0 of 25 packed']) {
+  for (const s of ['Pack after the gym', '6 Socks', '3 Merrill shirts', 'Charging cable (USB-C)', '0 of 32 packed']) {
     assert(text.includes(s), 'checklist shows "' + s + '"');
   }
+  eq(await page.locator('[data-group="toiletry"] .tag').allTextContents(), Array(6).fill('Carry-on'));
+  eq(await page.locator('[data-group="meds"]').count(), 0);
 });
 
 test('conditional: fly adds the liquids bag to the suitcase', async ({ page }) => {
@@ -146,7 +157,7 @@ test('standing changes: applied from the trip\'s snapshot, never to existing tri
       removed: la.removed.map(i => [i.id, i.removedBy]) };
   }, CALIBRATION);
   eq([r.beforeHat, r.beforeSocks], [true, 6], 'the older trip is untouched');
-  eq(r.beforeSnap, { add: [], remove: [], delta: {} });
+  eq(r.beforeSnap, { add: [], remove: [], delta: {}, never: [] });
   eq([r.afterHat, r.afterSocks], [false, 5], 'remove and delta applied');
   eq([r.afterSun.name, r.afterSun.bag, r.afterSun.consumable, r.afterSun.extra],
     ['Sunscreen', 'backpack', true, 'standing']);
@@ -179,14 +190,14 @@ test('ticks record a count and survive answer changes', async ({ page }) => {
   await page.evaluate(cal => __trip(cal), CALIBRATION);
   await page.locator('[data-act="tick"][data-id="socks"]').click();
   eq(await page.evaluate(() => state.trips[0].packed), { socks: 6 });
-  assert((await textOf(page, '.bar-label')).includes('1 of 25 packed'));
+  assert((await textOf(page, '.bar-label')).includes('1 of 32 packed'));
   await page.locator('[data-act="editAnswers"]').click();
   await page.locator('[data-act="draftStep"][data-id="workoutsThere"][data-arg="1"]').click();
   await page.locator('[data-act="makeList"]').click();
   eq(await page.evaluate(() => [state.view.name, state.trips.length, state.trips[0].answers.workoutsThere,
     state.trips[0].packed]), ['trip', 1, 4, { socks: 6 }]);
   assert((await textOf(page, '[data-item="socks"]')).includes('pack 1 more'), 'shows pack 1 more');
-  assert((await textOf(page, '.bar-label')).includes('0 of 25 packed'));
+  assert((await textOf(page, '.bar-label')).includes('0 of 32 packed'));
   await page.locator('[data-act="tick"][data-id="socks"]').click();
   eq(await page.evaluate(() => state.trips[0].packed), { socks: 7 }, 'tapping packs the rest');
   await page.locator('[data-act="tick"][data-id="socks"]').click();
@@ -228,14 +239,14 @@ test('migrate fills defaults; cleanState drops empty and unknown fields; round t
       weather: ['cold', 'hot'], bags: ['carryon', 'backpack'] },
     overlay: { counts: {}, removed: [], extras: [], bags: {} }, packed: {}, repacked: {},
     notes: { forgot: [], unneeded: [], doneAt: null }, copiedFrom: null,
-    standing: { add: [], remove: [], delta: {} }, place: null, forecast: null });
+    standing: { add: [], remove: [], delta: {}, never: [] }, place: null, forecast: null, suggestSkipped: [] });
   eq(r.m.view, { name: 'trip', tripId: 't1' });
   eq(r.clean, { v: 1, trips: [{ id: 't1', created: 0, start: '2027-01-30', end: '2027-02-02',
     answers: { workDays: 2, workoutsThere: 3, leaveDayWorkout: true, dressNights: ['business'], transport: 'drive',
       weather: ['cold', 'hot'], bags: ['carryon', 'backpack'] } }], view: { name: 'trip', tripId: 't1' } });
   assert(r.same, 'migrate(cleanState(s)) equals s');
   assert(r.fullSame, 'round trip of a trip with every field');
-  eq(r.empty, { v: 1, trips: [], standing: { add: [], remove: [], delta: {} }, draft: null,
+  eq(r.empty, { v: 1, trips: [], standing: { add: [], remove: [], delta: {}, never: [] }, draft: null,
     view: { name: 'home', tripId: null } });
   eq(r.notObj.trips, []);
 });
@@ -298,7 +309,8 @@ test('new trip: first-trip defaults, the questions, Make my list', async ({ page
   const t = await page.evaluate(() => [state.view.name, state.draft, state.trips.length, state.trips[0].name,
     state.trips[0].start, state.trips[0].end, state.trips[0].standing.remove]);
   eq(t, ['trip', null, 1, 'Denver', '2027-01-30', '2027-02-02', ['hat']], 'trip made, standing snapshotted');
-  eq(await page.evaluate(() => buildList(state.trips[0]).groups.map(g => g.key)), ['last', 'checked', 'backpack']);
+  eq(await page.evaluate(() => buildList(state.trips[0]).groups.map(g => g.key)),
+    ['last', 'toiletry', 'checked', 'backpack']);
   assert((await textOf(page, '.top h1')).includes('Denver'));
   assert((await textOf(page, '[data-group="last"] h2')).includes('Pack the morning you leave'));
 });
@@ -388,25 +400,33 @@ test('settings: restore asks first and keeps the old state', async ({ page }) =>
   await page.waitForSelector('.msg.bad');
   assert((await textOf(page, '.msg')).includes('not a Pack List backup'));
 });
-test('bags: all three — clothes go to Checked, Carry-on is empty', async ({ page }) => {
-  const l = await listOf(page, Object.assign({}, CALIBRATION, { bags: ['checked', 'carryon', 'backpack'] }));
-  eq(Object.keys(l.titles), ['last', 'checked', 'carryon', 'backpack']);
-  eq([l.titles.checked, l.titles.carryon], ['Checked suitcase', 'Carry-on']);
+test('bags: all three — clothes in Checked, work tech in Carry-on, meds kit in Backpack', async ({ page }) => {
+  const l = await listOf(page, Object.assign({}, CALIBRATION, { bags: ['checked', 'carryon', 'backpack'] }),
+    { overlay: { extras: [{ id: 'x-spray', name: 'Allergy spray', kit: 'meds' }] } });
+  eq(Object.keys(l.titles), ['last', 'toiletry', 'meds', 'checked', 'carryon', 'backpack']);
+  eq([l.titles.checked, l.titles.carryon, l.titles.toiletry, l.titles.meds],
+    ['Checked suitcase', 'Carry-on', 'Toiletry bag', 'Medicine & supplements']);
   eq(ids(l.checked), ['gym-shirts', 'gym-shorts', 'gym-shoes', 'socks', 'underwear', 'work-shirts', 'casual-shirts',
     'dress-pants', 'dress-jacket', 'dress-shoes', 'belt', 'jeans', 'hat']);
-  eq(l.carryon, []);
-  eq(ids(l.backpack).length, 8);
-  eq(await page.evaluate(() => buildList(state.trips[0]).groups[0].items.map(i => i.bag)),
-    ['checked', 'backpack', 'backpack', 'backpack']);
-  eq(await page.locator('[data-group="carryon"] [data-act="addOpen"]').count(), 1, 'empty group keeps + Add item');
+  eq(ids(l.carryon), ['computer', 'mouse', 'charger', 'headset']);
+  eq(ids(l.backpack), ['portable-charger', 'devotional', 'business-cards', 'snacks', 'usb-c-cable']);
+  eq(l.meds, [['x-spray', 1]]);
+  const bags = await page.evaluate(() => Object.fromEntries(buildList(state.trips[0]).groups
+    .map(g => [g.key, g.items.map(i => i.bag)])));
+  eq(bags.last, ['checked', 'backpack', 'backpack', 'backpack']);
+  eq(bags.toiletry, Array(6).fill('checked'), 'the toiletry kit travels with the clothes');
+  eq(bags.meds, ['backpack'], 'the meds kit stays with the owner');
+  eq(await page.locator('[data-group="meds"] .tag').allTextContents(), ['Backpack'], 'kit rows show their bag');
+  eq(await page.locator('[data-group="toiletry"] .tag').first().textContent(), 'Checked');
 });
 
 test('bags: backpack only — everything goes to the backpack', async ({ page }) => {
   const l = await listOf(page, Object.assign({}, CALIBRATION, { bags: ['backpack'], transport: 'fly' }));
-  eq(Object.keys(l.titles), ['last', 'backpack']);
+  eq(Object.keys(l.titles), ['last', 'toiletry', 'backpack']);
   eq(ids(l.backpack).slice(0, 3), ['gym-shirts', 'gym-shorts', 'gym-shoes']);
   assert(ids(l.backpack).includes('liquids-bag') && ids(l.backpack).includes('computer'));
-  eq(ids(l.backpack).length, 22);
+  eq(ids(l.backpack).length, 23);
+  eq(await page.evaluate(() => buildList(state.trips[0]).groups[1].items.map(i => i.bag)), Array(6).fill('backpack'));
 });
 
 test('bags: checked + backpack while flying has no quart bag', async ({ page }) => {
@@ -469,6 +489,284 @@ test('add item: Just this trip vs Every trip', async ({ page }) => {
   await page.locator('[data-act="addSave"][data-arg="trip"]').click();
   eq(await page.evaluate(() => [state.trips[0].overlay.extras.map(x => x.name), state.standing.add.length]),
     [['Tripod'], 1]);
+});
+
+// ---- Amendment 2: work tech, kits, scheduled counts, setup code, old saves. Made-up item names only.
+// A weekly item taken Wednesday evening and Sunday morning, and one taken every morning
+const a_WEEKLY = { id: 'x-weekly', name: 'Weekly dose', kit: 'meds', consumable: true, count: 1,
+  schedule: [{ at: 'evening', days: [3] }, { at: 'morning', days: [0] }] };
+const a_DAILY = { id: 'x-daily', name: 'Daily packs', kit: 'meds', count: 1,
+  schedule: [{ at: 'morning', days: null }] };
+// { id: [count, scheduleLabel] } for a trip from start to end with these standing items
+function a_sched(page, start, end, items) {
+  return page.evaluate(([s, e, xs]) => {
+    state.standing.add = xs.map(migrateExtra);
+    const t = __trip({ start: s, end: e }), l = buildList(t), out = {};
+    l.groups.flatMap(g => g.items).concat(l.removed).filter(i => i.extra)
+      .forEach(i => { out[i.id] = [i.count, i.scheduleLabel]; });
+    return out;
+  }, [start, end, items]);
+}
+
+test('work tech: headset, and the carry-on takes work tech only when a bag is checked', async ({ page }) => {
+  const r = await page.evaluate(cal => {
+    const where = bags => {
+      const all = buildList(__trip(Object.assign({}, cal, { bags }))).groups.flatMap(g => g.items);
+      return ['computer', 'mouse', 'charger', 'headset', 'portable-charger', 'ipad']
+        .map(id => all.find(i => i.id === id).bag);
+    };
+    return [where(['carryon', 'backpack']), where(['checked', 'carryon', 'backpack']), where(['checked', 'backpack']),
+      where(['checked', 'carryon']), where(['checked'])];
+  }, CALIBRATION);
+  eq(r[0], ['backpack', 'backpack', 'backpack', 'backpack', 'backpack', 'backpack'], 'v1 lists are unchanged');
+  eq(r[1], ['carryon', 'carryon', 'carryon', 'carryon', 'backpack', 'backpack']);
+  eq(r[2], ['backpack', 'backpack', 'backpack', 'backpack', 'backpack', 'backpack'], 'no carry-on: the backpack');
+  eq(r[3], ['carryon', 'carryon', 'carryon', 'carryon', 'carryon', 'carryon']);
+  eq(r[4], Array(6).fill('checked'));
+  // a move tweak still wins while its bag is taken
+  await page.evaluate(() => { const t = state.trips[0]; t.answers.bags = ['checked', 'carryon', 'backpack'];
+    t.overlay.bags.headset = 'backpack'; update(); });
+  eq(await page.evaluate(() => buildList(state.trips[0]).groups.flatMap(g => g.items)
+    .filter(i => i.id === 'headset').map(i => [i.bag, i.home, i.moved])), [['backpack', 'carryon', true]]);
+});
+
+test('kits: toiletry kit always shows, meds kit only with items; + Add item makes a kit item', async ({ page }) => {
+  await page.evaluate(cal => __trip(cal), CALIBRATION);
+  eq(await page.locator('section.group').evaluateAll(s => s.map(x => x.dataset.group)),
+    ['last', 'toiletry', 'carryon', 'backpack']);
+  await page.locator('[data-group="toiletry"] [data-act="addOpen"]').click();
+  eq(await page.locator('[data-act="addBag"]').allTextContents(), ['Carry-on', 'Backpack'],
+    'the bag picker shows bags');
+  await page.keyboard.type('Comb');
+  await page.locator('[data-act="addSave"][data-arg="trip"]').click();
+  eq(await page.evaluate(() => state.trips[0].overlay.extras.map(x => [x.name, x.kit, x.bag])),
+    [['Comb', 'toiletry', 'carryon']]);
+  assert((await textOf(page, '[data-group="toiletry"]')).includes('Comb'), 'shows in the toiletry kit');
+  // the toiletry kit still shows when everything in it is removed
+  await page.evaluate(() => { state.trips[0].overlay.removed = ['deodorant', 'toothpaste', 'toothbrush',
+    'hair-pomade', 'contacts', 'glasses']; state.trips[0].overlay.extras = []; update(); });
+  eq(await page.locator('[data-group="toiletry"] .row').count(), 0);
+  eq(await page.locator('[data-group="toiletry"] [data-act="addOpen"]').count(), 1);
+  // a meds-kit item every trip: the group appears after the toiletry kit, tagged Backpack; moving keeps it in the kit
+  await page.evaluate(() => { state.trips[0].standing.add.push(migrateExtra({ id: 'x-spray', name: 'Allergy spray',
+    kit: 'meds' })); update(); });
+  eq(await page.locator('section.group').evaluateAll(s => s.map(x => x.dataset.group)),
+    ['last', 'toiletry', 'meds', 'carryon', 'backpack']);
+  eq(await page.locator('[data-group="meds"] .tag').allTextContents(), ['Backpack']);
+  await page.locator('[data-act="editItem"][data-id="x-spray"]').click();
+  await page.locator('[data-act="moveItem"][data-id="x-spray"][data-arg="carryon"]').click();
+  eq(await page.locator('[data-group="meds"] .tag').allTextContents(), ['Carry-on']);
+  await page.locator('[data-group="meds"] [data-act="addOpen"]').click();
+  eq(await page.evaluate(() => ui.add.bag), 'backpack', 'a meds item starts in the backpack');
+  // pack-last wins over a kit
+  await page.evaluate(() => { state.trips[0].overlay.extras.push(migrateExtra({ id: 'x-eye', name: 'Eye drops',
+    kit: 'meds', last: true })); update(); });
+  eq(await page.evaluate(() => buildList(state.trips[0]).groups.filter(g => g.items.some(i => i.id === 'x-eye'))
+    .map(g => g.key)), ['last']);
+});
+
+test('schedules: the weekly example on every sample trip', async ({ page }) => {
+  // 2027-01-06 is a Wednesday
+  const cases = [['2027-01-06', '2027-01-09', 1, 'Wed evening'], ['2027-01-03', '2027-01-06', 0, null],
+    ['2027-01-02', '2027-01-04', 1, 'Sun morning'], ['2027-01-05', '2027-01-07', 1, 'Wed evening'],
+    ['2027-01-04', '2027-01-11', 2, 'Wed evening, Sun morning']];
+  for (const [start, end, n, label] of cases) {
+    await page.evaluate(() => __reset());
+    const r = await a_sched(page, start, end, [a_WEEKLY]);
+    eq(r['x-weekly'] || null, n ? [n, label] : null, start + ' → ' + end);
+  }
+  // Sun→Wed counts nothing, so the item is left out, not "removed"
+  eq(await page.evaluate(() => buildList(state.trips[0]).removed.length), 0);
+});
+
+test('schedules: daily packs, count each, spare, a 0-count schedule and the row label', async ({ page }) => {
+  let r = await a_sched(page, CALIBRATION.start, CALIBRATION.end, [a_DAILY,
+    { id: 'x-two', name: 'Daily packs (two)', count: 2, spare: 1, schedule: [{ at: 'morning' }] },
+    { id: 'x-both', name: 'Eye drops', schedule: [{ at: 'morning' }, { at: 'evening', days: null }] },
+    { id: 'x-none', name: 'Monthly dose', spare: 2, schedule: [{ at: 'morning', days: [4] }] }]);
+  eq(r['x-daily'], [3, 'Sun, Mon, Tue mornings'], 'one per morning away');
+  eq(r['x-two'], [7, '2 each · Sun, Mon, Tue mornings + 1 spare']);
+  eq(r['x-both'], [6, 'Sat, Sun, Mon evenings · Sun, Mon, Tue mornings']);
+  eq(r['x-none'], undefined, 'matches nothing: count 0 and left out, spare and all');
+  r = await a_sched(page, '2027-03-10', '2027-03-10', [a_DAILY]);
+  eq(r['x-daily'], undefined, 'a day trip has no mornings away');
+  // the row shows what was counted
+  await page.evaluate(() => { __reset(); state.standing.add = [migrateExtra({ id: 'x-weekly', name: 'Weekly dose',
+    kit: 'meds', schedule: [{ at: 'evening', days: [3] }, { at: 'morning', days: [0] }] })]; });
+  await page.evaluate(() => __trip({ start: '2027-01-04', end: '2027-01-11' }));
+  eq((await textOf(page, '[data-item="x-weekly"] .name')).trim(), '2 Weekly doseWed evening, Sun morning');
+  // a trip's own scheduled extra takes a count override (its count is per dose) and resets
+  await page.evaluate(() => { const t = state.trips[0]; t.overlay.extras.push(migrateExtra({ id: 'x-own',
+    name: 'Daily packs', schedule: [{ at: 'morning' }] })); update(); });
+  await page.locator('[data-act="editItem"][data-id="x-own"]').click();
+  await page.locator('[data-act="countStep"][data-id="x-own"][data-arg="1"]').click();
+  eq(await page.evaluate(() => [state.trips[0].overlay.counts, state.trips[0].overlay.extras[0].count]),
+    [{ 'x-own': 8 }, 1]);
+  assert((await textOf(page, '[data-item="x-own"]')).includes('edited'), 'edited mark');
+  // repack skips a consumable scheduled item
+  await page.evaluate(() => { state.trips[0].standing.add[0].consumable = true; });
+  eq(await page.evaluate(() => b_repackGroups(state.trips[0]).flatMap(g => g.items).some(i => i.id === 'x-weekly')),
+    false);
+});
+
+test('new fields: migrate validates them, cleanState drops defaults, round trip', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const m = migrate({ standing: { never: ['lint-roller', 3, 'lint-roller'], add: [
+      { id: 'x-a', name: 'Weekly dose', kit: 'meds', spare: -2, schedule: [{ at: 'noon' },
+        { at: 'evening', days: [3, 3, 1] }, { at: 'morning', days: [9, '1'] }, { at: 'morning', days: 'Mon' }] },
+      { id: 'x-b', name: 'Comb', kit: 'bogus', schedule: 'daily', spare: '2' },
+      { id: 'x-c', name: 'Allergy spray', kit: 'meds', schedule: [] }] },
+    trips: [{ id: 't1', start: '2027-01-30', end: '2027-02-02', suggestSkipped: ['sleepwear', ''] }] });
+    const st = m.standing, clean = cleanState(m);
+    return { never: st.never, a: st.add[0], b: st.add[1], c: st.add[2], skipped: m.trips[0].suggestSkipped,
+      clean: clean.standing, cleanTrip: clean.trips[0].suggestSkipped,
+      same: JSON.stringify(migrate(JSON.parse(JSON.stringify(clean)))) === JSON.stringify(m),
+      plain: cleanExtra(migrateExtra({ id: 'x-p', name: 'Pen' })),
+      kitBags: [migrateExtra({ name: 'Comb', kit: 'toiletry' }).bag, migrateExtra({ name: 'Comb', bag: 'suitcase',
+        kit: 'toiletry' }).bag] };
+  });
+  eq(r.never, ['lint-roller']);
+  eq(r.a, { id: 'x-a', name: 'Weekly dose', bag: 'backpack', count: 1, last: false, consumable: false, kit: 'meds',
+    schedule: [{ at: 'evening', days: [1, 3] }], spare: 0 });
+  eq([r.b.kit, r.b.schedule, r.b.spare, r.b.bag], [null, null, 2, 'carryon']);
+  eq([r.c.schedule, r.c.bag], [null, 'backpack']);
+  eq(r.skipped, ['sleepwear']);
+  eq(r.clean.add[0], { id: 'x-a', name: 'Weekly dose', bag: 'backpack', count: 1, kit: 'meds',
+    schedule: [{ at: 'evening', days: [1, 3] }] });
+  eq([r.clean.never, r.cleanTrip], [['lint-roller'], ['sleepwear']]);
+  eq(r.plain, { id: 'x-p', name: 'Pen', bag: 'carryon', count: 1 }, 'no empty new fields are saved');
+  eq(r.kitBags, ['checked', 'carryon'], 'a kit item with no bag follows its kit; an old suitcase is the carry-on');
+  assert(r.same, 'migrate(cleanState(s)) equals s');
+});
+
+// ---- setup code
+const a_CODE_ITEMS = [a_WEEKLY, a_DAILY, { id: 'x-spray', name: 'Allergy spray', kit: 'meds' },
+  { id: 'x-comb', name: 'Comb', kit: 'toiletry', bag: 'checked' }];
+
+test('setup code: format and round trip', async ({ page }) => {
+  const r = await page.evaluate(items => {
+    const code = makeSetupCode(items.concat([{ id: 'Bad id!', name: 'Crème ✓', count: 2 }, { name: 'No id' }]));
+    const back = readSetupCode(code), spaced = readSetupCode('  ' + code.slice(0, 20) + '\n ' + code.slice(20) + '\n');
+    return { code, back, spaced: JSON.stringify(spaced) === JSON.stringify(back),
+      again: makeSetupCode(back) === code, want: items.map(migrateExtra) };
+  }, a_CODE_ITEMS);
+  assert(/^PL1\.[A-Za-z0-9_-]+$/.test(r.code), 'PL1. + base64url, no padding: ' + r.code);
+  const json = JSON.parse(Buffer.from(r.code.slice(4), 'base64url').toString('utf8'));
+  eq(Object.keys(json), ['v', 'items']);
+  eq(json.v, 1);
+  eq(json.items[0], { id: 'x-weekly', name: 'Weekly dose', bag: 'backpack', count: 1, consumable: true, kit: 'meds',
+    schedule: [{ at: 'evening', days: [3] }, { at: 'morning', days: [0] }] });
+  eq(r.back.slice(0, 4), r.want, 'items come back as full Extras');
+  eq([r.back[4].name, r.back[4].count, /^x-[a-z0-9-]{1,40}$/.test(r.back[4].id), r.back[4].id !== 'Bad id!'],
+    ['Crème ✓', 2, true, true], 'UTF-8 names; a bad id is replaced');
+  assert(/^x-[a-z0-9-]{1,40}$/.test(r.back[5].id), 'a missing id is made');
+  assert(r.spaced, 'spaces and line breaks from pasting are ignored');
+  assert(r.again, 'codes are stable once the ids are made');
+});
+
+test('setup code: bad codes are refused and change nothing', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const b64 = s => 'PL1.' + btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return ['', 'hello', 'PL1.', 'PL1.!!!', 'PL2.' + makeSetupCode([{ name: 'Comb' }]).slice(4), b64('not json'),
+      b64('{"v":2,"items":[{"name":"Comb"}]}'), b64('{"v":1,"items":[]}'), b64('{"v":1,"items":[1,"x",null]}'),
+      b64('{"v":1}'), b64('[1]'), 'PL1.' + makeSetupCode([{ name: 'Comb' }]).slice(5), b64('\xff\xfe')]
+      .map(readSetupCode);
+  });
+  eq(r, Array(13).fill(null));
+  await page.evaluate(cal => { __today('2027-01-20'); __trip(cal); go('settings'); }, CALIBRATION);
+  const before = await page.evaluate(() => JSON.stringify(state));
+  await page.fill('[data-input="setupText"]', 'PL1.eyJ2IjoxfQ');
+  await page.locator('[data-act="setupCheck"]').click();
+  assert((await textOf(page, '.setup .msg.bad')).includes('That code didn\'t work'), 'says so');
+  eq(await page.locator('[data-act="setupAdd"]').count(), 0);
+  eq(await page.evaluate(() => JSON.stringify(state)), before, 'nothing changed');
+});
+
+test('setup code: merges into every-trip items and trips that have not ended', async ({ page }) => {
+  await page.evaluate(() => {
+    __today('2027-01-31');
+    const mk = (name, start, end) => __trip({ start, end }, { name });
+    mk('Ended', '2027-01-20', '2027-01-23');
+    mk('Now', '2027-01-30', '2027-02-02');
+    mk('Next', '2027-02-10', '2027-02-12');
+    mk('Ends today', '2027-01-28', '2027-01-31');
+    state.standing.add.push(migrateExtra({ id: 'x-spray', name: 'Allergy spray', kit: 'meds' }));
+    go('settings');
+  });
+  const code = await page.evaluate(items => makeSetupCode(items), a_CODE_ITEMS);
+  await page.fill('[data-input="setupText"]', code);
+  await page.locator('[data-act="setupCheck"]').click();
+  const preview = await textOf(page, '.setup-preview');
+  for (const s of ['Adds 3 every-trip items:', 'Weekly dose', 'Wed evening, Sun morning', 'Daily packs',
+    'Every morning', 'Medicine & supplements (Backpack)', 'Toiletry bag (Checked)', '1 already on your list is skipped',
+    'Your next trips get them, and so do Ends today, Next, Now, which haven\'t ended.',
+    'Trips that have ended keep their lists.']) assert(preview.includes(s), 'preview shows "' + s + '": ' + preview);
+  eq(await page.evaluate(() => state.standing.add.length), 1, 'nothing added before Add them');
+  await page.locator('[data-act="setupAdd"]').click();
+  assert((await textOf(page, '.setup .msg')).includes('Added 3 every-trip items.'));
+  const r = await page.evaluate(() => ({
+    standing: state.standing.add.map(x => x.id),
+    trips: Object.fromEntries(state.trips.map(t => [t.name, t.standing.add.map(x => x.id)])),
+    now: buildList(state.trips.find(t => t.name === 'Now')).groups.map(g => [g.key, g.items.filter(i => i.extra)
+      .map(i => [i.id, i.count, i.bag])]).filter(g => g[1].length) }));
+  eq(r.standing, ['x-spray', 'x-weekly', 'x-daily', 'x-comb'], 'no duplicates');
+  eq(r.trips.Ended, [], 'an ended trip keeps its list');
+  eq(r.trips.Now, ['x-weekly', 'x-daily', 'x-spray', 'x-comb'], 'a trip already made picks them up');
+  eq(r.trips.Next, r.trips.Now);
+  eq(r.trips['Ends today'], r.trips.Now, 'a trip ending today has not ended');
+  eq(r.now, [['toiletry', [['x-comb', 1, 'carryon']]], ['meds', [['x-weekly', 1, 'backpack'],
+    ['x-daily', 3, 'backpack'], ['x-spray', 1, 'backpack']]]]);
+  // the same code again adds nothing
+  await page.fill('[data-input="setupText"]', code);
+  await page.locator('[data-act="setupCheck"]').click();
+  assert((await textOf(page, '.setup-preview')).includes('All 4 items in this code are already on your list.'));
+  eq(await page.locator('[data-act="setupAdd"]').count(), 0);
+  eq(await page.evaluate(() => applySetupCode(readSetupCode(makeSetupCode([{ id: 'x-comb', name: 'Comb' }])))
+    .items.length), 0);
+  eq(await page.evaluate(() => [state.standing.add.length, state.trips.map(t => t.standing.add.length)]),
+    [4, [4, 4, 4, 0]]);
+  // and the every-trip items show in the Standing changes list
+  await page.locator('[data-act="setupCancel"]').click();
+  await page.locator('[data-act="openStanding"]').click();
+  eq(await page.locator('[data-act="undoAdd"]').count(), 4);
+});
+
+// ---- old saves: tests/fixtures/save-v1.json is what the live v1 build (commit b774f01) saved after making trips
+// with ticks, tweaks, every-trip and one-off items, repack ticks, notes, a standing skip and a forecast.
+const a_SAVE_V1 = require('fs').readFileSync(path.resolve(__dirname, 'fixtures', 'save-v1.json'), 'utf8');
+
+test('old saves: a v1 save loads with everything intact and saves back unchanged', async ({ page }) => {
+  await page.evaluate(raw => localStorage.setItem('pack-list-v1', raw), a_SAVE_V1);
+  await page.reload();
+  const v1 = JSON.parse(a_SAVE_V1);
+  const r = await page.evaluate(() => ({ trips: state.trips, standing: state.standing, banner: ui.banner,
+    view: state.view.name, resaved: cleanState(state) }));
+  eq(r.banner, '');
+  eq(r.trips.map(t => t.name), ['Denver', 'Boise']);
+  const t = r.trips[0], o = v1.trips[0];
+  eq([t.id, t.start, t.end, t.answers.bags], [o.id, o.start, o.end, o.answers.bags]);
+  eq(t.packed, o.packed, 'ticks');
+  eq(t.repacked, o.repacked, 'repack ticks');
+  eq(t.overlay.counts, o.overlay.counts, 'count tweak');
+  eq(t.overlay.removed, o.overlay.removed);
+  eq(t.overlay.bags, o.overlay.bags, 'move tweak');
+  eq(t.overlay.extras.map(x => [x.id, x.name, x.count, x.bag, x.kit, x.schedule, x.spare]),
+    [[o.overlay.extras[0].id, 'Tripod', 2, 'backpack', null, null, 0]]);
+  eq(t.standing.add.map(x => x.name), ['Razor'], 'the trip\'s every-trip snapshot');
+  eq(r.standing.add.map(x => x.name), ['Razor']);
+  eq(r.standing.remove, ['devotional']);
+  eq([r.standing.never, t.suggestSkipped], [[], []]);
+  eq(t.notes.forgot.map(f => [f.text, f.bag, f.handled]), [['Tie', 'checked', false]]);
+  eq(t.notes.unneeded, [{ itemId: 'gloves', handled: false }]);
+  eq(t.notes.doneAt, o.notes.doneAt);
+  eq([t.place, t.forecast.days.length, t.forecast.declined], [o.place, 4, ['rain']]);
+  eq(r.resaved, v1, 'saving it again loses nothing and adds nothing');
+  // and the checklist still works with it
+  await page.evaluate(id => go('trip', id), t.id);
+  assert((await textOf(page, '.bar-label')).includes('3 of 35 packed'), await textOf(page, '.bar-label'));
+  assert((await textOf(page, '[data-item="casual-shirts"]')).includes('edited'));
+  eq(await page.evaluate(() => buildList(curTrip()).groups.find(g => g.key === 'carryon').items.map(i => i.id)),
+    ['casual-shirts', 'computer', 'mouse', 'charger', 'headset']);
 });
 //
 //
@@ -594,14 +892,19 @@ test('repack: last things go in their own group; groups follow the trip bags', a
       g({ bags: ['checked', 'backpack'] })];
   }, CALIBRATION);
   const L = 'Last things before you leave the room';
-  eq(r[0], [['carryon', 'Carry-on'], ['backpack', 'Backpack'], ['last', L]]);
-  eq(r[1], [['checked', 'Checked suitcase'], ['backpack', 'Backpack'], ['last', L]], 'empty carry-on is left out');
-  eq(r[2], [['backpack', 'Backpack'], ['last', L]]);
-  eq(r[3], [['checked', 'Checked suitcase'], ['backpack', 'Backpack'], ['last', L]]);
+  const T = ['toiletry', 'Toiletry bag'];
+  eq(r[0], [T, ['carryon', 'Carry-on'], ['backpack', 'Backpack'], ['last', L]]);
+  eq(r[1], [T, ['checked', 'Checked suitcase'], ['carryon', 'Carry-on'], ['backpack', 'Backpack'], ['last', L]]);
+  eq(r[2], [T, ['backpack', 'Backpack'], ['last', L]]);
+  eq(r[3], [T, ['checked', 'Checked suitcase'], ['backpack', 'Backpack'], ['last', L]]);
+  const empty = await page.evaluate(cal => b_repackGroups(__trip(Object.assign({}, cal,
+    { bags: ['checked', 'carryon', 'backpack'] }), { overlay: { removed: ['computer', 'mouse', 'charger', 'headset',
+    'deodorant', 'toothpaste', 'toothbrush', 'hair-pomade', 'contacts', 'glasses'] } })).map(x => x.key), CALIBRATION);
+  eq(empty, ['checked', 'backpack', 'last'], 'empty groups are left out');
   const items = await page.evaluate(cal => b_repackGroups(__trip(Object.assign({}, cal, { bags: ['backpack'] })))
     .map(g => [g.key, g.items.map(i => i.id)]), CALIBRATION);
-  assert(items[0][1].includes('socks') && !items[0][1].includes('toiletries'), 'clothes ride in the backpack');
-  eq(items[1][1], ['toiletries', 'ipad', 'charging-station', 'airpods']);
+  assert(items[1][1].includes('socks') && !items[0][1].includes('toiletries'), 'clothes ride in the backpack');
+  eq(items[2][1], ['toiletries', 'ipad', 'charging-station', 'airpods']);
 });
 
 test('checklist has a Repack button that opens the repack screen', async ({ page }) => {
@@ -1023,6 +1326,152 @@ test('weather: trips with no place or that have ended show no card and fetch not
   await page.evaluate(() => { curTrip().place = { name: 'Denver', region: '', country: '', lat: 1, lon: 2 }; render(); });
   await page.waitForTimeout(150);
   eq(calls.fc.length, 0);
+});
+//
+//
+//
+// ==== F tests ====
+const f_BASE = { start: '2027-03-02', end: '2027-03-05', dressNights: [], transport: 'drive', weather: [],
+  workoutsThere: 0, bags: ['carryon', 'backpack'] };
+// keys suggested for a trip with these answers (and optional extras on the trip)
+const f_keys = (page, ans, extra) => page.evaluate(([a, x]) => {
+  const t = __trip(a, x); return f_list(t, buildList(t)).map(s => s.key);
+}, [Object.assign({}, f_BASE, ans), extra || {}]);
+const f_open = async (page, ans, extra) => {
+  const id = await page.evaluate(([a, x]) => __trip(a, x).id, [Object.assign({}, f_BASE, ans), extra || {}]);
+  await page.evaluate(id => go('trip', id), id);
+  return id;
+};
+const f_ALWAYS = ['sleepwear', 'laundry-bag', 'swimsuit', 'casual-shoes', 'belt', 'work-badge', 'laptop-adapters',
+  'pen-notebook', 'earplugs-eye-mask', 'car-charger', 'phone-mount', 'hand-sanitizer', 'floss', 'razor',
+  'beard-trimmer', 'band-aids'];
+
+test('suggestions: each condition shows and hides', async ({ page }) => {
+  const k = await f_keys(page, {});
+  eq(k, f_ALWAYS, 'plain drive trip');
+  const has = (list, key) => list.includes(key);
+  const biz = await f_keys(page, { dressNights: ['business'] });
+  assert(has(biz, 'lint-roller') && has(biz, 'travel-steamer') && !has(biz, 'belt'), 'business night');
+  const bc = await f_keys(page, { dressNights: ['bizcasual'] });
+  assert(has(bc, 'lint-roller') && has(bc, 'belt'), 'biz casual night keeps belt suggestion');
+  assert(!has(k, 'lint-roller') && !has(k, 'travel-steamer'), 'no dress nights');
+  const fly = await f_keys(page, { transport: 'fly' });
+  assert(has(fly, 'wallet-id') && has(fly, 'neck-pillow') && !has(fly, 'car-charger') && !has(fly, 'phone-mount'), 'fly');
+  assert(!has(fly, 'prescription-labels'), 'flying with no meds-kit item');
+  assert(has(k, 'car-charger') && has(k, 'phone-mount') && !has(k, 'wallet-id') && !has(k, 'neck-pillow'), 'drive');
+  const rain = await f_keys(page, { weather: ['rain'] });
+  assert(has(rain, 'rain-jacket') && !has(k, 'rain-jacket'), 'rain');
+  const cold = await f_keys(page, { weather: ['cold'] });
+  assert(has(cold, 'lip-balm') && !has(cold, 'sunscreen') && !has(k, 'lip-balm'), 'cold');
+  const hot = await f_keys(page, { weather: ['hot'] });
+  assert(has(hot, 'sunscreen') && !has(hot, 'lip-balm') && !has(k, 'sunscreen'), 'hot');
+  const long = await f_keys(page, { end: '2027-03-06' }), short = await f_keys(page, { end: '2027-03-05' });
+  assert(has(long, 'nail-clippers') && !has(short, 'nail-clippers'), '4+ nights');
+  const gym = await f_keys(page, { workoutsThere: 2 });
+  assert(has(gym, 'water-bottle') && !has(k, 'water-bottle'), 'workouts');
+});
+
+test('suggestions: meds-kit conditions', async ({ page }) => {
+  const dose = { id: 'x-dose', name: 'Weekly dose', bag: 'backpack', count: 1, kit: 'meds', consumable: true,
+    schedule: [{ at: 'evening', days: [3] }] }; // Wed evening: 2027-03-03 is a Wednesday
+  const plain = { id: 'x-pack', name: 'Daily packs', bag: 'backpack', count: 1, kit: 'meds' };
+  const ov = x => ({ overlay: { counts: {}, removed: [], extras: [x] } });
+  const noMeds = await f_keys(page, { transport: 'fly' });
+  assert(!noMeds.includes('prescription-labels') && !noMeds.includes('sharps-container'));
+  const withPlain = await f_keys(page, { transport: 'fly' }, ov(plain));
+  assert(withPlain.includes('prescription-labels') && !withPlain.includes('sharps-container'), 'unscheduled item');
+  const driving = await f_keys(page, {}, ov(plain));
+  assert(!driving.includes('prescription-labels'), 'labels only when flying');
+  const sched = await f_keys(page, {}, ov(dose));
+  assert(sched.includes('sharps-container'), 'scheduled meds-kit item');
+  const offDay = await f_keys(page, { start: '2027-03-05', end: '2027-03-08' }, ov(dose));
+  assert(!offDay.includes('sharps-container'), 'a schedule that counts nothing leaves the item out');
+});
+
+test('suggestions: collapsed section, count, and nothing changes without a tap', async ({ page }) => {
+  await f_open(page, {});
+  const before = await page.evaluate(() => JSON.stringify(cleanState(state)));
+  const n = f_ALWAYS.length;
+  eq((await textOf(page, '.suggested .f-toggle')).trim(), 'Suggested for this trip (' + n + ')');
+  eq(await page.locator('.suggested .f-row').count(), 0, 'collapsed by default');
+  assert(await page.evaluate(() => document.querySelector('.suggested').nextElementSibling === null ||
+    !document.querySelector('.suggested').previousElementSibling.matches('.removed')));
+  await page.locator('[data-act="fToggle"]').click();
+  eq(await page.locator('.suggested .f-row').count(), n);
+  await page.locator('[data-sug="sleepwear"] [data-act="fAdd"]').click();
+  eq(await page.locator('[data-sug="sleepwear"] [data-act="fAddSave"]').count(), 2, 'asks just this trip or every trip');
+  eq(await page.evaluate(() => JSON.stringify(cleanState(state))), before, 'opening and choosing change nothing');
+});
+
+test('suggestions: Add for this trip only', async ({ page }) => {
+  await f_open(page, {});
+  await page.locator('[data-act="fToggle"]').click();
+  await page.locator('[data-sug="floss"] [data-act="fAdd"]').click();
+  await page.locator('[data-sug="floss"] [data-arg="trip"]').click();
+  const r = await page.evaluate(() => ({ x: curTrip().overlay.extras, st: state.standing.add, ts: curTrip().standing.add,
+    g: buildList(curTrip()).groups.find(g => g.key === 'toiletry').items.map(i => i.id) }));
+  eq(r.x.map(x => [x.id, x.kit, x.bag, x.count]), [['r-floss', 'toiletry', 'checked', 1]]);
+  eq([r.st, r.ts], [[], []]);
+  assert(r.g.includes('r-floss'), 'shows in the toiletry group');
+  eq(await page.locator('[data-sug="floss"]').count(), 0, 'no longer suggested');
+  eq((await textOf(page, '.suggested .f-toggle')).trim(), 'Suggested for this trip (' + (f_ALWAYS.length - 1) + ')');
+  assert(await page.locator('.suggested .rows').count() === 1, 'section stays open');
+});
+
+test('suggestions: Add for every trip writes both standing copies', async ({ page }) => {
+  await f_open(page, {});
+  await page.locator('[data-act="fToggle"]').click();
+  await page.locator('[data-sug="band-aids"] [data-act="fAdd"]').click();
+  await page.locator('[data-sug="band-aids"] [data-arg="every"]').click();
+  const r = await page.evaluate(() => ({ st: state.standing.add, ts: curTrip().standing.add, ov: curTrip().overlay.extras,
+    meds: buildList(curTrip()).groups.find(g => g.key === 'meds').items.map(i => [i.id, i.bag]) }));
+  eq(r.st.map(x => [x.id, x.kit, x.bag]), [['r-band-aids', 'meds', 'backpack']]);
+  eq(r.ts, r.st);
+  eq(r.ov, []);
+  eq(r.meds, [['r-band-aids', 'backpack']]);
+  // a new trip gets it from standing and doesn't suggest it
+  const k = await f_keys(page, {});
+  assert(!k.includes('band-aids'), 'not suggested again');
+  eq(await page.evaluate(() => state.trips[state.trips.length - 1].standing.add.map(x => x.id)), ['r-band-aids']);
+});
+
+test('suggestions: Skip only affects this trip', async ({ page }) => {
+  await f_open(page, {});
+  await page.locator('[data-act="fToggle"]').click();
+  await page.locator('[data-sug="razor"] [data-act="fSkip"]').click();
+  eq(await page.evaluate(() => curTrip().suggestSkipped), ['razor']);
+  eq(await page.locator('[data-sug="razor"]').count(), 0);
+  eq(await page.evaluate(() => state.standing.never), []);
+  assert((await f_keys(page, {})).includes('razor'), 'a new trip still suggests it');
+});
+
+test('suggestions: Don\'t suggest again hides on new trips and undo restores it', async ({ page }) => {
+  const id = await f_open(page, {});
+  await page.locator('[data-act="fToggle"]').click();
+  await page.locator('[data-sug="swimsuit"] [data-act="fNever"]').click();
+  eq(await page.evaluate(() => state.standing.never), ['swimsuit']);
+  eq(await page.locator('[data-sug="swimsuit"]').count(), 0);
+  assert(!(await f_keys(page, {})).includes('swimsuit'), 'hidden on a new trip');
+  await page.evaluate(() => go('settings'));
+  assert((await textOf(page, 'main')).includes('1 standing change'));
+  await page.locator('[data-act="openStanding"]').click();
+  const t = await textOf(page, 'main');
+  assert(t.includes('Never suggest') && t.includes('Swimsuit') && !t.includes('Nothing here yet'), t);
+  await page.locator('[data-act="fUndoNever"]').click();
+  eq(await page.evaluate(() => state.standing.never), []);
+  assert((await f_keys(page, {})).includes('swimsuit'), 'suggested again');
+  await page.evaluate(id => go('trip', id), id);
+});
+
+test('suggestions: an added suggestion is not suggested again, even after removal', async ({ page }) => {
+  await f_open(page, {});
+  await page.locator('[data-act="fToggle"]').click();
+  await page.locator('[data-sug="sleepwear"] [data-act="fAdd"]').click();
+  await page.locator('[data-sug="sleepwear"] [data-arg="trip"]').click();
+  await page.evaluate(() => { curTrip().overlay.removed.push('r-sleepwear'); update(); });
+  eq(await page.evaluate(() => buildList(curTrip()).removed.map(i => i.id)), ['r-sleepwear']);
+  eq(await page.locator('[data-sug="sleepwear"]').count(), 0, 'in Removed, so not suggested');
+  eq(await page.evaluate(() => f_list(curTrip(), buildList(curTrip())).length), f_ALWAYS.length - 1);
 });
 //
 //

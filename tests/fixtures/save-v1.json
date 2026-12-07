@@ -1,0 +1,158 @@
+{
+ "v": 1,
+ "trips": [
+  {
+   "id": "t-mxcn0rifnrn8f0",
+   "created": 1796609688135,
+   "start": "2027-01-30",
+   "end": "2027-02-02",
+   "answers": {
+    "workDays": 3,
+    "workoutsThere": 3,
+    "leaveDayWorkout": true,
+    "dressNights": [
+     "business"
+    ],
+    "transport": "fly",
+    "weather": [
+     "cold"
+    ],
+    "bags": [
+     "checked",
+     "carryon",
+     "backpack"
+    ]
+   },
+   "name": "Denver",
+   "overlay": {
+    "counts": {
+     "casual-shirts": 2
+    },
+    "removed": [
+     "hat"
+    ],
+    "extras": [
+     {
+      "id": "x-mxcn0rw4w8jfak",
+      "name": "Tripod",
+      "bag": "backpack",
+      "count": 2
+     }
+    ],
+    "bags": {
+     "casual-shirts": "carryon"
+    }
+   },
+   "packed": {
+    "socks": 6,
+    "computer": 1,
+    "x-mxcn0rw4w8jfak": 2
+   },
+   "repacked": {
+    "socks": 6
+   },
+   "notes": {
+    "forgot": [
+     {
+      "id": "f-mxcn0s3imdq4v3",
+      "text": "Tie",
+      "bag": "checked"
+     }
+    ],
+    "unneeded": [
+     {
+      "itemId": "gloves"
+     }
+    ],
+    "doneAt": 1796609688928
+   },
+   "standing": {
+    "add": [
+     {
+      "id": "x-mxcn0rtdyvse6d",
+      "name": "Razor",
+      "bag": "checked",
+      "count": 1
+     }
+    ]
+   },
+   "place": {
+    "name": "Denver",
+    "region": "Colorado",
+    "country": "United States",
+    "lat": 39.73915,
+    "lon": -104.9847
+   },
+   "forecast": {
+    "fetchedAt": 1800000000000,
+    "days": [
+     {
+      "date": "2027-01-30",
+      "hi": 40.5,
+      "lo": 24.5,
+      "pop": 9
+     },
+     {
+      "date": "2027-01-31",
+      "hi": 39.5,
+      "lo": 23,
+      "pop": 60
+     },
+     {
+      "date": "2027-02-01",
+      "hi": 40.2,
+      "lo": 29.3,
+      "pop": 3
+     },
+     {
+      "date": "2027-02-02",
+      "hi": 46.6,
+      "lo": 34.4,
+      "pop": 3
+     }
+    ],
+    "suggests": [
+     "cold",
+     "rain"
+    ],
+    "declined": [
+     "rain"
+    ]
+   }
+  },
+  {
+   "id": "t-mxcn0rict5qome",
+   "created": 1796609688133,
+   "start": "2027-01-02",
+   "end": "2027-01-05",
+   "answers": {
+    "workDays": 2,
+    "workoutsThere": 1,
+    "transport": "drive",
+    "bags": [
+     "carryon",
+     "backpack"
+    ],
+    "leaveDayWorkout": false
+   },
+   "name": "Boise"
+  }
+ ],
+ "standing": {
+  "add": [
+   {
+    "id": "x-mxcn0rtdyvse6d",
+    "name": "Razor",
+    "bag": "checked",
+    "count": 1
+   }
+  ],
+  "remove": [
+   "devotional"
+  ]
+ },
+ "view": {
+  "name": "trip",
+  "tripId": "t-mxcn0rifnrn8f0"
+ }
+}

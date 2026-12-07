@@ -2,7 +2,11 @@
 
 A phone-first packing checklist for 3–4 day work trips. `SPEC.md` is the full brief; read it before changing rules or data.
 Its Amendment 1 (at the end) overrides anything above it: bags are a question, adding asks "just this trip or every
-trip?", and chat D owns destination and weather.
+trip?", and chat D owns destination and weather. Amendment 2 (after it) overrides both: work tech, kits, scheduled
+counts, the setup code and chat F's suggestions.
+**Privacy (hard rule):** no medicine, supplement or drug name anywhere in the repo or in a commit message: code, tests,
+fixtures, comments, docs. The owner's real list lives only on their phone (it arrives as a setup code). Tests use
+made-up names such as "Allergy spray", "Weekly dose" or "Daily packs".
 Served by GitHub Pages from `main` at porkupine0.github.io/Packing/. No build step. The only network calls are D's
 Open-Meteo city search and forecast (no key; the CC BY 4.0 credit must show wherever forecast data shows).
 
@@ -19,17 +23,17 @@ Open-Meteo city search and forecast (no key; the CC BY 4.0 credit must show wher
 
 ## Section map
 CSS: `/* ==== A: core styles ==== */`, `/* ==== B: trips styles ==== */`, `/* ==== C: notes styles ==== */`,
-`/* ==== D: weather styles ==== */`.
+`/* ==== D: weather styles ==== */`, `/* ==== F: suggestions styles ==== */`.
 JS, in this order: `// ==== A: core ====`, `// ==== B: trips ====`, `// ==== C: notes ====`, `// ==== D: weather ====`,
-`// ==== boot ====`.
+`// ==== F: suggestions ====`, `// ==== boot ====`.
 Keep the markers exactly, and the 3 padding lines between sections. Each chat edits only its own sections.
 
 Inside A: master list `RULES` → helpers → dates → state and `migrate()` → `cleanState()` → `save()`/`loadState()`
 → `buildList()` → drafts (`makeDraft`, `openNewTrip`, `commitDraft`) → router and events → shared markup
-(`topbar`, `stepper`, `seg`, `progressBar`) → new-trip screen → checklist → settings → test helpers.
+(`topbar`, `stepper`, `seg`, `progressBar`) → new-trip screen → checklist → settings → setup code → test helpers.
 B holds `SCREENS.home`, `tripActionsB(trip)`, `copyTrip(id)`. C holds `tripActionsC(trip)`, `suggestionsHtml(draft)`,
 `settingsExtrasC()`. D holds `weatherHtml(draft)` (top of the Weather question) and `weatherCardHtml(trip)` (checklist,
-under the header). Boot loads state and does the first `render()` after B, C and D have registered.
+under the header). F holds `suggestedHtml(trip, list)` (A renders it on the checklist above Removed). Boot loads state and does the first `render()` after B, C, D and F have registered.
 
 ## How it works
 - **Router:** `state.view = { name, tripId }`; `SCREENS[name]()` returns HTML. `go(name, tripId)` saves and renders.
@@ -44,14 +48,36 @@ under the header). Boot loads state and does the first `render()` after B, C and
 - `migrate(raw)` fills every optional field with its default; `cleanState()` drops empty and unknown fields before saving.
   A save that fails to parse is copied to `pack-list-v1-corrupt` and the app starts fresh with a banner.
   Restore keeps the old state in `pack-list-v1-before-restore`. Never change the save format in a way that could lose trips.
-- Every data field is already defined in `migrate()`. Don't add fields.
+- Every data field is already defined in `migrate()`. Don't add fields. Amendment 2 added (all optional): Extra `kit`
+  (null), `schedule` (null), `spare` (0); trip `suggestSkipped` ([]); standing `never` ([], in `state.standing` and in
+  each trip's snapshot). `tests/fixtures/save-v1.json` is a real save from the v1 build; it must keep loading and
+  must save back byte-for-byte equal (`cleanState(migrate(v1)) = v1`).
 - **Never store the built list.** `buildList(trip)`: rules → `trip.standing` (remove, delta, add) → `trip.overlay`
-  (counts, removed, extras) → drop zero counts → groups (pack-last, then one per bag taken) plus `removed`.
+  (counts, removed, extras) → drop zero counts → groups (pack-last, toiletry kit, meds kit, then one per bag taken)
+  plus `removed`. Built items carry `kit` and `scheduleLabel` (null unless scheduled).
 - Item ids are stable forever. Never rename one; add a new id.
 - Bags: `answers.bags` is a non-empty subset of `checked`, `carryon`, `backpack`. A rule's `order` is a bag preference
-  (`CLOTHES` or `TECH`); an item goes to the first bag the trip takes. Extras prefer their own `bag`, then fall back
-  through their class order. `overlay.bags[id]` moves an item while that bag is taken. One group per bag taken, even
-  if empty. Old saves' `'suitcase'` bag reads as `'carryon'`.
+  (`CLOTHES`, `TECH`, or a function of `c` such as `WORK_TECH`: computer, mouse, charger and headset go in the carry-on
+  when a checked bag is taken, else the backpack); an item goes to the first bag the trip takes. Extras prefer their
+  own `bag`, then fall back through their kit's order (`KIT_ORDER`), or else their class order. `overlay.bags[id]`
+  moves an item while that bag is taken. One group per bag taken, even if empty. Old saves' `'suitcase'` bag reads
+  as `'carryon'`.
+- **Kits** (`KITS`: `toiletry` "Toiletry bag", `meds` "Medicine & supplements") are a flag on an item, never a bag
+  value: bags, the add form's bag picker, the move tweak, notes and `migrateBag` know only the three bags. Kit items
+  leave their bag group for the kit's group, each row tagged with its bag. Toiletry uses CLOTHES order, meds TECH.
+  The toiletry group always shows; the meds group only when it has items. `last` beats `kit`. The rule `toiletries`
+  is now "Toiletry bag" (still pack-last). "+ Add item" in a kit group makes an Extra with that `kit`. A kit item
+  with no bag defaults to its kit's first bag (meds → backpack, toiletry → checked).
+- **Schedules** (Extras only): `schedule: [{ at: 'morning'|'evening', days: null | [0..6] }]` (0 = Sunday, null =
+  every day), `spare` int. Evenings away = leave day … day before return; mornings away = day after leaving … return
+  day. Count = matching times × `count` + `spare`; nothing matching → 0 (spare too), so the item is left out. The row
+  shows `scheduleLabel`, e.g. "Wed evening, Sun morning" or "2 each · Sun, Mon, Tue mornings + 1 spare". A scheduled
+  trip extra's count step writes `overlay.counts` (its own `count` is per dose).
+- **Setup code** (Settings): `'PL1.' + base64url(UTF-8 JSON { "v": 1, "items": [Extra, ...] })`, unpadded.
+  `makeSetupCode(items)` / `readSetupCode(text)` (items or null; whitespace ignored). Each item passes
+  `migrateExtra`; an id is kept if it matches `/^x-[a-z0-9-]{1,40}$/`, else a new one is made; at most 100 items.
+  Add them merges (Restore still replaces): `state.standing.add` (ids already there skipped) and the `standing.add`
+  snapshot of every trip with `end >= todayStr()`. A bad code shows "That code didn't work" and changes nothing.
 - "+ Add item": Just this trip → `trip.overlay.extras`; Every trip → the same Extra in `state.standing.add` and in
   this trip's `trip.standing.add`.
 - `place` and `forecast` (draft and trip) default to `null`; D fills them.
@@ -69,8 +95,8 @@ under the header). Boot loads state and does the first `render()` after B, C and
 - A trip whose return date is today or later is "coming up and now"; upcoming sorts soonest first, past most recent first.
 - Copy goes through `openNewTrip`: it carries name, answers (bags too), overlay (counts, removed, extras, bags), place and
   `copiedFrom`; never dates, ticks, notes or forecast.
-- Repack ticks live in `trip.repacked`. Groups follow the trip's bags (empty ones left out), consumables are skipped, and
-  the last-things group comes at the end.
+- Repack ticks live in `trip.repacked`. Groups follow the built list's groups (kits first, then the trip's bags; empty
+  ones left out), consumables are skipped, and the last-things group comes at the end. Kit and last rows show their bag.
 
 ## C: notes (after-trip notes, suggestions, standing list)
 - C owns `SCREENS.notes`, `SCREENS.standing`, `notesUi` (screen-only), and actions prefixed `note*`, `sug*`, `undo*`.
@@ -94,9 +120,22 @@ under the header). Boot loads state and does the first `render()` after B, C and
 - Tests stub both hosts with the real responses in `tests/fixtures/`; expected `Failed to load resource` console lines
   are filtered by `d_failed(errors)` in the tests that expect a failed request.
 
+## F: suggestions (Amendment 2, B5)
+- F owns the `F` CSS and JS sections and `// ==== F tests ====`; prefix `f_`. Data: `trip.suggestSkipped` and
+  `state.standing.never` (both string keys). Screen-only memory is `f_ui`; helpers `f_list`, `f_html`, `f_extra`,
+  `f_never`, `f_neverHtml`; actions `fToggle`, `fAdd`, `fAddSave`, `fSkip`, `fNever`, `fUndoNever`.
+- `SUGGESTIONS` is the catalog: `{ key, name, kit?|order, when(ctx), why }`, keys in kebab-case. Never put a medicine
+  name in it. The section is collapsed by default, hidden when empty, and its toggle uses `.f-toggle`.
+- Add opens Just this trip / Every trip (Every trip writes both standing copies, with duplicate guards). Skip is this
+  trip only. Don't suggest again goes to `state.standing.never` and is undone from C's Standing changes list, where F
+  added a marked block (`f_neverHtml()`, and `standingCountC()` counts never entries).
+- An added suggestion becomes an Extra with id `'r-' + key`; hidden when that id is on the trip (built list or
+  Removed), when the key is in `trip.suggestSkipped`, or in `state.standing.never`. F adds no fields.
+
 ## Tests
 Shared helpers at the top of `tests/run.js`; in-page helpers `__reset()`, `__trip(partialAnswers, extra)` and
 `__today('YYYY-MM-DD')`. Tests run at 390×844 in the America/Denver time zone and fail on any page or console error.
-Sections `// ==== A tests ====`, `// ==== B tests ====`, `// ==== C tests ====`, `// ==== D tests ====`; prefix
-constants `b_` / `c_` / `d_`.
+Sections `// ==== A tests ====`, `// ==== B tests ====`, `// ==== C tests ====`, `// ==== D tests ====`,
+`// ==== F tests ====`; prefix constants `a_` / `b_` / `c_` / `d_` / `f_`. Amendment 2's tests sit at the end of A's
+section. The golden test now also expects `headset` and the six toiletry-kit rules beyond the screenshot.
 Check layout changes with Playwright screenshots at 390×844; don't commit screenshots.

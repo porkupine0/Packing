@@ -175,6 +175,10 @@ svg { display: block; }
 .edit-panel .move { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .edit-panel .move > span { color: var(--muted); font-size: 14px; }
 .edit-panel .move .seg { background: var(--bg); }
+.edit-panel .last-ask { flex-basis: 100%; display: grid; gap: 8px; }
+.edit-panel .last-ask > span { font-size: 14px; }
+.edit-panel .last-ask .add-row.two { display: flex; gap: 10px; }
+.edit-panel .last-ask .btn { flex: 1; padding: 0 8px; }
 .removed { margin-top: 22px; }
 .removed-toggle {
   display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 15px; padding: 8px 4px;
@@ -434,8 +438,8 @@ function fmtRange(start, end) {
 }
 
 // ---- state (SPEC §4). Every field B and C use is defined here, with its default in migrate().
-function emptyStanding() { return { add: [], remove: [], delta: {}, never: [] }; }
-function emptyOverlay() { return { counts: {}, removed: [], extras: [] }; }
+function emptyStanding() { return { add: [], remove: [], delta: {}, never: [], last: {} }; }
+function emptyOverlay() { return { counts: {}, removed: [], extras: [], bags: {}, last: {} }; }
 function emptyNotes() { return { forgot: [], unneeded: [], doneAt: null }; }
 // answers for the very first trip
 function firstAnswers(nights) {
@@ -449,6 +453,7 @@ let state = freshState();
 // screen-only memory, never saved
 const ui = {
   banner: '', editing: null, add: null, removedOpen: false, follow: {}, focus: null,
+  lastAsk: null,   // the edit panel's pack-last question: { id, to: 'in'|'out' }
   restore: null, msg: '', msgBad: false,
   setup: null,   // Settings' setup-code box: { text, items (when previewing), msg, bad }
 };
@@ -509,16 +514,24 @@ function migrateCounts(x, signed) {
   }
   return out;
 }
+// pack-last moves (Amendment 3): item id → 'in' (pack last) or 'out' (pack with its bag). Strings, so a move
+// out of pack-last is never mistaken for an empty value when saving.
+function migrateLast(x) {
+  const out = {};
+  if (isObj(x)) Object.keys(x).forEach(id => { if (id && (x[id] === 'in' || x[id] === 'out')) out[id] = x[id]; });
+  return out;
+}
 function migrateStanding(x) {
   x = isObj(x) ? x : {};
   return { add: migrateExtras(x.add), remove: strs(x.remove), delta: migrateCounts(x.delta, true),
-    never: strs(x.never) };
+    never: strs(x.never), last: migrateLast(x.last) };
 }
 function migrateOverlay(x) {
   x = isObj(x) ? x : {};
   const bags = {};
   if (isObj(x.bags)) Object.keys(x.bags).forEach(id => { if (has(BAGS, x.bags[id])) bags[id] = x.bags[id]; });
-  return { counts: migrateCounts(x.counts), removed: strs(x.removed), extras: migrateExtras(x.extras), bags };
+  return { counts: migrateCounts(x.counts), removed: strs(x.removed), extras: migrateExtras(x.extras), bags,
+    last: migrateLast(x.last) };
 }
 function migrateNotes(x) {
   x = isObj(x) ? x : {};
@@ -604,7 +617,8 @@ function cleanExtra(x) {
     spare: x.spare || undefined });
 }
 function cleanOverlay(o) {
-  return compact({ counts: o.counts, removed: o.removed, extras: o.extras.map(cleanExtra), bags: o.bags });
+  return compact({ counts: o.counts, removed: o.removed, extras: o.extras.map(cleanExtra), bags: o.bags,
+    last: o.last });
 }
 function cleanTrip(t) {
   const a = t.answers;
@@ -631,7 +645,8 @@ function cleanTrip(t) {
   return Object.assign(out, extra);
 }
 function cleanStanding(st) {
-  return compact({ add: st.add.map(cleanExtra), remove: st.remove, delta: st.delta, never: st.never });
+  return compact({ add: st.add.map(cleanExtra), remove: st.remove, delta: st.delta, never: st.never,
+    last: st.last });
 }
 function cleanDraft(d) {
   const out = {
@@ -722,13 +737,16 @@ function extraItem(x, source, trip) {
     last: !!x.last, consumable: !!x.consumable, multi: !!sched, extra: source, kit,
     scheduleLabel: sched ? sched.label : null };
 }
-// Each item: { id, name, bag, home, moved, count, base, edited, label, last, consumable, multi, extra, order, kit,
-// scheduleLabel }. bag is where it goes on this trip; home is where it would go without a move tweak.
+// Each item: { id, name, bag, home, moved, count, base, edited, label, last, lastHome, lastDefault, consumable, multi,
+// extra, order, kit, scheduleLabel }. bag is where it goes on this trip; home is where it would go without a move
+// tweak. last is whether it is in the pack-last group; lastHome is that without this trip's move, lastDefault
+// without the standing one too.
 // kit is null or a KITS key; scheduleLabel is null unless the item has a schedule.
 function buildList(trip) {
   const a = trip.answers, nights = tripNights(trip), takes = a.bags;
   const c = { a, nights, packedDays: nights, mornings: nights };
   const st = trip.standing || emptyStanding(), ov = trip.overlay || emptyOverlay();
+  const stLast = st.last || {}, ovLast = ov.last || {};
   let items = RULES.map(r => ({
     id: r.id, name: r.name, order: typeof r.order === 'function' ? r.order(c) : r.order,
     count: Math.max(0, r.count(c) | 0), last: !!r.last, consumable: !!r.consumable, multi: !!r.multi, extra: null,
@@ -753,6 +771,11 @@ function buildList(trip) {
     const to = ov.bags[it.id];
     it.bag = to && takes.includes(to) ? to : it.home;
     it.moved = it.bag !== it.home;
+    // pack last: the item's own rule, then the standing snapshot (every trip), then this trip's move
+    it.lastDefault = it.last;
+    if (has(stLast, it.id)) it.last = stLast[it.id] === 'in';
+    it.lastHome = it.last;
+    if (has(ovLast, it.id)) it.last = ovLast[it.id] === 'in';
   });
   ov.removed.forEach(id => { if (!removedBy[id]) removedBy[id] = 'trip'; });
   items = items.filter(it => it.count > 0);
@@ -884,7 +907,7 @@ function render() {
 }
 function go(name, tripId) {
   state.view = { name, tripId: tripId || null };
-  ui.editing = null; ui.add = null; ui.msg = ''; ui.restore = null; ui.setup = null;
+  ui.editing = null; ui.add = null; ui.lastAsk = null; ui.msg = ''; ui.restore = null; ui.setup = null;
   save();
   render();
   window.scrollTo(0, 0);
@@ -1096,7 +1119,24 @@ function rowHtml(trip, it, showBag) {
       '<button class="btn ghost danger" data-act="removeItem" data-id="' + esc(it.id) + '">Remove</button>' +
       '<button class="btn" data-act="editItem" data-id="' + esc(it.id) + '">Done</button>' +
       (takes.length > 1 ? '<div class="move"><span>Bag</span>' + seg('moveItem', it.id, bagChoices(takes), it.bag) +
-        '</div>' : '') + '</li>';
+        '</div>' : '') + lastMoveHtml(trip, it) + '</li>';
+  }
+  return h;
+}
+// Amendment 3: move an item into or out of the pack-last group. A trip's own extra moves for this trip; anything
+// else asks "just this trip or every trip?" first, like adding does.
+function lastShort(trip) { return trip.answers.leaveDayWorkout ? 'After the gym' : 'Morning of'; }
+function lastMoveHtml(trip, it) {
+  const ask = ui.lastAsk && ui.lastAsk.id === it.id ? ui.lastAsk : null;
+  const shown = ask ? ask.to : it.last ? 'in' : 'out';
+  let h = '<div class="move"><span>Pack</span>' +
+    seg('lastPick', it.id, { out: 'With the bags', in: lastShort(trip) }, shown) + '</div>';
+  if (ask) {
+    h += '<div class="last-ask"><span>' + (ask.to === 'in' ? 'Move to “' + esc(lastTitle(trip)) + '” for'
+      : 'Pack with the bags for') + '</span>' +
+      '<div class="add-row two"><button class="btn primary" data-act="lastSave" data-id="' + esc(it.id) +
+      '" data-arg="trip">Just this trip</button><button class="btn" data-act="lastSave" data-id="' + esc(it.id) +
+      '" data-arg="every">Every trip</button></div></div>';
   }
   return h;
 }
@@ -1163,7 +1203,9 @@ ACTIONS.tick = el => {
   if (isPacked(trip.packed, it)) delete trip.packed[it.id]; else trip.packed[it.id] = it.count;
   update();
 };
-ACTIONS.editItem = el => { ui.editing = ui.editing === el.dataset.id ? null : el.dataset.id; ui.add = null; render(); };
+ACTIONS.editItem = el => {
+  ui.editing = ui.editing === el.dataset.id ? null : el.dataset.id; ui.add = null; ui.lastAsk = null; render();
+};
 ACTIONS.countStep = el => {
   const trip = curTrip(), it = itemIn(trip, el.dataset.id);
   if (!it) return;
@@ -1195,6 +1237,7 @@ ACTIONS.deleteExtra = el => {
   trip.overlay.removed = trip.overlay.removed.filter(x => x !== id);
   delete trip.overlay.counts[id];
   delete trip.overlay.bags[id];
+  delete trip.overlay.last[id];
   delete trip.packed[id];
   delete trip.repacked[id];
   update();
@@ -1230,6 +1273,36 @@ ACTIONS.addSave = el => {
   ui.add = null;
   update();
 };
+// pack last (Amendment 3). Picking the other side asks "just this trip or every trip?", except for a trip's own
+// extra, which only lives on this trip. Picking the current side again cancels the question.
+ACTIONS.lastPick = el => {
+  const trip = curTrip(), it = itemIn(trip, el.dataset.id), to = el.dataset.arg;
+  if (!it) return;
+  if (to === (it.last ? 'in' : 'out')) { ui.lastAsk = null; render(); return; }
+  if (it.extra === 'trip') { setLast(trip, it, to, false); return; }
+  ui.lastAsk = { id: it.id, to };
+  render();
+};
+ACTIONS.lastSave = el => {
+  const trip = curTrip(), a = ui.lastAsk, it = a && a.id === el.dataset.id ? itemIn(trip, a.id) : null;
+  if (it) setLast(trip, it, a.to, el.dataset.arg === 'every');
+};
+// This trip: overlay.last, cleared when it matches what the item would do anyway. Every trip: state.standing.last
+// (future trips) and this trip's snapshot, cleared when it matches the item's own rule; this trip's move goes.
+function setLast(trip, it, to, every) {
+  const inLast = to === 'in';
+  if (every) {
+    [state.standing, trip.standing].forEach(st => {
+      if (inLast === it.lastDefault) delete st.last[it.id]; else st.last[it.id] = to;
+    });
+    delete trip.overlay.last[it.id];
+  } else if (inLast === it.lastHome) delete trip.overlay.last[it.id];
+  else trip.overlay.last[it.id] = to;
+  ui.lastAsk = null;
+  // keep the panel open where the item landed, so the move is visible
+  ui.focus = '[data-panel="' + CSS.escape(it.id) + '"] [data-act="lastPick"][aria-pressed="true"]';
+  update();
+}
 // move to another bag; moving back home clears the tweak
 ACTIONS.moveItem = el => {
   const trip = curTrip(), it = itemIn(trip, el.dataset.id), bag = el.dataset.arg;
@@ -1738,10 +1811,14 @@ ACTIONS.sugAlwaysAdd = el => {
 ACTIONS.sugNo = el => { handleForgotC(el.dataset.id); update(); };
 
 // ---- standing changes (Settings). Undo changes future trips only: trips keep their own snapshot.
-function standingCountC() { return state.standing.add.length + state.standing.remove.length + f_never().length; }
+function standingLastC() { return state.standing.last || {}; }
+function standingCountC() {
+  return state.standing.add.length + state.standing.remove.length + f_never().length +
+    Object.keys(standingLastC()).length;
+}
 function settingsExtrasC() {
   const n = standingCountC();
-  return '<h2>Standing changes</h2><div class="card"><p>Items you always add or always skip on new trips.</p>' +
+  return '<h2>Standing changes</h2><div class="card"><p>Items you always add, skip or pack last on new trips.</p>' +
     '<button class="btn" data-act="openStanding" style="width:100%">' + (n ? n + ' standing change' + (n === 1 ? '' : 's')
       : 'No standing changes') + '</button></div>';
 }
@@ -1754,15 +1831,23 @@ SCREENS.standing = function () {
   const adds = st.add.map(x => row((x.count > 1 ? x.count + ' ' : '') + x.name, 'Added to every new trip · ' +
     BAGS_SHORT[x.bag], 'undoAdd', x.id)).join('');
   const rems = st.remove.map(id => row(itemNameC(id, trips) || id, 'Skipped on every new trip', 'undoRemove', id)).join('');
+  const lasts = Object.keys(standingLastC()).map(id => row(itemNameC(id, trips) || id, standingLastC()[id] === 'in'
+    ? 'Packed last on every new trip' : 'Packed with the bags on every new trip', 'undoLast', id)).join('');
   return topbar('Standing changes', backBtn('openSettings', 'Settings')) + '<main class="wrap set">' +
     '<p class="hint" style="margin:0 4px">Undo applies to your next trips. Trips you already made keep their list.</p>' +
     (adds ? '<h2>Always add</h2><ul class="rows">' + adds + '</ul>' : '') +
     (rems ? '<h2>Always skip</h2><ul class="rows">' + rems + '</ul>' : '') +
+    (lasts ? '<h2>Pack last</h2><ul class="rows">' + lasts + '</ul>' : '') +
     f_neverHtml() +   // F: the "Never suggest" block
-    (adds || rems || f_never().length ? '' : '<div class="empty"><b>Nothing here yet</b>Choose “Always skip” or “Always add” on a new trip, ' +
+    (adds || rems || lasts || f_never().length ? '' : '<div class="empty"><b>Nothing here yet</b>Choose “Always skip” or “Always add” on a new trip, ' +
       'or add an item to every trip.</div>') + '</main>';
 };
-ACTIONS.undoAdd = el => { state.standing.add = state.standing.add.filter(x => x.id !== el.dataset.id); update(); };
+ACTIONS.undoAdd = el => {
+  state.standing.add = state.standing.add.filter(x => x.id !== el.dataset.id);
+  delete standingLastC()[el.dataset.id];
+  update();
+};
+ACTIONS.undoLast = el => { delete standingLastC()[el.dataset.id]; update(); };
 ACTIONS.undoRemove = el => { state.standing.remove = state.standing.remove.filter(x => x !== el.dataset.id); update(); };
 //
 //

@@ -366,3 +366,29 @@ use made-up names such as "Allergy spray" or "Weekly dose". The owner gets their
 - **Old saves:** save the state produced by the live v1 build (main `b774f01`) after making a trip with ticks, a
   tweak, an every-trip item, notes and a forecast, as `tests/fixtures/save-v1.json`; the new build must load it with
   trips, ticks, overlay, standing and notes intact.
+
+## Amendment 3 (owner's ask on 2026-12-07: "a way to move things to the pack tomorrow list"; overrides anything above it)
+
+### C1. Move an item into or out of the pack-last group
+- The pack-last group ("Pack after the gym" / "Pack the morning you leave") is the owner's "pack tomorrow" list.
+  Any item can move into it or back out to its bag group: rules, every-trip items, trip extras, kit items (pack-last
+  still beats a kit) and scheduled items, whose count and label don't change.
+- Each row's edit panel has a **Pack** control, shown even when the trip takes one bag: "With the bags" or
+  "After the gym" ("Morning of" when there is no leave-day workout).
+- Picking the other side asks **Just this trip** / **Every trip**, like adding does. A trip's own extra only lives on
+  that trip, so it moves without asking. Picking the current side again cancels the question. After a move the
+  panel stays open where the item landed.
+- Repack follows the built list (the last-things group comes at the end). Ticks are kept.
+
+### C2. Data (all optional, defaulted in `migrate()`, cleaned in `cleanState()`)
+- `overlay.last` and `standing.last` (in `state.standing` and in each trip's snapshot): `{ itemId: 'in' | 'out' }`.
+  Strings, not booleans, so a move out of pack-last is plain to read in a save.
+- `buildList`: an item's own `last` (rule or Extra), then the trip's standing snapshot, then the trip's overlay.
+  Built items also carry `lastDefault` (own rule) and `lastHome` (with the snapshot, without the overlay).
+- Just this trip writes `overlay.last`, and deletes the entry when it matches `lastHome`. Every trip writes
+  `state.standing.last` and the trip's snapshot, deletes them when they match `lastDefault`, and drops the trip's
+  overlay entry. Future trips only: existing trips keep their snapshot.
+- Copy and Edit answers carry `overlay.last` with the rest of the overlay. Deleting a trip extra drops its entry;
+  undoing an every-trip item drops its `standing.last` entry.
+- The Standing changes screen lists `state.standing.last` under "Pack last" with undo, and counts it.
+- `tests/fixtures/save-v1.json` still loads and saves back byte-for-byte equal.

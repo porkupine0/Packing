@@ -157,7 +157,7 @@ test('standing changes: applied from the trip\'s snapshot, never to existing tri
       removed: la.removed.map(i => [i.id, i.removedBy]) };
   }, CALIBRATION);
   eq([r.beforeHat, r.beforeSocks], [true, 6], 'the older trip is untouched');
-  eq(r.beforeSnap, { add: [], remove: [], delta: {}, never: [] });
+  eq(r.beforeSnap, { add: [], remove: [], delta: {}, never: [], last: {} });
   eq([r.afterHat, r.afterSocks], [false, 5], 'remove and delta applied');
   eq([r.afterSun.name, r.afterSun.bag, r.afterSun.consumable, r.afterSun.extra],
     ['Sunscreen', 'backpack', true, 'standing']);
@@ -224,7 +224,7 @@ test('migrate fills defaults; cleanState drops empty and unknown fields; round t
     view: { name: 'trip', tripId: 't1' }, extra: true });
     const clean = cleanState(m), again = migrate(JSON.parse(JSON.stringify(clean)));
     __trip({ start: '2027-01-30', end: '2027-02-02', leaveDayWorkout: false }, { name: 'Denver',
-      overlay: { counts: { socks: 4 }, removed: ['hat'], bags: { mouse: 'carryon' },
+      overlay: { counts: { socks: 4 }, removed: ['hat'], bags: { mouse: 'carryon' }, last: { ipad: 'out', socks: 'in' },
         extras: [{ id: 'x-a', name: 'Tripod', bag: 'backpack', count: 1 }] },
       packed: { socks: 4 }, place: { name: 'Denver', region: 'Colorado', country: 'US', lat: 39.74, lon: -104.99 },
       forecast: { fetchedAt: 9, days: [{ date: '2027-01-30', hi: 41.5, lo: 20, pop: 60 }], suggests: ['cold', 'rain'],
@@ -237,16 +237,16 @@ test('migrate fills defaults; cleanState drops empty and unknown fields; round t
   eq(r.m.trips[0], { id: 't1', created: 0, name: '', start: '2027-01-30', end: '2027-02-02',
     answers: { workDays: 2, workoutsThere: 3, leaveDayWorkout: true, dressNights: ['business'], transport: 'drive',
       weather: ['cold', 'hot'], bags: ['carryon', 'backpack'] },
-    overlay: { counts: {}, removed: [], extras: [], bags: {} }, packed: {}, repacked: {},
+    overlay: { counts: {}, removed: [], extras: [], bags: {}, last: {} }, packed: {}, repacked: {},
     notes: { forgot: [], unneeded: [], doneAt: null }, copiedFrom: null,
-    standing: { add: [], remove: [], delta: {}, never: [] }, place: null, forecast: null, suggestSkipped: [] });
+    standing: { add: [], remove: [], delta: {}, never: [], last: {} }, place: null, forecast: null, suggestSkipped: [] });
   eq(r.m.view, { name: 'trip', tripId: 't1' });
   eq(r.clean, { v: 1, trips: [{ id: 't1', created: 0, start: '2027-01-30', end: '2027-02-02',
     answers: { workDays: 2, workoutsThere: 3, leaveDayWorkout: true, dressNights: ['business'], transport: 'drive',
       weather: ['cold', 'hot'], bags: ['carryon', 'backpack'] } }], view: { name: 'trip', tripId: 't1' } });
   assert(r.same, 'migrate(cleanState(s)) equals s');
   assert(r.fullSame, 'round trip of a trip with every field');
-  eq(r.empty, { v: 1, trips: [], standing: { add: [], remove: [], delta: {}, never: [] }, draft: null,
+  eq(r.empty, { v: 1, trips: [], standing: { add: [], remove: [], delta: {}, never: [], last: {} }, draft: null,
     view: { name: 'home', tripId: null } });
   eq(r.notObj.trips, []);
 });
@@ -767,6 +767,158 @@ test('old saves: a v1 save loads with everything intact and saves back unchanged
   assert((await textOf(page, '[data-item="casual-shirts"]')).includes('edited'));
   eq(await page.evaluate(() => buildList(curTrip()).groups.find(g => g.key === 'carryon').items.map(i => i.id)),
     ['casual-shirts', 'computer', 'mouse', 'charger', 'headset']);
+});
+
+// ---- Amendment 3: move items into and out of the pack-last group. Made-up item names only.
+const a_groupOf = (page, id) => page.evaluate(id => (buildList(curTrip()).groups.find(g => g.items.some(i => i.id === id))
+  || {}).key, id);
+
+test('pack last: move in and out for this trip only, kept on reload', async ({ page }) => {
+  await page.evaluate(cal => { __trip(cal); state.trips[0].packed.mouse = 1; update(); }, CALIBRATION);
+  await page.locator('[data-act="editItem"][data-id="mouse"]').click();
+  eq(await page.locator('[data-panel="mouse"] [data-act="lastPick"]').evaluateAll(b => b.map(x =>
+    [x.textContent, x.getAttribute('aria-pressed')])), [['With the bags', 'true'], ['After the gym', 'false']]);
+  await page.locator('[data-act="lastPick"][data-id="mouse"][data-arg="in"]').click();
+  assert((await textOf(page, '[data-panel="mouse"] .last-ask')).includes('Move to “Pack after the gym” for'));
+  eq(await page.evaluate(() => state.trips[0].overlay.last), {}, 'nothing changes before the choice');
+  // picking the current side again cancels the question
+  await page.locator('[data-act="lastPick"][data-id="mouse"][data-arg="out"]').click();
+  eq(await page.locator('.last-ask').count(), 0);
+  await page.locator('[data-act="lastPick"][data-id="mouse"][data-arg="in"]').click();
+  await page.locator('[data-act="lastSave"][data-id="mouse"][data-arg="trip"]').click();
+  eq(await page.evaluate(() => [state.trips[0].overlay.last, state.standing.last, state.trips[0].standing.last]),
+    [{ mouse: 'in' }, {}, {}]);
+  eq(await a_groupOf(page, 'mouse'), 'last');
+  eq(await page.locator('[data-group="last"] [data-panel="mouse"]').count(), 1, 'the panel stays open where it landed');
+  eq(await page.evaluate(() => document.activeElement.dataset.arg), 'in');
+  assert((await textOf(page, '[data-group="last"] [data-item="mouse"]')).includes('Backpack'), 'tagged with its bag');
+  eq(await page.locator('[data-item="mouse"].done').count(), 1, 'the tick stays');
+  // a rule that is pack-last moves out, and the move survives a reload
+  await page.locator('[data-act="editItem"][data-id="ipad"]').click();
+  await page.locator('[data-act="lastPick"][data-id="ipad"][data-arg="out"]').click();
+  assert((await textOf(page, '[data-panel="ipad"] .last-ask')).includes('Pack with the bags for'));
+  await page.locator('[data-act="lastSave"][data-id="ipad"][data-arg="trip"]').click();
+  await page.reload();
+  eq(await page.evaluate(() => state.trips[0].overlay.last), { mouse: 'in', ipad: 'out' });
+  eq([await a_groupOf(page, 'mouse'), await a_groupOf(page, 'ipad')], ['last', 'backpack']);
+  // moving back to where it would go anyway clears the move
+  await page.locator('[data-act="editItem"][data-id="mouse"]').click();
+  await page.locator('[data-act="lastPick"][data-id="mouse"][data-arg="out"]').click();
+  await page.locator('[data-act="lastSave"][data-id="mouse"][data-arg="trip"]').click();
+  eq(await page.evaluate(() => state.trips[0].overlay.last), { ipad: 'out' });
+  eq(await a_groupOf(page, 'mouse'), 'backpack');
+});
+
+test('pack last: the control shows with one bag and uses the morning wording', async ({ page }) => {
+  await page.evaluate(cal => __trip(Object.assign({}, cal, { leaveDayWorkout: false, bags: ['backpack'] })), CALIBRATION);
+  await page.locator('[data-act="editItem"][data-id="hat"]').click();
+  eq(await page.locator('[data-panel="hat"] [data-act="moveItem"]').count(), 0, 'no bag picker with one bag');
+  eq(await page.locator('[data-panel="hat"] [data-act="lastPick"]').allTextContents(), ['With the bags', 'Morning of']);
+  await page.locator('[data-act="lastPick"][data-id="hat"][data-arg="in"]').click();
+  assert((await textOf(page, '.last-ask')).includes('“Pack the morning you leave”'));
+});
+
+test('pack last: every trip writes both standing copies; older trips keep theirs; undo', async ({ page }) => {
+  await page.evaluate(cal => { __trip(Object.assign({}, cal, { start: '2027-01-02', end: '2027-01-05' }));
+    __trip(cal); }, CALIBRATION);
+  const older = await page.evaluate(() => state.trips[1].id);
+  // a toiletry-kit item leaves the kit for the pack-last group, still tagged with its bag
+  await page.locator('[data-act="editItem"][data-id="toothbrush"]').click();
+  await page.locator('[data-act="lastPick"][data-id="toothbrush"][data-arg="in"]').click();
+  await page.locator('[data-act="lastSave"][data-id="toothbrush"][data-arg="every"]').click();
+  eq(await page.evaluate(() => [state.standing.last, state.trips[0].standing.last, state.trips[0].overlay.last,
+    state.trips[1].standing.last]), [{ toothbrush: 'in' }, { toothbrush: 'in' }, {}, {}]);
+  eq(await a_groupOf(page, 'toothbrush'), 'last');
+  eq(await page.locator('[data-group="toiletry"] [data-item="toothbrush"]').count(), 0);
+  eq(await page.evaluate(id => buildList(findTrip(id)).groups.find(g => g.items.some(i => i.id === 'toothbrush')).key,
+    older), 'toiletry', 'the older trip keeps its list');
+  // a new trip has it; there, just-this-trip can still move it back
+  await page.evaluate(cal => __trip(Object.assign({}, cal, { start: '2027-03-01', end: '2027-03-04' })), CALIBRATION);
+  eq(await a_groupOf(page, 'toothbrush'), 'last');
+  await page.locator('[data-act="editItem"][data-id="toothbrush"]').click();
+  await page.locator('[data-act="lastPick"][data-id="toothbrush"][data-arg="out"]').click();
+  await page.locator('[data-act="lastSave"][data-id="toothbrush"][data-arg="trip"]').click();
+  eq(await page.evaluate(() => [state.trips[0].overlay.last, state.standing.last]), [{ toothbrush: 'out' }, { toothbrush: 'in' }]);
+  eq(await a_groupOf(page, 'toothbrush'), 'toiletry');
+  // Settings counts it and the Standing changes screen undoes it, for future trips only
+  await page.evaluate(() => go('settings'));
+  assert((await textOf(page, '[data-act="openStanding"]')).includes('1 standing change'));
+  await page.locator('[data-act="openStanding"]').click();
+  assert((await textOf(page, '[data-standing="toothbrush"]')).includes('Toothbrush'));
+  assert((await textOf(page, '[data-standing="toothbrush"]')).includes('Packed last on every new trip'));
+  await page.locator('[data-act="undoLast"][data-id="toothbrush"]').click();
+  eq(await page.evaluate(() => [state.standing.last, state.trips[1].standing.last]), [{}, { toothbrush: 'in' }]);
+  assert((await textOf(page, 'main')).includes('Nothing here yet'));
+  // every trip back to the item's own rule clears the standing entry instead of storing the default
+  await page.evaluate(() => go('trip', state.trips[1].id));
+  await page.locator('[data-act="editItem"][data-id="toothbrush"]').click();
+  await page.locator('[data-act="lastPick"][data-id="toothbrush"][data-arg="out"]').click();
+  await page.locator('[data-act="lastSave"][data-id="toothbrush"][data-arg="every"]').click();
+  eq(await page.evaluate(() => [state.standing.last, state.trips[1].standing.last]), [{}, {}]);
+  // and a rule that is pack-last, kept with the bags on every trip, shows as such
+  await page.locator('[data-act="editItem"][data-id="airpods"]').click();
+  await page.locator('[data-act="lastPick"][data-id="airpods"][data-arg="out"]').click();
+  await page.locator('[data-act="lastSave"][data-id="airpods"][data-arg="every"]').click();
+  eq(await page.evaluate(() => state.standing.last), { airpods: 'out' });
+  await page.evaluate(() => go('standing'));
+  assert((await textOf(page, '[data-standing="airpods"]')).includes('Packed with the bags on every new trip'));
+});
+
+test('pack last: a trip\'s own extra moves without asking; a scheduled extra keeps its count and label', async ({ page }) => {
+  await page.evaluate(cal => {
+    __trip(cal, { overlay: { extras: [{ id: 'x-a', name: 'Tripod', bag: 'backpack', count: 1 }] } });
+    // Sat Jan 30 – Tue Feb 2: one Sunday morning
+    state.trips[0].standing.add.push(migrateExtra({ id: 'x-weekly', name: 'Weekly dose', kit: 'meds',
+      schedule: [{ at: 'morning', days: [0] }], spare: 1 }));
+    update();
+  }, CALIBRATION);
+  await page.locator('[data-act="editItem"][data-id="x-a"]').click();
+  await page.locator('[data-act="lastPick"][data-id="x-a"][data-arg="in"]').click();
+  eq(await page.locator('.last-ask').count(), 0, 'no question for a one-trip item');
+  eq(await page.evaluate(() => state.trips[0].overlay.last), { 'x-a': 'in' });
+  eq(await a_groupOf(page, 'x-a'), 'last');
+  const before = await page.evaluate(() => listItems(buildList(curTrip())).find(i => i.id === 'x-weekly'));
+  await page.locator('[data-act="editItem"][data-id="x-weekly"]').click();
+  await page.locator('[data-act="lastPick"][data-id="x-weekly"][data-arg="in"]').click();
+  await page.locator('[data-act="lastSave"][data-id="x-weekly"][data-arg="trip"]').click();
+  const after = await page.evaluate(() => listItems(buildList(curTrip())).find(i => i.id === 'x-weekly'));
+  eq([after.count, after.scheduleLabel, after.kit], [before.count, before.scheduleLabel, 'meds']);
+  eq([before.count, before.scheduleLabel], [2, 'Sun morning + 1 spare']);
+  eq(await a_groupOf(page, 'x-weekly'), 'last');
+  // deleting a trip's own extra drops its move too
+  await page.evaluate(() => { state.trips[0].overlay.removed.push('x-a'); update(); });
+  await page.evaluate(() => ACTIONS.deleteExtra({ dataset: { id: 'x-a' } }));
+  eq(await page.evaluate(() => state.trips[0].overlay.last), { 'x-weekly': 'in' });
+});
+
+test('pack last: copy carries a move, editing answers keeps it, repack follows', async ({ page }) => {
+  await page.evaluate(cal => { __trip(cal); state.trips[0].overlay.last = { mouse: 'in', ipad: 'out' }; update(); },
+    CALIBRATION);
+  const r = await page.evaluate(() => {
+    const t = state.trips[0];
+    openNewTrip({ editingTripId: t.id }); state.draft.answers.workoutsThere = 2; commitDraft();
+    const kept = clone(t.overlay.last);
+    const repack = b_repackGroups(t).map(g => [g.key, g.items.map(i => i.id)]);
+    copyTrip(t.id);
+    const draft = clone(state.draft.overlay.last);
+    const copy = commitDraft();
+    return { kept, repack, draft, copy: copy.overlay.last, saved: cleanState(state).trips[0].overlay.last };
+  });
+  eq(r.kept, { mouse: 'in', ipad: 'out' }, 'editing answers keeps the moves');
+  eq(r.repack[r.repack.length - 1][0], 'last', 'the last-things group comes at the end');
+  assert(r.repack[r.repack.length - 1][1].includes('mouse') && !r.repack[r.repack.length - 1][1].includes('ipad'),
+    JSON.stringify(r.repack));
+  eq([r.draft, r.copy, r.saved], [{ mouse: 'in', ipad: 'out' }, { mouse: 'in', ipad: 'out' }, { mouse: 'in', ipad: 'out' }]);
+});
+
+test('pack last: undoing an every-trip item drops its pack-last entry', async ({ page }) => {
+  await page.evaluate(() => {
+    state.standing.add.push(migrateExtra({ id: 'x-b', name: 'Travel pillow', bag: 'backpack' }));
+    state.standing.last = { 'x-b': 'in' }; update(); go('standing');
+  });
+  eq(await page.evaluate(() => standingCountC()), 2);
+  await page.locator('[data-act="undoAdd"][data-id="x-b"]').click();
+  eq(await page.evaluate(() => [state.standing.add.length, state.standing.last]), [0, {}]);
 });
 //
 //

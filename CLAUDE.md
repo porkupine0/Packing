@@ -3,7 +3,8 @@
 A phone-first packing checklist for 3–4 day work trips. `SPEC.md` is the full brief; read it before changing rules or data.
 Its Amendment 1 (at the end) overrides anything above it: bags are a question, adding asks "just this trip or every
 trip?", and chat D owns destination and weather. Amendment 2 (after it) overrides both: work tech, kits, scheduled
-counts, the setup code and chat F's suggestions.
+counts, the setup code and chat F's suggestions. Amendment 3 (last) adds moving items into and out of the pack-last
+group.
 **Privacy (hard rule):** no medicine, supplement or drug name anywhere in the repo or in a commit message: code, tests,
 fixtures, comments, docs. The owner's real list lives only on their phone (it arrives as a setup code). Tests use
 made-up names such as "Allergy spray", "Weekly dose" or "Daily packs".
@@ -48,13 +49,15 @@ under the header). F holds `suggestedHtml(trip, list)` (A renders it on the chec
 - `migrate(raw)` fills every optional field with its default; `cleanState()` drops empty and unknown fields before saving.
   A save that fails to parse is copied to `pack-list-v1-corrupt` and the app starts fresh with a banner.
   Restore keeps the old state in `pack-list-v1-before-restore`. Never change the save format in a way that could lose trips.
-- Every data field is already defined in `migrate()`. Don't add fields. Amendment 2 added (all optional): Extra `kit`
-  (null), `schedule` (null), `spare` (0); trip `suggestSkipped` ([]); standing `never` ([], in `state.standing` and in
-  each trip's snapshot). `tests/fixtures/save-v1.json` is a real save from the v1 build; it must keep loading and
+- Every data field is defined in `migrate()`; a new one must be optional, defaulted there and cleaned in
+  `cleanState()`. Amendment 2 added: Extra `kit` (null), `schedule` (null), `spare` (0); trip `suggestSkipped` ([]);
+  standing `never` ([], in `state.standing` and in each trip's snapshot). Amendment 3 added `overlay.last` and
+  `standing.last` (`{}`, values `'in'`/`'out'`, in `state.standing` and each trip's snapshot). `tests/fixtures/save-v1.json` is a real save from the v1 build; it must keep loading and
   must save back byte-for-byte equal (`cleanState(migrate(v1)) = v1`).
-- **Never store the built list.** `buildList(trip)`: rules → `trip.standing` (remove, delta, add) → `trip.overlay`
-  (counts, removed, extras) → drop zero counts → groups (pack-last, toiletry kit, meds kit, then one per bag taken)
-  plus `removed`. Built items carry `kit` and `scheduleLabel` (null unless scheduled).
+- **Never store the built list.** `buildList(trip)`: rules → `trip.standing` (remove, delta, add, last) →
+  `trip.overlay` (counts, removed, extras, bags, last) → drop zero counts → groups (pack-last, toiletry kit, meds kit,
+  then one per bag taken) plus `removed`. Built items carry `kit` and `scheduleLabel` (null unless scheduled), and
+  `last` with `lastHome` (without this trip's move) and `lastDefault` (the item's own rule).
 - Item ids are stable forever. Never rename one; add a new id.
 - Bags: `answers.bags` is a non-empty subset of `checked`, `carryon`, `backpack`. A rule's `order` is a bag preference
   (`CLOTHES`, `TECH`, or a function of `c` such as `WORK_TECH`: computer, mouse, charger and headset go in the carry-on
@@ -80,6 +83,9 @@ under the header). F holds `suggestedHtml(trip, list)` (A renders it on the chec
   snapshot of every trip with `end >= todayStr()`. A bad code shows "That code didn't work" and changes nothing.
 - "+ Add item": Just this trip → `trip.overlay.extras`; Every trip → the same Extra in `state.standing.add` and in
   this trip's `trip.standing.add`.
+- Pack last (Amendment 3): the edit panel's **Pack** control ("With the bags" / "After the gym" or "Morning of") asks
+  Just this trip → `overlay.last[id]`, or Every trip → `state.standing.last[id]` and the trip's snapshot (overlay entry
+  dropped). An entry equal to what the item would do anyway is deleted, not stored. A trip extra moves without asking.
 - `place` and `forecast` (draft and trip) default to `null`; D fills them.
 - Standing changes apply to future trips only: `state.standing` is deep-copied onto `trip.standing` when a trip is
   created, and `buildList` reads only that copy. `standing.delta` is applied but no UI writes it.
@@ -93,7 +99,7 @@ under the header). F holds `suggestedHtml(trip, list)` (A renders it on the chec
   module-level `b_menu` / `b_confirm`, and actions `tripMenu`, `deleteAsk`, `deleteGo`, `deleteCancel`, `openRepack`,
   `repackTick`.
 - A trip whose return date is today or later is "coming up and now"; upcoming sorts soonest first, past most recent first.
-- Copy goes through `openNewTrip`: it carries name, answers (bags too), overlay (counts, removed, extras, bags), place and
+- Copy goes through `openNewTrip`: it carries name, answers (bags too), overlay (counts, removed, extras, bags, last), place and
   `copiedFrom`; never dates, ticks, notes or forecast.
 - Repack ticks live in `trip.repacked`. Groups follow the built list's groups (kits first, then the trip's bags; empty
   ones left out), consumables are skipped, and the last-things group comes at the end. Kit and last rows show their bag.
@@ -105,7 +111,8 @@ under the header). F holds `suggestedHtml(trip, list)` (A renders it on the chec
   only when the item is on the draft's built list; otherwise it stays unhandled for later. Matching notes from several
   trips show once, and any choice marks them all handled.
 - Skip / Add write to `state.draft`; Always skip / Always add write to `state.standing` only. Never to an existing trip.
-- The Standing changes list (Settings) undoes `state.standing` entries; existing trips keep their snapshot.
+- The Standing changes list (Settings) undoes `state.standing` entries (add, remove, last, and F's never); existing
+  trips keep their snapshot.
 
 ## D: weather (Open-Meteo)
 - D owns `weatherHtml`, `weatherCardHtml`, the screen-only `dw` object, the once-per-page-load `d_autoTried` Set, and

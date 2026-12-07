@@ -741,8 +741,16 @@ Shared tab; people saved once and picked per trip.
   never a birth date. `me` holds About-them answers, for `her` only, and never `me_nursing`.
 - `trip.party`: `[{ id, name, kind, age?, me?, answers, overlay, packed, repacked }]`, a snapshot taken when the person
   joins the trip. It is copied, not read live: a child's band on a past trip never changes, and renaming or deleting a
-  person in Settings never touches a trip. `answers` = `{ workDays, workoutsThere, leaveDayWorkout, dressNights }`.
-- `trip.shared`: `{ overlay, packed, repacked }`, present only while the party has someone.
+  person in Settings never touches a trip, with one exception: edits to a saved person (name, kind, age band, About them)
+  reach that person's snapshot on trips that have not ended (end date today or later). Trips that have ended stay as
+  they were. `answers` = `{ workDays, workoutsThere, leaveDayWorkout, dressNights }`.
+- `trip.shared`: `{ overlay, packed, repacked }`, created when the first person joins. When the party empties it stays
+  saved but unused, so nothing added to Shared is lost; it applies again when someone rejoins.
+- `draft.party`: the person ids picked on the new-trip or Edit answers screen; saving the trip takes the snapshots.
+- `state.view.tab` (optional): the open tab, `'me'` when absent or no longer on the trip.
+- **One accessor for every reader:** `tabRec(trip, tab)` returns `{ overlay, packed, repacked }`. For the owner it is the
+  trip itself, so today's readers keep working. Every reader and action that touches `overlay`, `packed` or `repacked`
+  goes through it.
 - The owner's records stay exactly where they are, unprefixed: `trip.overlay`, `packed`, `repacked`, `notes`,
   `standing`, `suggestSkipped`, `quiz`. Every other tab has its own `overlay`, `packed` and `repacked`, so two people's
   `socks` never collide.
@@ -767,15 +775,19 @@ Shared tab; people saved once and picked per trip.
 
 ### I3. Shared tab
 - `SHARED_IDS` (pinned, coordinator): base-list rows a family packs once. To start: `toothpaste`, `snacks`; chat K2
-  adds kid rows. With a party, those rows leave every personal tab and appear once on Shared, counted as the largest
-  count among the tabs.
+  adds kid rows. With a party, those rows leave every personal tab and appear once on Shared. Shared's count is the
+  largest *rule* count among the tabs, before any tab's overlay or standing change; Shared's own overlay then applies.
+- A tab's own overlay, packed or standing entries for a shared id stay saved but don't apply while there is a party,
+  and apply again when the party empties. When Shared is first created, a shared row the owner already packed starts
+  packed on Shared.
 - A catalog entry with `shared: true` adds to the Shared tab when the trip has a party, otherwise to You as today. A
   shared first-aid item goes in a Shared "First aid" group, never the owner's meds kit.
 - The Shared tab uses the trip's bags.
 
 ### I4. Suggestions and the quiz
 - Suggestions stay per trip and show on the You tab; `f_ctx` reads the owner. `hideIf` also looks at Shared rows.
-- With a party, `who` is derived and the question is hidden: an adult gives `partner`, a baby or toddler `baby`, a
+- With a party, `who` is derived (on every trip type, Business included, since a party is a fact about the trip) and
+  the question is hidden: an adult gives `partner`, a baby or toddler `baby`, a
   child or teen `kids`. `q_answers` returns the derived value, so `f_kids` and every existing gate just work. With no
   party, `who` is asked as today.
 
@@ -786,7 +798,8 @@ Shared tab; people saved once and picked per trip.
 - Trip: tabs You | each name | Shared, shown only with a party. Each tab is today's checklist with its own packed
   count; the trip card's count sums every tab. Adults' tabs get a small card for their work days, workouts and
   leave-day workout. Repack works per tab.
-- Copy trip copies the party, refreshes age bands from saved people that still exist, and clears packed.
+- Copy trip copies the party, refreshes each person's name, kind, age band and About them from saved people that
+  still exist, and clears packed.
 - Removing someone from a trip asks first, and drops their snapshot from that trip only.
 
 ### I6. Kids
@@ -801,7 +814,12 @@ Shared tab; people saved once and picked per trip.
 - **Phase B, after P1 merges:** P2 people screens (Opus, medium); K2 kids' rule table (Opus, medium); C7 catalog and
   quiz reconciliation (`who`, `shared: true`, the Shared hideIf) (Sonnet, medium).
 - Every chat runs the snapshot (`snap6.js` with no profile and with her, against the baselines from `7bef0ec`) and
-  reports zero list differences on trips with no party.
+  reports zero list differences on trips with no party. Script: `tests/snap.js` (its header says how), baseline built
+  from `git show 7bef0ec:index.html`; all five fields (`list`, `removed`, `sug`, `qm`, `vis`) must match, on both
+  profiles.
+- Readers P1 must route through `tabRec` or a tab argument (lines at `0d1777d`): `tripProgress` (~1135), the item
+  lookup (~1437), the repack and checklist screens (~1532), `copyTrip` (~1952), after-trip notes (~2040, owner only),
+  the draft's live list (~2095), suggestion Add (~3213), and every action that writes `packed`, `repacked` or `overlay`.
 
 ### I8. Privacy
 - Family names live only in `state.people` and trip snapshots on the phone: never in the repo, briefs, tests,

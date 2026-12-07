@@ -270,9 +270,9 @@ All count 1 unless stated; `kit` rows show in the Toiletry bag group; "TECH" row
 | period-products | Period products (trip plus 2 spare days; "backup supply" on maybe) | toiletry | `t_period` likely or maybe |
 | period-underwear | Spare or period underwear | CLOTHES | same |
 | period-purse-kit | A few period products in your purse | TECH | same |
-| heat-patch | Heating patch (adhesive, over the counter) | meds kit | `t_period` likely |
+| heat-patch | Heating patch (over the counter) | meds kit | `t_period` likely |
 
-That is 45 rule rows unlocked by the 15 questions. Each of the 15 unlocks at least one row.
+That is 46 rule rows unlocked by the 15 questions. Each of the 15 unlocks at least one row.
 
 ### C3. Notes on the sensitive questions
 
@@ -287,3 +287,90 @@ That is 45 rule rows unlocked by the 15 questions. Each of the 15 unlocks at lea
   over-the-counter adhesive warmer. The existing `pain-reliever` suggestion stays generic ("Pain reliever (ibuprofen or
   naproxen)"). No row names a dose or schedule.
 - The wording of both questions is deliberately plain ("Plan for a period?", "Nursing or pumping?").
+
+## D. Suggestion-only items (the "Suggested for this trip" section)
+
+Format as the catalog: `key` | name | cat (a `CATS` key) | bag class | trigger | why (short, tied to the trip). Nothing is added
+without a tap. Keys are new and kebab-case (a script check against the 130 current keys is in G). Triggers use today's
+helpers (`f_fly`, `f_cold`, `f_rain`, `f_hot`, `f_sunny`, `f_swim`, `f_out`, `qIs`, `dressUp`, `biz`); quiz-gated entries list
+their quiz keys, including the new `me_` and `t_` keys, which assumes the build chat exposes profile answers on the
+suggestion context (see G, decision 2). "Non-typical" marks ideas a person rarely lists.
+
+| key | name | cat | bag | trigger | why |
+|---|---|---|---|---|---|
+| wrinkle-spray | Wrinkle-release spray | clothes | CLOTHES | `dressUp`, or work with `work: present` or `clients`; hidden on a cruise (see F) | Hotel rooms often lack an iron: spray, smooth, let dry |
+| spare-tights | Spare tights | clothes | CLOTHES | `biz`, or `t_workwear: suit` | A run on day one shouldn't end the outfit |
+| clear-polish | Clear nail polish | toiletry | toiletry | same as `spare-tights` | **Non-typical:** a dab stops a run in tights |
+| fashion-tape | Fashion tape and safety pins | clothes | CLOTHES | `dressUp`, `t_occasion` not none, or `event` wedding or party | Holds a neckline or a hem in place |
+| sewing-kit | Mini sewing kit | forgot | TECH | `dressUp` or `nights >= 3` | A button or a seam comes undone away from home |
+| dry-shampoo | Dry shampoo | toiletry | toiletry | `workoutsThere > 0` and (`c.work` or `leaveDayWorkout`), or `flight: redeye` | Fresh hair after the gym or a night flight |
+| shower-shoes | Shower shoes | fitness | CLOTHES | `fitness: gym` or `class`, or `pool: yes` | Hotel gym and pool floors |
+| deodorant-wipes | Deodorant wipes | toiletry | toiletry | `f_hot`, `around: transit`, `vacation: city` or `theme` | A quick refresh between the gym, a walk and a meeting |
+| hand-cream | Hand cream | toiletry | toiletry | `f_cold`, `f_longFlight`, or `f_high` (when `me_skin_needs: dry` it is already a base-unlock row, so hidden by name) | Dry air on planes, in the cold and up high |
+| hydrating-mist | Hydrating face mist | toiletry | toiletry | `f_longFlight`, `f_high`, or `tz: big` | Cabin air is very dry |
+| heating-patch | Heating patch (over the counter) | health | meds kit | `f_longFlight`, `drive: long`, `fitness: run`/`class`, `outdoors: hike`, `snow` ski/board/both | Sore back or neck after a long day sitting or on your feet. Same name as C's `heat-patch` row, so it hides when that is live |
+| delicates-wash-bag | Delicates wash bag | clothes | CLOTHES | `laundry: yes`, or `nights >= 4` | Keeps bras and tights safe in a hotel or machine wash |
+| shower-cap | Shower cap | toiletry | toiletry | `pool: yes`, `f_swim`, or `me_hair_care` long and a no-wash morning is plausible (`nights >= 3`) | Keeps a blowout dry or protects hair between washes |
+| satin-sleep-cap | Satin sleep cap or scrunchie | sleep | CLOTHES | `me_hair_care` long or leavein | **Non-typical:** cuts morning tangles and frizz |
+| dual-voltage-check | Dual-voltage hair tool or converter | abroad | CLOTHES | `c.abroad` and `me_hair_tools` is a heat tool | A foreign outlet can ruin a hair tool: check the label first |
+| mini-hair-tools | Travel-size hair tools | travel | CLOTHES | carry-on only (no checked bag) and any heat tool | Fits a carry-on and heats fast |
+| decant-bottles | Travel bottles (3.4 oz or less) | travel | toiletry | `f_fly` without a checked bag, and `me_skin: full`, `me_makeup: full` or any `me_hair_care` | Creams, serums and foundation count as liquids at security |
+| luggage-tracker | Luggage tracker tag | travel | TECH | `f_fly` with a checked bag | **Non-typical:** find a delayed bag |
+| carryon-change | A change of clothes in your carry-on | forgot | CLOTHES | `f_fly` with a checked bag, or a cruise trip | If the bag is late you still have tonight's outfit |
+| crossbody-zip | Zip crossbody bag | trip | TECH | `around: transit`, `vacation: city`, `theme`, `event: show`, or a cruise with port days | Hands free, closes, harder to snatch |
+| big-tote | Large tote bag | family | TECH | `f_kids` | Carries snacks, wipes and a change of clothes |
+| door-stop-alarm | Door stop alarm | stay | TECH | `who: alone` and (`stay: hotel` or `rental`) | An extra lock on a hotel or rental door when you travel alone |
+| personal-alarm | Personal safety alarm | stay | TECH | `who: alone` | A small loud keychain alarm |
+| anti-frizz-serum | Anti-frizz serum | toiletry | toiletry | `f_rain`, or `f_hot` with `vacation: beach` or `cruise` | Humid or wet weather |
+| water-shoes-or-boots | Waterproof shoes or boots | cold | CLOTHES | `f_rain` and (`around: transit`, `vacation: city`) | Wet feet end a walking day |
+| shoe-bag | Shoe bags | forgot | CLOTHES | two or more shoe rows live (for example `dressy-shoes` and `comfy-shoes`), or `f_rain`, or `outdoors: hike` | Keeps dirty soles off clothes |
+| packing-cubes | Packing cubes | forgot | CLOTHES | `nights >= 4`, or carry-on only on a flight | Almost every list names them: outfits stay together |
+| wide-brim-hat | Sun hat | outdoors | CLOTHES | `f_sunny`; named "Sun hat" so it hides when the base `sun-hat` is live | Face, ears and neck in the sun |
+| uv-shirt | Light UV shirt or rash guard | outdoors | CLOTHES | `me_sun: burns`, or `fc.uv >= 8`, or beach, cruise or snorkel answers | A sun-protective layer you don't have to reapply |
+| lip-spf | Lip balm with SPF | toiletry | toiletry | `f_sunny` (the existing `lip-balm` is cold or altitude only) | Lips burn too |
+| anti-itch | Anti-itch cream (over the counter) | health | meds kit | `bugs: yes`, or `f_bugs` | Bites and stings |
+| hair-clips | Hair clips and a headband | toiletry | toiletry | `f_hot`, `outdoors: hike` or `golf`, `vacation: theme` | Hair off your neck |
+| backup-bottoms | Dark spare bottoms | clothes | CLOTHES | `t_period` likely or maybe, or `f_longFlight`, or `f_kids` | A backup for spills, rain or surprises (the row's wording never names the reason) |
+| hair-towel-wrap | Microfiber hair towel | water | CLOTHES | `pool: yes` or `f_swim`, and `me_hair_care` long | Dries long hair faster |
+| swimsuit-bag | Wet bag for swimsuits | water | CLOTHES | `f_swim` | Keeps wet suits off clothes |
+| sarong | Sarong | water | CLOTHES | `vacation: beach` or `cruise` | Cover-up, towel, blanket and shawl in one |
+| earring-backs | Spare earring backs | toiletry | TECH | `me_jewelry` everyday or dressy | **Non-typical:** one lost back loses an earring |
+| modest-cover | Light shawl for covering shoulders | abroad | CLOTHES | `c.abroad` and `vacation: city` or `kind: visit` | Some churches and temples ask for covered shoulders (check where you're going) |
+| robe | Robe or wrap | sleep | CLOTHES | `stay: friends` or `rental`, or `pool: yes` | A shared hallway or a walk to the pool |
+| lanyard-clip | Badge holder or lanyard clip | work | TECH | `work: conference` | A hands-free badge and a name card that stays put |
+| golf-skort | Golf skort or shorts | outdoors | CLOTHES | `outdoors: golf` | Most courses have a dress code |
+| bottle-sleeve | Bottle wrap or sleeve | forgot | CLOTHES | `home: bottles` | Cushions bottles in a suitcase |
+
+That is 42 suggestion-only entries (4 flagged "non-typical" in the table; more in F).
+
+## E. Existing catalog entries that need a profile gate or different wording
+
+Entries that exist today (keys are stable). "Gate" = hide on her profile; "Reword" = same key, other name or why; "Extend" =
+add a trigger.
+
+| key | change | detail |
+|---|---|---|
+| beard-trimmer | **Gate** | hide on her profile |
+| belt | **Gate** | today `f_always`. On her profile show only on a Business night or `t_workwear: suit` (her base list has no belt) |
+| casual-shoes | **Gate** | her base has `comfy-shoes` and `sandals` (hot). Hide on her profile |
+| sleepwear | none | her base `sleepwear` has the same name, so it is hidden by the existing same-name rule |
+| walking-shoes | none | her base `comfy-shoes` is named "Comfortable walking shoes", so it hides by name |
+| moisturizer | none | her base `face-moisturizer` is named "Moisturizer", so it hides by name |
+| plane-layer | **Gate** | her base has `light-layer` (a cardigan or wrap); hide `plane-layer` when `light-layer` is live |
+| nail-clippers | **Gate** | hide when C's `nail-kit` is live (it already includes a file and clippers) |
+| cologne | **Reword** | name on her profile: "Perfume or body spray"; why unchanged |
+| razor | **Reword** | on her profile why: "Legs and underarms" (name unchanged) |
+| going-out-outfit | **Reword** | why: "Dinner or drinks out" (the name is already neutral) |
+| formal-night | **Reword** | owner: "Formal night outfit"; her: show C's `cocktail-dress` or `formal-gown` instead (see F), so keep the entry for him only |
+| pain-reliever | **Extend** | add `t_period` likely or maybe and `me_nursing` pump as triggers; quiz list gains `t_period` |
+| eye-drops | **Extend** | add `me_vision` contacts or both (rewetting drops); quiz list gains `me_vision` |
+| prescription-labels | **Extend** | add "a cruise embarkation" (keep meds and papers in the carry-on); still no drug names |
+| power-strip | **Gate** | hide on a cruise (see F: most cabins ban surge protectors) |
+| travel-steamer | **Gate** | hide on a cruise (see F: irons and steamers are usually restricted) |
+| swimsuit | **Extend** | count scales from F's `beachdays` (and cruise nights) |
+| sunscreen | **Extend** | count scales from `beachdays`; hide when `reef-safe-sunscreen` is live (F) |
+| lip-balm | none | `lip-spf` (D) covers the sunny case |
+
+Gated entries need a profile test in `when(c)` such as `c.profile === 'her'` (a new context field, see G, decision 2).
+Seven gates (beard-trimmer, belt, casual-shoes, plane-layer, nail-clippers, power-strip, travel-steamer), four rewordings,
+three extensions, two count changes.

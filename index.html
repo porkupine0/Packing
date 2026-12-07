@@ -2647,7 +2647,7 @@ const SUGGESTIONS = [
     when: c => f_ownBoots(c) && f_fly(c), why: 'Skis can be rented if a bag is lost; your boots can\'t',
     quiz: ['snow', 'skigear'] },
   { key: 'ski-rack', name: 'Rental car with a ski rack', cat: 'ski', order: TECH,
-    when: c => f_ownGear(c) && f_fly(c) && qIs(c, 'around', 'rental'), why: 'Skis don\'t fit in most rental cars',
+    when: c => f_ownGear(c) && f_fly(c) && qIs(c, 'around', 'rental'), why: 'Long skis may not fit inside the car',
     quiz: ['snow', 'skigear', 'around'] },
   // kind, golf, home, health, vacation
   { key: 'out-of-office', name: 'Out-of-office reply on', cat: 'forgot', order: TECH,

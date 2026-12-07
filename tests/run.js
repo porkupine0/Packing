@@ -1665,9 +1665,9 @@ const f_open = async (page, ans, extra) => {
   await page.evaluate(id => go('trip', id), id);
   return id;
 };
-const f_ALWAYS = ['sleepwear', 'laundry-bag', 'swimsuit', 'casual-shoes', 'belt', 'work-badge', 'laptop-adapters',
-  'pen-notebook', 'earplugs-eye-mask', 'car-charger', 'phone-mount', 'hand-sanitizer', 'floss', 'razor',
-  'beard-trimmer', 'band-aids'];
+// a plain work drive trip with nothing else known (catalog order)
+const f_ALWAYS = ['sleepwear', 'laundry-bag', 'casual-shoes', 'belt', 'work-badge', 'laptop-adapters', 'pen-notebook',
+  'car-charger', 'phone-mount', 'hand-sanitizer', 'floss', 'razor', 'band-aids', 'outlet-sweep'];
 
 test('suggestions: each condition shows and hides', async ({ page }) => {
   const k = await f_keys(page, {});
@@ -1690,6 +1690,7 @@ test('suggestions: each condition shows and hides', async ({ page }) => {
   assert(has(hot, 'sunscreen') && !has(hot, 'lip-balm') && !has(k, 'sunscreen'), 'hot');
   const long = await f_keys(page, { end: '2027-03-06' }), short = await f_keys(page, { end: '2027-03-05' });
   assert(has(long, 'nail-clippers') && !has(short, 'nail-clippers'), '4+ nights');
+  assert(has(long, 'beard-trimmer') && !has(short, 'beard-trimmer'), '4+ nights');
   const gym = await f_keys(page, { workoutsThere: 2 });
   assert(has(gym, 'water-bottle') && !has(k, 'water-bottle'), 'workouts');
 });
@@ -1738,7 +1739,7 @@ test('suggestions: Add for this trip only', async ({ page }) => {
   assert(r.g.includes('r-floss'), 'shows in the toiletry group');
   eq(await page.locator('[data-sug="floss"]').count(), 0, 'no longer suggested');
   eq((await textOf(page, '.suggested .f-toggle')).trim(), 'Suggested for this trip (' + (f_ALWAYS.length - 1) + ')');
-  assert(await page.locator('.suggested .rows').count() === 1, 'section stays open');
+  assert(await page.locator('.suggested .f-group').count() > 0, 'section stays open');
 });
 
 test('suggestions: Add for every trip writes both standing copies', async ({ page }) => {
@@ -1771,18 +1772,18 @@ test('suggestions: Skip only affects this trip', async ({ page }) => {
 test('suggestions: Don\'t suggest again hides on new trips and undo restores it', async ({ page }) => {
   const id = await f_open(page, {});
   await page.locator('[data-act="fToggle"]').click();
-  await page.locator('[data-sug="swimsuit"] [data-act="fNever"]').click();
-  eq(await page.evaluate(() => state.standing.never), ['swimsuit']);
-  eq(await page.locator('[data-sug="swimsuit"]').count(), 0);
-  assert(!(await f_keys(page, {})).includes('swimsuit'), 'hidden on a new trip');
+  await page.locator('[data-sug="casual-shoes"] [data-act="fNever"]').click();
+  eq(await page.evaluate(() => state.standing.never), ['casual-shoes']);
+  eq(await page.locator('[data-sug="casual-shoes"]').count(), 0);
+  assert(!(await f_keys(page, {})).includes('casual-shoes'), 'hidden on a new trip');
   await page.evaluate(() => go('settings'));
   assert((await textOf(page, 'main')).includes('1 standing change'));
   await page.locator('[data-act="openStanding"]').click();
   const t = await textOf(page, 'main');
-  assert(t.includes('Never suggest') && t.includes('Swimsuit') && !t.includes('Nothing here yet'), t);
+  assert(t.includes('Never suggest') && t.includes('Casual shoes') && !t.includes('Nothing here yet'), t);
   await page.locator('[data-act="fUndoNever"]').click();
   eq(await page.evaluate(() => state.standing.never), []);
-  assert((await f_keys(page, {})).includes('swimsuit'), 'suggested again');
+  assert((await f_keys(page, {})).includes('casual-shoes'), 'suggested again');
   await page.evaluate(id => go('trip', id), id);
 });
 
@@ -1795,6 +1796,202 @@ test('suggestions: an added suggestion is not suggested again, even after remova
   eq(await page.evaluate(() => buildList(curTrip()).removed.map(i => i.id)), ['r-sleepwear']);
   eq(await page.locator('[data-sug="sleepwear"]').count(), 0, 'in Removed, so not suggested');
   eq(await page.evaluate(() => f_list(curTrip(), buildList(curTrip())).length), f_ALWAYS.length - 1);
+});
+// ---- F2: the catalog (Amendment 4 E4)
+const f_ORIGINAL = ['sleepwear', 'laundry-bag', 'swimsuit', 'casual-shoes', 'belt', 'lint-roller', 'travel-steamer',
+  'work-badge', 'wallet-id', 'laptop-adapters', 'pen-notebook', 'water-bottle', 'earplugs-eye-mask', 'car-charger',
+  'phone-mount', 'neck-pillow', 'rain-jacket', 'lip-balm', 'sunscreen', 'hand-sanitizer', 'floss', 'razor',
+  'nail-clippers', 'beard-trimmer', 'band-aids', 'sharps-container', 'prescription-labels',
+  'passport', 'hydration-packets', 'bug-spray'];
+// a forecast on f_BASE's dates (Mar 2–5)
+const f_fc = (day, elev) => ({ forecast: { fetchedAt: 1, days: [Object.assign({ date: '2027-03-03' }, day)],
+  elev, suggests: [], declined: [] } });
+
+test('catalog: shape, unique keys and names, categories, kits', async ({ page }) => {
+  const r = await page.evaluate(() => ({
+    n: SUGGESTIONS.length, keys: SUGGESTIONS.map(s => s.key), names: SUGGESTIONS.map(s => s.name.trim().toLowerCase()),
+    cats: Object.keys(CATS),
+    bad: SUGGESTIONS.filter(s => !has(CATS, s.cat) || typeof s.when !== 'function' || typeof s.why !== 'string' ||
+      !s.why || (s.kit ? !has(KITS, s.kit) || s.order : !Array.isArray(s.order)) ||
+      (s.quiz !== undefined && (!Array.isArray(s.quiz) || !s.quiz.length))).map(s => s.key),
+    used: Object.keys(CATS).filter(k => SUGGESTIONS.some(s => s.cat === k)),
+  }));
+  assert(r.n >= 100 && r.n <= 130, 'about 100–130 entries, got ' + r.n);
+  eq(r.keys.filter((k, i) => r.keys.indexOf(k) !== i), [], 'keys unique');
+  eq(r.keys.filter(k => !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(k)), [], 'keys kebab-case');
+  eq(r.names.filter((k, i) => r.names.indexOf(k) !== i), [], 'names unique');
+  eq(f_ORIGINAL.filter(k => !r.keys.includes(k)), [], 'original and seed keys kept');
+  eq(r.bad, [], 'every entry has a cat, a why, a when, and a kit or an order');
+  eq(r.used, r.cats, 'every category has entries');
+});
+
+test('catalog: quiz lists exactly the questions each when reads, and every option it reads exists', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const realQIs = qIs, t = __trip({ start: '2027-03-02', end: '2027-03-05', workoutsThere: 1 }),
+      base = f_ctx(t, buildList(t)), out = [];
+    const fcs = [null, { hi: 95, lo: 30, pop: 80, uv: 9, elev: 2500 }, { hi: 60, lo: 50, pop: 0, uv: 1, elev: 10 },
+      { hi: 95, lo: 75, pop: 0, uv: 1, elev: 10 }];
+    SUGGESTIONS.forEach(s => {
+      const read = new Set(), opts = [];
+      // qIs answers no to everything, yes to everything, or yes to one question only
+      const modes = [() => false, () => true].concat(QUIZ.map(x => k => k === x.key));
+      for (const mode of modes) for (const type of Object.keys(TRIP_TYPES)) for (const transport of ['fly', 'drive'])
+        for (const fc of fcs) for (const nights of [3, 6]) for (const workoutsThere of [0, 1]) {
+          window.qIs = (c, k, o) => { read.add(k); opts.push([k, o]); return mode(k); };
+          const c = Object.assign({}, base, { type, work: type === 'work', fc, q: {}, abroad: mode('intl'), nights,
+            a: Object.assign({}, base.a, { transport, workoutsThere, weather: [], dressNights: [] }) });
+          s.when(new Proxy(c, { get(tg, p) { if (p === 'abroad') read.add('intl'); return tg[p]; } }));
+        }
+      window.qIs = realQIs;
+      const badOpts = opts.filter(([k, o]) => { const x = QUIZ.find(y => y.key === k); return !x || !has(x.options, o); });
+      out.push({ key: s.key, read: [...read].sort(), quiz: (s.quiz || []).slice().sort(), badOpts });
+    });
+    return out;
+  });
+  eq(r.filter(x => JSON.stringify(x.read) !== JSON.stringify(x.quiz)).map(x => [x.key, x.read, x.quiz]), [],
+    'quiz matches what when reads');
+  eq(r.filter(x => x.badOpts.length).map(x => [x.key, x.badOpts]), [], 'every option read exists in QUIZ');
+});
+
+test('catalog: every quiz question unlocks at least one entry for some answer', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const t = __trip({ start: '2027-03-02', end: '2027-03-05', workoutsThere: 1 }), base = f_ctx(t, buildList(t));
+    const locked = [], unlocks = {};
+    QUIZ.forEach(x => {
+      const found = new Set();
+      for (const type of Object.keys(TRIP_TYPES)) for (const transport of ['fly', 'drive'])
+        for (const nights of [3, 6]) Object.keys(x.options).forEach(o => {
+          const a = Object.assign({}, base.a, { transport, workoutsThere: 1, weather: [], dressNights: [] });
+          const q0 = x.key === 'bugs' ? { outdoors: ['golf'] } : {};
+          if (!x.show({ a, type, q: q0, nights })) return;
+          const mk = q => Object.assign({}, base, { a, type, work: type === 'work', fc: null, nights, q,
+            abroad: q.intl === 'yes' });
+          const with_ = mk(Object.assign({}, q0, { [x.key]: x.kind === 'one' ? o : [o] })), without = mk(q0);
+          SUGGESTIONS.forEach(s => {
+            if ((s.quiz || []).includes(x.key) && s.when(with_) && !s.when(without)) found.add(o + ':' + s.key);
+          });
+        });
+      if (!found.size) locked.push(x.key);
+      unlocks[x.key] = found.size;
+    });
+    return { locked, unlocks };
+  });
+  eq(r.locked, [], 'questions that unlock nothing');
+});
+
+test('catalog: every when is safe with nothing known, for each trip type', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const bad = [];
+    for (const tripType of Object.keys(TRIP_TYPES)) for (const transport of ['fly', 'drive']) {
+      const t = __trip({ start: '2027-03-02', end: '2027-03-05', tripType, transport, workoutsThere: 0 });
+      const c = Object.assign(f_ctx(t, buildList(t)), { q: {}, fc: null, place: null });
+      SUGGESTIONS.forEach(s => { try { s.when(c); } catch (e) { bad.push(s.key + ': ' + e.message); } });
+    }
+    return bad;
+  });
+  eq(r, []);
+});
+
+test('catalog: nothing known keeps it short; no quiz-gated entry shows without an answer', async ({ page }) => {
+  const r = await page.evaluate(cal => {
+    // entries that also show on a trip answer alone (flying, driving, workouts, dress nights, the place's country)
+    const tripGated = ['passport', 'pen', 'water-bottle', 'car-charger', 'phone-mount', 'neck-pillow', 'gum', 'stain-pen'];
+    const quizGated = SUGGESTIONS.filter(s => s.quiz && !tripGated.includes(s.key)).map(s => s.key);
+    const out = {};
+    [['work', cal], ['personal', Object.assign({}, cal, { tripType: 'personal', transport: 'fly' })],
+      ['vacation', Object.assign({}, cal, { tripType: 'vacation', transport: 'fly', bags: ['checked', 'backpack'] })]]
+      .forEach(([k, a]) => {
+        const t = __trip(a), keys = f_list(t, buildList(t)).map(s => s.key);
+        out[k] = { n: keys.length, gated: keys.filter(x => quizGated.includes(x)), keys };
+      });
+    return out;
+  }, CALIBRATION);
+  assert(r.work.n <= 25, 'calibration trip shows ' + r.work.n + ': ' + r.work.keys.join(', '));
+  assert(r.personal.n <= 25 && r.vacation.n <= 25, JSON.stringify([r.personal.n, r.vacation.n]));
+  eq([r.work.gated, r.personal.gated, r.vacation.gated], [[], [], []]);
+});
+
+test('catalog: a vacation trip shows no work-only entry, even with a saved work answer', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const quiz = { work: ['present', 'clients', 'site', 'conference', 'office'], drinks: 'most', intl: 'yes' };
+    const keys = tripType => { const t = __trip({ start: '2027-03-02', end: '2027-03-05', tripType, transport: 'fly',
+      dressNights: ['business'] }, { quiz }); return f_list(t, buildList(t)).map(s => s.key); };
+    const work = SUGGESTIONS.filter(s => s.cat === 'work').map(s => s.key);
+    return { work, vac: keys('vacation'), per: keys('personal'), job: keys('work') };
+  });
+  eq(r.vac.filter(k => r.work.includes(k)), [], 'vacation');
+  eq(r.per.filter(k => r.work.includes(k)), [], 'personal');
+  assert(['work-badge', 'laptop-adapters', 'pen-notebook', 'clicker', 'work-boots', 'power-strip']
+    .every(k => r.job.includes(k)), 'a work trip with those answers shows them');
+  assert(r.vac.includes('hydration-packets') && r.vac.includes('passport'), 'other answers still count');
+});
+
+test('catalog: a live item with the same name hides the suggestion (Belt on a business night)', async ({ page }) => {
+  const biz = await f_keys(page, { dressNights: ['business'] });
+  assert(!biz.includes('belt'), 'the rule\'s Belt is on the list');
+  assert((await f_keys(page, { dressNights: ['casual'] })).includes('belt'), 'no Belt on the list');
+  const x = { id: 'x-strap', name: '  sUNSCREEN ', bag: 'backpack', count: 1 };
+  const own = await f_keys(page, { weather: ['hot'] }, { overlay: { counts: {}, removed: [], extras: [x] } });
+  assert(!own.includes('sunscreen'), 'own extra, trimmed and any case');
+  assert((await f_keys(page, { weather: ['hot'] })).includes('sunscreen'));
+  // a removed item with that name doesn't hide it (only live items do)
+  const gone = await f_keys(page, { dressNights: ['business'] }, { overlay: { counts: {}, removed: ['belt'], extras: [] } });
+  assert(gone.includes('belt'), 'the rule\'s Belt was removed');
+});
+
+test('catalog: weather, UV and elevation gates', async ({ page }) => {
+  const none = await f_keys(page, {});
+  for (const k of ['sunscreen', 'nasal-saline', 'lip-balm', 'rain-jacket', 'bug-spray', 'hydration-packets'])
+    assert(!none.includes(k), 'nothing known: ' + k);
+  const mild = { hi: 62, lo: 45, pop: 10 };
+  const uvHi = await f_keys(page, {}, f_fc(Object.assign({ uv: 7 }, mild)));
+  const uvLo = await f_keys(page, {}, f_fc(Object.assign({ uv: 3 }, mild)));
+  assert(uvHi.includes('sunscreen') && !uvLo.includes('sunscreen'), 'UV 6+');
+  assert((await f_keys(page, {}, f_fc({ hi: 90, lo: 70, pop: 0 }))).includes('sunscreen'), 'hot forecast');
+  const high = await f_keys(page, {}, f_fc(mild, 1600)), low = await f_keys(page, {}, f_fc(mild, 1200));
+  for (const k of ['nasal-saline', 'lip-balm', 'warm-layer', 'hydration-packets', 'sunscreen', 'eye-drops'])
+    assert(high.includes(k) && !low.includes(k), 'elevation: ' + k);
+  assert((await f_keys(page, {}, { quiz: { altitude: 'yes' } })).includes('nasal-saline'), 'altitude answer');
+  assert((await f_keys(page, {}, f_fc({ hi: 60, lo: 45, pop: 70 }))).includes('rain-jacket'), 'rain forecast');
+  assert((await f_keys(page, {}, f_fc({ hi: 45, lo: 30, pop: 0 }))).includes('lip-balm'), 'cold forecast');
+  const warmHike = await f_keys(page, {}, Object.assign({ quiz: { outdoors: ['hike'] } }, f_fc({ hi: 75, lo: 55, pop: 0 })));
+  const coolHike = await f_keys(page, {}, Object.assign({ quiz: { outdoors: ['hike'] } }, f_fc({ hi: 60, lo: 45, pop: 0 })));
+  assert(warmHike.includes('bug-spray') && !coolHike.includes('bug-spray'), 'outside and 70°F+');
+  assert((await f_keys(page, {}, { quiz: { outdoors: ['hike'], bugs: 'yes' } })).includes('bug-spray'), 'bugs yes');
+  assert(!(await f_keys(page, {}, { quiz: { bugs: 'yes' } })).includes('bug-spray'), 'bugs needs outdoors to count');
+});
+
+test('catalog: the owner\'s examples', async ({ page }) => {
+  const night = await f_keys(page, {}, { quiz: { drinks: 'once' } });
+  assert(night.includes('hydration-packets') && night.includes('pain-reliever'), 'a night of drinking');
+  const intl = await f_keys(page, { transport: 'fly' }, { quiz: { intl: 'yes' } });
+  for (const k of ['passport', 'plug-adapter', 'passport-copies', 'phone-plan', 'pen']) assert(intl.includes(k), k);
+  const red = await f_keys(page, { transport: 'fly' }, { quiz: { flight: 'redeye', tz: 'big' } });
+  for (const k of ['earplugs-eye-mask', 'sleep-aid', 'carry-toothbrush', 'compression-socks']) assert(red.includes(k), k);
+  const fam = await f_keys(page, { tripType: 'vacation' }, { quiz: { who: ['baby'], event: ['funeral'],
+    vacation: ['cruise'], outdoors: ['golf'] } });
+  for (const k of ['diapers', 'funeral-outfit', 'motion-sickness', 'cruise-lanyard', 'golf-shoes', 'sunscreen'])
+    assert(fam.includes(k), k);
+});
+
+test('catalog: the open section groups rows under category headings in CATS order', async ({ page }) => {
+  await f_open(page, { tripType: 'vacation', transport: 'fly' },
+    { quiz: { drinks: 'once', intl: 'yes', outdoors: ['water'], who: ['kids'], downtime: ['read'] } });
+  eq(await page.locator('.suggested .f-group').count(), 0, 'collapsed by default');
+  const head = (await textOf(page, '.suggested .f-toggle')).trim();
+  await page.locator('[data-act="fToggle"]').click();
+  const r = await page.evaluate(() => {
+    const groups = [...document.querySelectorAll('.suggested .f-group')];
+    return { cats: groups.map(g => g.dataset.cat), titles: groups.map(g => g.querySelector('.f-cat').textContent),
+      rows: document.querySelectorAll('.suggested .f-row').length, order: Object.keys(CATS),
+      mismatched: groups.filter(g => [...g.querySelectorAll('.f-row')].some(li =>
+        SUGGESTIONS.find(s => s.key === li.dataset.sug).cat !== g.dataset.cat)).map(g => g.dataset.cat) };
+  });
+  eq(head, 'Suggested for this trip (' + r.rows + ')', 'count in the heading');
+  eq(r.cats, r.order.filter(k => r.cats.includes(k)), 'headings in CATS order');
+  assert(r.cats.length >= 5, r.cats.join());
+  eq(r.titles, await page.evaluate(cats => cats.map(k => CATS[k]), r.cats));
+  eq(r.mismatched, []);
 });
 //
 //

@@ -310,6 +310,10 @@ svg { display: block; }
 .f-choose .btn { flex: 1; min-height: 42px; padding: 0 8px; }
 .f-more { display: flex; gap: 4px; margin-left: -8px; }
 .f-more button { color: var(--muted); font-size: 13px; padding: 8px; }
+.f-group { margin-top: 10px; }
+.f-group + .f-group { margin-top: 16px; }
+.f-cat { margin: 0 4px 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); }
 /*  */
 /*  */
 /*  */
@@ -2266,9 +2270,8 @@ const SUGGESTIONS = [
   // easily forgotten
   { key: 'outlet-sweep', name: 'Chargers out of the wall', cat: 'forgot', order: TECH, when: f_always,
     why: 'Check the outlets before you leave' },
-  { key: 'house-keys', name: 'House keys', cat: 'forgot', order: TECH, when: f_fly, why: 'Easy to leave behind when flying' },
   { key: 'pen', name: 'Pen', cat: 'forgot', order: TECH, when: c => c.abroad || (!c.work && f_fly(c)),
-    why: 'For arrival and customs forms', quiz: ['intl'] },
+    why: 'For forms on the road and at customs', quiz: ['intl'] },
   { key: 'bookings', name: 'Booking confirmations', cat: 'forgot', order: TECH,
     when: c => qIs(c, 'around', 'rental') || qIs(c, 'stay', 'rental') || f_vac(c, 'cruise'),
     why: 'Rental and booking numbers at hand', quiz: ['around', 'stay', 'vacation'] },
@@ -2280,8 +2283,6 @@ const SUGGESTIONS = [
     quiz: ['who', 'outdoors', 'vacation'] },
   // plane and road
   { key: 'luggage-tag', name: 'Luggage tag', cat: 'travel', order: CLOTHES, when: f_flyChecked, why: 'You are checking a bag' },
-  { key: 'bag-tracker', name: 'Tracker tag for the checked bag', cat: 'travel', order: CLOTHES, when: f_flyChecked,
-    why: 'Find it if the airline loses it' },
   { key: 'compression-socks', name: 'Compression socks', cat: 'travel', order: CLOTHES,
     when: c => f_longFlight(c) || qIs(c, 'drive', 'long'), why: 'A long flight or drive', quiz: ['flight', 'drive'] },
   { key: 'plane-layer', name: 'Warm layer for the plane', cat: 'travel', order: CLOTHES, when: f_longFlight,
@@ -2291,15 +2292,10 @@ const SUGGESTIONS = [
     quiz: ['work'] },
   { key: 'carry-toothbrush', name: 'Spare toothbrush for the carry-on', cat: 'travel', order: TECH,
     when: c => qIs(c, 'flight', 'redeye'), why: 'You are flying overnight', quiz: ['flight'] },
-  { key: 'face-wipes', name: 'Face wipes', cat: 'travel', order: TECH,
-    when: c => qIs(c, 'flight', 'redeye') || qIs(c, 'drive', 'long'), why: 'Freshen up after a night flight or long drive',
-    quiz: ['flight', 'drive'] },
   { key: 'eye-drops', name: 'Eye drops', cat: 'travel', kit: 'toiletry', when: c => f_longFlight(c) || f_high(c),
     why: 'Dry cabin or mountain air', quiz: ['flight', 'altitude'] },
   { key: 'motion-sickness', name: 'Motion sickness tablets', cat: 'travel', kit: 'meds',
     when: c => f_vac(c, 'cruise') || qIs(c, 'drive', 'long'), why: 'A boat or a long ride', quiz: ['vacation', 'drive'] },
-  { key: 'car-kit', name: 'Car emergency kit', cat: 'travel', order: CLOTHES,
-    when: c => qIs(c, 'drive', 'long') && f_cold(c), why: 'A long drive in cold weather', quiz: ['drive'] },
   { key: 'transit-card', name: 'Transit card or app', cat: 'travel', order: TECH, when: c => qIs(c, 'around', 'transit'),
     why: 'Set it up before you arrive', quiz: ['around'] },
   { key: 'headphone-splitter', name: 'Headphone splitter', cat: 'travel', order: TECH,
@@ -2330,8 +2326,6 @@ const SUGGESTIONS = [
     why: 'Nights out planned', quiz: ['drinks'] },
   { key: 'cologne', name: 'Cologne or perfume', cat: 'night', kit: 'toiletry',
     when: c => f_drinks(c) || f_event(c, 'wedding', 'party'), why: 'Nights out or a party', quiz: ['drinks', 'event'] },
-  { key: 'slim-wallet', name: 'Slim card holder', cat: 'night', order: TECH, when: c => qIs(c, 'drinks', 'most'),
-    why: 'Lighter pockets on nights out', quiz: ['drinks'] },
   // sun and outdoors
   { key: 'after-sun', name: 'Aloe after-sun gel', cat: 'outdoors', kit: 'toiletry',
     when: c => f_vac(c, 'beach') || (f_out(c, 'water') && f_hot(c)), why: 'Long hours in the sun',
@@ -2360,8 +2354,6 @@ const SUGGESTIONS = [
     quiz: ['outdoors', 'vacation'] },
   { key: 'cover-up', name: 'Cover-up or rash guard', cat: 'water', order: CLOTHES, when: c => f_vac(c, 'beach', 'cruise'),
     why: 'Shade between swims', quiz: ['vacation'] },
-  { key: 'water-shoes', name: 'Water shoes', cat: 'water', order: CLOTHES, when: c => f_out(c, 'water') && f_out(c, 'hike'),
-    why: 'Rocky shores and rivers', quiz: ['outdoors'] },
   // cold, rain and snow
   { key: 'warm-hat', name: 'Warm beanie', cat: 'cold', order: CLOTHES, when: f_snowy, why: 'Cold time outside',
     quiz: ['vacation', 'outdoors'] },
@@ -2397,16 +2389,12 @@ const SUGGESTIONS = [
     why: 'A backup if the laptop won\'t connect', quiz: ['work'] },
   { key: 'padfolio', name: 'Padfolio', cat: 'work', order: TECH, when: c => f_work(c, 'present', 'clients'),
     why: 'Looks sharp with clients', quiz: ['work'] },
-  { key: 'leave-behinds', name: 'Leave-behinds for clients', cat: 'work', order: TECH, when: c => f_work(c, 'clients'),
-    why: 'You are meeting clients', quiz: ['work'] },
   { key: 'power-strip', name: 'Small power strip', cat: 'work', order: TECH, when: c => f_work(c, 'conference'),
     why: 'Outlets are scarce at shows', quiz: ['work'] },
   { key: 'work-boots', name: 'Work boots', cat: 'work', order: CLOTHES, when: c => f_work(c, 'site'),
     why: 'Site visit or field work', quiz: ['work'] },
   { key: 'safety-glasses', name: 'Safety glasses', cat: 'work', order: TECH, when: c => f_work(c, 'site'),
     why: 'Site visit or field work', quiz: ['work'] },
-  { key: 'office-access', name: 'Office access info', cat: 'work', order: TECH, when: c => f_work(c, 'office'),
-    why: 'Address, contact and Wi-Fi for the office', quiz: ['work'] },
   // international
   { key: 'plug-adapter', name: 'Plug adapter', cat: 'abroad', order: TECH, when: c => c.abroad,
     why: 'Outlets differ abroad', quiz: ['intl'] },
@@ -2420,8 +2408,6 @@ const SUGGESTIONS = [
     why: 'Saves fees abroad', quiz: ['intl'] },
   { key: 'travel-insurance', name: 'Travel insurance details', cat: 'abroad', order: TECH, when: c => c.abroad,
     why: 'Your plan may not cover you abroad', quiz: ['intl'] },
-  { key: 'visa', name: 'Visa or entry approval', cat: 'abroad', order: TECH, when: c => c.abroad,
-    why: 'Check whether the country needs one', quiz: ['intl'] },
   // where you stay
   { key: 'host-gift', name: 'Small gift for your hosts', cat: 'stay', order: CLOTHES, when: c => qIs(c, 'stay', 'friends'),
     why: 'Staying with friends or family', quiz: ['stay'] },
@@ -2440,15 +2426,11 @@ const SUGGESTIONS = [
     quiz: ['who'] },
   { key: 'kid-activities', name: 'Games and coloring for the kids', cat: 'family', order: TECH,
     when: c => f_who(c, 'kids'), why: 'For the ride and the waits', quiz: ['who'] },
-  { key: 'kid-headphones', name: 'Kids\' headphones', cat: 'family', order: TECH, when: c => f_who(c, 'kids'),
-    why: 'Shows on the way without the noise', quiz: ['who'] },
   { key: 'kid-fever', name: 'Children\'s fever reducer', cat: 'family', kit: 'meds', when: f_kids,
     why: 'Kids are coming', quiz: ['who'] },
   { key: 'thermometer', name: 'Thermometer', cat: 'family', kit: 'meds', when: f_kids, why: 'Kids are coming',
     quiz: ['who'] },
   { key: 'night-light', name: 'Night light', cat: 'family', order: TECH, when: f_kids, why: 'A strange room at night',
-    quiz: ['who'] },
-  { key: 'zip-bags', name: 'Spare zip bags', cat: 'family', order: TECH, when: f_kids, why: 'For spills and wet things',
     quiz: ['who'] },
   { key: 'diapers', name: 'Diapers and wipes', cat: 'family', order: CLOTHES, when: c => f_who(c, 'baby'),
     why: 'A baby or toddler is coming', quiz: ['who'] },
@@ -2465,8 +2447,6 @@ const SUGGESTIONS = [
     why: 'A wedding', quiz: ['event'] },
   { key: 'funeral-outfit', name: 'Dark outfit for the service', cat: 'event', order: CLOTHES,
     when: c => f_event(c, 'funeral'), why: 'A funeral', quiz: ['event'] },
-  { key: 'sympathy-card', name: 'Sympathy card', cat: 'event', order: TECH, when: c => f_event(c, 'funeral'),
-    why: 'A funeral', quiz: ['event'] },
   { key: 'party-gift', name: 'Gift and card', cat: 'event', order: CLOTHES, when: c => f_event(c, 'party'),
     why: 'A birthday or holiday', quiz: ['event'] },
   { key: 'clear-bag', name: 'Clear stadium bag', cat: 'event', order: TECH,
@@ -2474,8 +2454,6 @@ const SUGGESTIONS = [
     quiz: ['event', 'outdoors'] },
   { key: 'concert-earplugs', name: 'Concert earplugs', cat: 'event', order: TECH,
     when: c => f_event(c, 'show') || f_out(c, 'game'), why: 'Loud crowds and speakers', quiz: ['event', 'outdoors'] },
-  { key: 'team-gear', name: 'Team shirt or hat', cat: 'event', order: CLOTHES,
-    when: c => f_event(c, 'show') || f_out(c, 'game'), why: 'A game or concert', quiz: ['event', 'outdoors'] },
   // city, parks and cruises
   { key: 'walking-shoes', name: 'Comfortable walking shoes', cat: 'trip', order: CLOTHES, when: f_walk,
     why: 'A lot of walking ahead', quiz: ['around', 'work', 'vacation'] },
@@ -2487,8 +2465,6 @@ const SUGGESTIONS = [
     quiz: ['vacation', 'outdoors'] },
   { key: 'cruise-lanyard', name: 'Lanyard for the cruise card', cat: 'trip', order: TECH, when: c => f_vac(c, 'cruise'),
     why: 'You carry the card everywhere on board', quiz: ['vacation'] },
-  { key: 'magnetic-hooks', name: 'Magnetic hooks for the cabin', cat: 'trip', order: CLOTHES, when: c => f_vac(c, 'cruise'),
-    why: 'Cabin walls are metal and space is tight', quiz: ['vacation'] },
   { key: 'formal-night', name: 'Formal night outfit', cat: 'trip', order: CLOTHES, when: c => f_vac(c, 'cruise'),
     why: 'Most cruises have one', quiz: ['vacation'] },
   // fitness
@@ -2500,8 +2476,6 @@ const SUGGESTIONS = [
     why: 'Phone and key on the run', quiz: ['fitness', 'outdoors'] },
   { key: 'running-light', name: 'Clip-on running light', cat: 'fitness', order: CLOTHES, when: f_run,
     why: 'Early or late runs on strange streets', quiz: ['fitness', 'outdoors'] },
-  { key: 'massage-ball', name: 'Massage ball', cat: 'fitness', order: CLOTHES, when: c => f_run(c) || f_out(c, 'hike'),
-    why: 'Sore legs after runs or trails', quiz: ['fitness', 'outdoors'] },
   { key: 'resistance-band', name: 'Resistance band', cat: 'fitness', order: CLOTHES,
     when: c => c.a.workoutsThere > 0 && (qIs(c, 'stay', 'friends') || qIs(c, 'stay', 'rental') ||
       (qIs(c, 'fitness', 'gym') && qIs(c, 'stay', 'rental'))), why: 'No gym where you stay', quiz: ['stay', 'fitness'] },
@@ -2511,9 +2485,6 @@ const SUGGESTIONS = [
     quiz: ['sleep', 'who'] },
   { key: 'own-pillow', name: 'Your own pillow', cat: 'sleep', order: CLOTHES,
     when: c => qIs(c, 'sleep', 'light') && f_drive(c), why: 'You are driving, so there is room', quiz: ['sleep'] },
-  { key: 'curtain-clips', name: 'Clips to close the curtains', cat: 'sleep', order: TECH,
-    when: c => qIs(c, 'sleep', 'light') && qIs(c, 'stay', 'hotel'), why: 'Hotel curtains leak light',
-    quiz: ['sleep', 'stay'] },
   { key: 'sleep-aid', name: 'Sleep aid (melatonin)', cat: 'sleep', kit: 'meds',
     when: c => qIs(c, 'tz', 'big') || qIs(c, 'flight', 'redeye'), why: 'A big time change or a night flight',
     quiz: ['tz', 'flight'] },
@@ -2522,12 +2493,8 @@ const SUGGESTIONS = [
     why: 'Reading planned', quiz: ['downtime'] },
   { key: 'downloaded-shows', name: 'Shows downloaded for offline', cat: 'downtime', order: TECH,
     when: c => qIs(c, 'downtime', 'watch'), why: 'No Wi-Fi needed', quiz: ['downtime'] },
-  { key: 'tablet-stand', name: 'Tablet stand', cat: 'downtime', order: TECH,
-    when: c => qIs(c, 'downtime', 'watch') && f_fly(c), why: 'Watch hands-free on the plane', quiz: ['downtime'] },
   { key: 'playing-cards', name: 'Deck of cards', cat: 'downtime', order: TECH, when: c => qIs(c, 'downtime', 'games'),
     why: 'Games planned', quiz: ['downtime'] },
-  { key: 'handheld-game', name: 'Handheld game console', cat: 'downtime', order: TECH,
-    when: c => qIs(c, 'downtime', 'games'), why: 'Games planned', quiz: ['downtime'] },
   // photos
   { key: 'camera-charger', name: 'Camera battery and charger', cat: 'photos', order: TECH,
     when: c => qIs(c, 'photos', 'camera'), why: 'You are bringing a camera', quiz: ['photos'] },

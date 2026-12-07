@@ -335,6 +335,11 @@ svg { display: block; }
 .q-mark.multi { border-radius: 7px; }
 .q-mark svg { width: 15px; height: 15px; }
 .q-opt[aria-pressed="true"] .q-mark { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.q-nums { flex-direction: row; gap: 8px; }
+.q-num { flex: 1; min-width: 44px; min-height: 54px; background: var(--card); border: 1px solid var(--line);
+  border-radius: 12px; font-size: 19px; }
+.q-num[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.q-n { font-weight: 800; }
 .q-nav { display: flex; gap: 8px; margin-top: 18px; }
 .q-nav .btn { flex: 1; }
 .q-nav .btn.primary { flex: 1.5; }
@@ -2735,7 +2740,7 @@ const QUIZ = [
   { key: 'snow', text: 'Skiing or snowboarding?', kind: 'one',
     options: { ski: 'Skiing', board: 'Snowboarding', both: 'Both', no: 'No' }, show: q_snowSeason },
   { key: 'skidays', text: 'Days on the mountain?', kind: 'one',
-    options: { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5 or more' }, show: q_skiing },
+    options: { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5+' }, show: q_skiing },
   { key: 'skigear', text: 'Your skis or board?', kind: 'one',
     options: { own: 'Bringing all my own', boots: 'My boots, renting skis or board',
       rent: 'Renting skis or board and boots', all: 'Renting everything, helmet too' }, show: q_skiing },
@@ -2831,6 +2836,13 @@ function q_optBtn(x, o, on) {
     '" aria-pressed="' + on + '"><span class="q-mark ' + x.kind + '">' + (on ? ICONS.check : '') + '</span><span>' +
     esc(x.options[o]) + '</span></button>';
 }
+// short numeric options (the days on the mountain) sit in one row of buttons instead of a tall list
+const q_compact = x => x.kind === 'one' && Object.keys(x.options).every(o => /^\d+$/.test(o));
+function q_numBtn(x, o, on) {
+  const label = x.options[o];
+  return '<button class="q-num" data-act="qPick" data-id="' + esc(x.key) + '" data-arg="' + esc(o) + '" aria-pressed="' + on +
+    '" aria-label="' + esc(label.replace('+', ' or more')) + '">' + esc(label) + '</button>';
+}
 function q_groups(matches) {
   const out = [];
   Object.keys(CATS).forEach(c => {
@@ -2843,7 +2855,7 @@ function q_groups(matches) {
 }
 function q_ticked(trip) { return f_quizMatches(trip).filter(m => q_ui.ticks[m.key] !== false); }
 function q_resultsHtml(trip) {
-  const matches = f_quizMatches(trip), ticked = matches.filter(m => q_ui.ticks[m.key] !== false).length;
+  const matches = f_quizMatches(trip), cx = f_ctx(trip, buildList(trip)), ticked = matches.filter(m => q_ui.ticks[m.key] !== false).length;
   let h = '<h2 class="q-h">Suggested for you</h2>';
   if (!matches.length) {
     return h + '<p class="muted">Nothing to add from your answers. You can still pick from Suggested on your list.</p>' +
@@ -2855,7 +2867,7 @@ function q_resultsHtml(trip) {
     const on = q_ui.ticks[m.key] !== false;
     return '<li class="row' + (on ? ' done' : '') + '"><button class="tick" data-act="qTick" data-id="' + esc(m.key) +
       '" aria-pressed="' + on + '"><span class="check">' + (on ? ICONS.check : '') + '</span><span class="name">' +
-      esc(m.name) + (m.why ? '<span class="q-why">' + esc(m.why) + '</span>' : '') + '</span></button></li>';
+      (f_count(m, cx) > 1 ? '<b class="q-n">' + f_count(m, cx) + '</b> ' : '') + esc(m.name) + (m.why ? '<span class="q-why">' + esc(m.why) + '</span>' : '') + '</span></button></li>';
   }).join('') + '</ul>').join('');
   h += ticked
     ? '<button class="btn big primary q-add" data-act="qAdd">Add ' + ticked + ' to my list</button>'
@@ -2873,7 +2885,8 @@ SCREENS.quiz = function () {
     '<div class="bar-label">Question <b>' + (step + 1) + '</b> of <b>' + n + '</b></div>' +
     '<h2 class="q-h">' + esc(x.text) + '</h2>' +
     (x.kind === 'multi' ? '<p class="hint q-sub">Pick all that apply.</p>' : '') +
-    '<div class="q-opts">' + Object.keys(x.options).map(o => q_optBtn(x, o, cur.includes(o))).join('') + '</div>' +
+    '<div class="q-opts' + (q_compact(x) ? ' q-nums' : '') + '">' +
+    Object.keys(x.options).map(o => (q_compact(x) ? q_numBtn : q_optBtn)(x, o, cur.includes(o))).join('') + '</div>' +
     '<div class="q-nav"><button class="btn" data-act="qBack">Back</button>' +
     '<button class="btn" data-act="qSkip">Skip</button>' +
     (x.kind === 'multi' ? '<button class="btn primary" data-act="qSkip" data-arg="next">Next</button>' : '') +

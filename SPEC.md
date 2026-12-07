@@ -806,7 +806,33 @@ Shared tab; people saved once and picked per trip.
 - Chat K1 researches kids' packing by age band (baby under 1, toddler 1–3, child 4–12, teen 13–17):
   `docs/research-kids-list.md` with a base list per band, what the family shares, and suggestion-only items. It is
   search summaries only, said plainly. Kids' medicine: generic over-the-counter names at most, never a dose.
-- The coordinator pins `KID_RULES` ids from it; chat K2 writes the counts.
+- The research is `docs/research-kids-list.md` on `claude/research-kids-list` @ `1ced576` (10 web searches, summaries
+  only; no page opened). `KID_RULES` ids are pinned from its section A, and chat K2 writes the counts:
+  - baby: k-bb-onesies, k-bb-outfits, k-bb-sleepers, k-bb-socks, k-bb-bibs, k-bb-diapers, k-bb-feeding, k-bb-pacifier,
+    k-bb-blanket, k-bb-change-kit, k-bb-jacket, k-bb-hat, k-bb-sun-hat, k-bb-rain-cover, k-bb-wash, k-bb-diaper-cream,
+    k-bb-brush;
+  - toddler: k-td-outfits, k-td-underwear, k-td-socks, k-td-pajamas, k-td-shoes, k-td-jacket, k-td-hat-gloves,
+    k-td-sun-hat, k-td-rain, k-td-comfort, k-td-cup, k-td-spare, k-td-toothbrush, k-td-wash, k-td-diaper-cream,
+    k-td-hairbrush;
+  - child: k-ch-shirts, k-ch-bottoms, k-ch-spare, k-ch-underwear, k-ch-socks, k-ch-pajamas, k-ch-shoes, k-ch-nice-outfit,
+    k-ch-jacket, k-ch-hat-gloves, k-ch-sun-hat, k-ch-rain, k-ch-bottle, k-ch-comfort, k-ch-entertain, k-ch-toothbrush,
+    k-ch-hairbrush, k-ch-bath;
+  - teen: k-tn-shirts, k-tn-bottoms, k-tn-underwear, k-tn-socks, k-tn-pajamas, k-tn-shoes, k-tn-nice-outfit, k-tn-jacket,
+    k-tn-hat-gloves, k-tn-sun-hat, k-tn-rain, k-tn-phone, k-tn-portable-charger, k-tn-headphones, k-tn-toothbrush,
+    k-tn-deodorant, k-tn-hairbrush, k-tn-wash.
+  - Shared rows (in `KID_RULES`, counted when a kid of the right band is on the trip, and in `SHARED_IDS`): k-sh-wipes,
+    k-sh-firstaid, k-sh-ointment, k-sh-laundry, k-sh-diaper-bag. With `toothpaste` and `snacks` that makes seven.
+  - Not base rows: `k-tn-period` is a catalog suggestion (C7: "Period products, if needed", shown when a teen is on the
+    trip, with no question and nothing saved about the teen). Sanitizer, sunscreen and the night light are the existing
+    `hand-sanitizer`, `sunscreen` and `night-light` entries with `shared: true` (C7). The family water bottle is cut
+    (`water-bottle` exists).
+- Questions about a kid (four, asked once per saved kid in the person form, kept in the person's and the snapshot's
+  `me` with `kd_` keys, read with `ruleIs` like any answer; each has a neutral option):
+  - `kd_diapers` "In diapers or pull-ups?" (yes, no; toddler only: a baby is always yes),
+  - `kd_feeding` "Still on bottles or formula?" (yes, no; toddler only: a baby is always yes),
+  - `kd_naps` "Naps during the day?" (yes, no; baby and toddler),
+  - `kd_carseat` "Needs a car seat or booster?" (yes, no, unsure; baby, toddler and child).
+  They are `QUIZ` rows with `part: 'kid'` and a `bands` list; the coordinator adds them at the Phase B seam.
 
 ### I7. Chats and phases
 - **Phase A, in parallel:** K1 kids research (Sonnet, medium); P1 people model, per-tab build and save format,

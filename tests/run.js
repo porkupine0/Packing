@@ -809,6 +809,25 @@ test('pack last: move in and out for this trip only, kept on reload', async ({ p
   eq(await a_groupOf(page, 'mouse'), 'backpack');
 });
 
+test('pack last: a just-this-trip move can be made every trip in one tap', async ({ page }) => {
+  await page.evaluate(cal => __trip(cal, { overlay: { extras: [{ id: 'x-a', name: 'Tripod', bag: 'backpack' }] } }),
+    CALIBRATION);
+  await page.locator('[data-act="editItem"][data-id="hat"]').click();
+  eq(await page.locator('.last-note').count(), 0, 'no note before a move');
+  await page.locator('[data-act="lastPick"][data-id="hat"][data-arg="in"]').click();
+  await page.locator('[data-act="lastSave"][data-id="hat"][data-arg="trip"]').click();
+  assert((await textOf(page, '[data-panel="hat"] .last-note')).includes('Moved for this trip only'));
+  await page.locator('[data-act="lastEvery"][data-id="hat"]').click();
+  eq(await page.evaluate(() => [state.trips[0].overlay.last, state.standing.last, state.trips[0].standing.last]),
+    [{}, { hat: 'in' }, { hat: 'in' }]);
+  eq(await page.locator('[data-panel="hat"] .last-note').count(), 0, 'the note goes once it is every trip');
+  eq(await a_groupOf(page, 'hat'), 'last');
+  // a trip's own extra never gets the note
+  await page.locator('[data-act="editItem"][data-id="x-a"]').click();
+  await page.locator('[data-act="lastPick"][data-id="x-a"][data-arg="in"]').click();
+  eq(await page.locator('[data-panel="x-a"] .last-note').count(), 0);
+});
+
 test('pack last: the control shows with one bag and uses the morning wording', async ({ page }) => {
   await page.evaluate(cal => __trip(Object.assign({}, cal, { leaveDayWorkout: false, bags: ['backpack'] })), CALIBRATION);
   await page.locator('[data-act="editItem"][data-id="hat"]').click();
@@ -826,8 +845,11 @@ test('pack last: every trip writes both standing copies; older trips keep theirs
   await page.locator('[data-act="editItem"][data-id="toothbrush"]').click();
   await page.locator('[data-act="lastPick"][data-id="toothbrush"][data-arg="in"]').click();
   await page.locator('[data-act="lastSave"][data-id="toothbrush"][data-arg="every"]').click();
-  eq(await page.evaluate(() => [state.standing.last, state.trips[0].standing.last, state.trips[0].overlay.last,
-    state.trips[1].standing.last]), [{ toothbrush: 'in' }, { toothbrush: 'in' }, {}, {}]);
+  const a_everyNow = () => page.evaluate(() => [state.standing.last, state.trips[0].standing.last,
+    state.trips[0].overlay.last, state.trips[1].standing.last]);
+  eq(await a_everyNow(), [{ toothbrush: 'in' }, { toothbrush: 'in' }, {}, {}]);
+  await page.reload();
+  eq(await a_everyNow(), [{ toothbrush: 'in' }, { toothbrush: 'in' }, {}, {}], 'both standing copies survive a reload');
   eq(await a_groupOf(page, 'toothbrush'), 'last');
   eq(await page.locator('[data-group="toiletry"] [data-item="toothbrush"]').count(), 0);
   eq(await page.evaluate(id => buildList(findTrip(id)).groups.find(g => g.items.some(i => i.id === 'toothbrush')).key,

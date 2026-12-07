@@ -179,6 +179,9 @@ svg { display: block; }
 .edit-panel .last-ask > span { font-size: 14px; }
 .edit-panel .last-ask .add-row.two { display: flex; gap: 10px; }
 .edit-panel .last-ask .btn { flex: 1; padding: 0 8px; }
+.edit-panel .last-note { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; font-size: 14px; color: var(--muted); }
+.edit-panel .last-note .link { color: var(--accent); padding: 4px 0; }
 .removed { margin-top: 22px; }
 .removed-toggle {
   display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 15px; padding: 8px 4px;
@@ -1137,6 +1140,10 @@ function lastMoveHtml(trip, it) {
       '<div class="add-row two"><button class="btn primary" data-act="lastSave" data-id="' + esc(it.id) +
       '" data-arg="trip">Just this trip</button><button class="btn" data-act="lastSave" data-id="' + esc(it.id) +
       '" data-arg="every">Every trip</button></div></div>';
+  } else if (it.extra !== 'trip' && it.last !== it.lastHome) {
+    // a just-this-trip move can still become every trip, in one tap
+    h += '<div class="last-note"><span>Moved for this trip only</span><button class="link" data-act="lastEvery" ' +
+      'data-id="' + esc(it.id) + '">Make it every trip</button></div>';
   }
   return h;
 }
@@ -1282,6 +1289,10 @@ ACTIONS.lastPick = el => {
   if (it.extra === 'trip') { setLast(trip, it, to, false); return; }
   ui.lastAsk = { id: it.id, to };
   render();
+};
+ACTIONS.lastEvery = el => {
+  const trip = curTrip(), it = itemIn(trip, el.dataset.id);
+  if (it && it.extra !== 'trip') setLast(trip, it, it.last ? 'in' : 'out', true);
 };
 ACTIONS.lastSave = el => {
   const trip = curTrip(), a = ui.lastAsk, it = a && a.id === el.dataset.id ? itemIn(trip, a.id) : null;

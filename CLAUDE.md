@@ -86,6 +86,7 @@ under the header). F holds `suggestedHtml(trip, list)` (A renders it on the chec
 - Pack last (Amendment 3): the edit panel's **Pack** control ("With the bags" / "After the gym" or "Morning of") asks
   Just this trip → `overlay.last[id]`, or Every trip → `state.standing.last[id]` and the trip's snapshot (overlay entry
   dropped). An entry equal to what the item would do anyway is deleted, not stored. A trip extra moves without asking.
+  After a just-this-trip move, "Make it every trip" (`lastEvery`) promotes it in one tap.
 - `place` and `forecast` (draft and trip) default to `null`; D fills them.
 - Standing changes apply to future trips only: `state.standing` is deep-copied onto `trip.standing` when a trip is
   created, and `buildList` reads only that copy. `standing.delta` is applied but no UI writes it.

@@ -378,6 +378,8 @@ use made-up names such as "Allergy spray" or "Weekly dose". The owner gets their
 - Picking the other side asks **Just this trip** / **Every trip**, like adding does. A trip's own extra only lives on
   that trip, so it moves without asking. Picking the current side again cancels the question. After a move the
   panel stays open where the item landed.
+- After a just-this-trip move the panel shows "Moved for this trip only · Make it every trip"; the link turns the
+  move into an every-trip one in one tap (not for a trip's own extra).
 - Repack follows the built list (the last-things group comes at the end). Ticks are kept.
 
 ### C2. Data (all optional, defaulted in `migrate()`, cleaned in `cleanState()`)

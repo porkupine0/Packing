@@ -2939,7 +2939,7 @@ const f_PENDING_K2 = [];
 //
 //
 //
-const f_PENDING_C7 = ['kd_naps', 'kd_carseat'];      // chat C7: suggestions read them
+const f_PENDING_C7 = [];      // chat C7: suggestions read them (kd_naps, kd_carseat: see the cq_ tests)
 const f_PENDING = f_PENDING_HR.concat(f_PENDING_BC, f_PENDING_K2, f_PENDING_C7);
 // an answer unlocks a suggestion, changes its count, or (Amendment 6) changes a row of the built list on either profile
 test('catalog: every quiz question unlocks at least one entry or list row for some answer', async ({ page }) => {
@@ -2966,6 +2966,16 @@ test('catalog: every quiz question unlocks at least one entry or list row for so
         for (const nights of [3, 6]) Object.keys(x.options).forEach(o => {
           const a = Object.assign({}, base.a, { transport, workoutsThere: 1, weather: [], dressNights: [], tripType: type });
           const q0x = PRE[x.key] || {}, val = x.kind === 'one' ? o : [o];
+          if (x.part === 'kid') {   // Amendment 7: kid questions never show in a quiz; an entry's `kid` list says it reads them
+            const ctx = ans => Object.assign({}, base, { a, type, work: type !== 'leisure', leisure: type !== 'work', fc: null,
+              elev: null, nights, q: { who: ['baby', 'kids'] }, her, party: x.bands.map(age => ({ kind: 'kid', age, q: ans })) });
+            const with_ = ctx({ [x.key]: o }), without = ctx({});
+            SUGGESTIONS.forEach(s => {
+              if ((s.kid || []).includes(x.key) && (s.when(with_) !== s.when(without) || f_count(s, with_) !== f_count(s, without)))
+                found.add(o + ':' + s.key);
+            });
+            return;
+          }
           if (!x.show(Object.assign(q_base(t), { a, type, work: type !== 'leisure', leisure: type !== 'work', q: q0x,
             nights, her }))) return;
           const mk = q => Object.assign({}, base, { a, type, work: type !== 'leisure', leisure: type !== 'work',
@@ -3258,8 +3268,10 @@ test('catalog: the sun hat waits behind his hat, the wedding outfit behind her d
 });
 
 test('catalog: hideIf hides an entry while a named id is live, and every named id exists', async ({ page }) => {
-  const r = await page.evaluate(cal => {
-    const known = RULES.concat(HER_RULES).map(x => x.id).concat(SUGGESTIONS.map(s => 'r-' + s.key));
+  const r = await page.evaluate(([cal, pinned]) => {
+    // Amendment 7: the other tables' ids too, and the kid ids SPEC I6 pins (K2's table may not be merged yet)
+    const known = RULES.concat(HER_RULES, MEN_RULES, KID_RULES).map(x => x.id).concat(pinned, SHARED_IDS,
+      SUGGESTIONS.map(s => 'r-' + s.key));
     const missing = [];
     SUGGESTIONS.forEach(s => (s.hideIf || []).forEach(id => { if (!known.includes(id)) missing.push(s.key + ':' + id); }));
     const t = __trip(Object.assign({}, cal, { transport: 'fly' })), keys = () => f_list(t, buildList(t)).map(s => s.key);
@@ -3271,7 +3283,7 @@ test('catalog: hideIf hides an entry while a named id is live, and every named i
     const back = keys().includes('neck-pillow');
     s0.hideIf = keep;
     return { missing, before, hidden, back };
-  }, CALIBRATION);
+  }, [CALIBRATION, cq_KID_IDS]);
   eq(r.missing, [], 'hideIf ids that exist nowhere');
   assert(r.before && r.hidden, 'a live id hides it');
   assert(r.back, 'a removed item is not live');
@@ -3673,6 +3685,255 @@ test('beach and cruise: every option of every follow-up unlocks something, and e
   eq(r.bad, [], 'counts outside 1 to 30');
 });
 // ==== end beach and cruise tests ====
+// ==== Amendment 7 test block: family catalog (chat C7). Its tests go between these two lines. ====
+// prefix cq_. Made-up people only. A trip is built through __trip, then people join through partyJoin.
+const cq_KID_IDS = ['k-bb-diapers', 'k-td-underwear', 'k-ch-entertain', 'k-bb-sleepers', 'k-td-spare', 'k-ch-spare',
+  'k-sh-firstaid', 'k-sh-wipes', 'k-sh-ointment', 'k-sh-laundry', 'k-sh-diaper-bag'];
+const cq_TRIP = { start: '2027-03-02', end: '2027-03-07', tripType: 'leisure', transport: 'fly', dressNights: [],
+  weather: [], workoutsThere: 0, bags: ['carryon', 'backpack'] };
+// in-page: a trip with these kids/adults on it; returns { t }. kinds: [{ kind, age?, me? }]
+const cq_MAKE = `(function (ans, kinds, quiz) {
+  __reset(); __today('2027-01-20');
+  const t = __trip(ans, { quiz: quiz || {} });
+  kinds.forEach((k, i) => partyJoin(t, personAdd(Object.assign({ name: 'Person ' + (i + 1) }, k)).id));
+  return t;
+})`;
+const cq_keys = (page, ans, kinds, quiz) => page.evaluate(([mk, a, k, q]) => {
+  const t = eval(mk)(a, k, q); return f_list(t, buildList(t)).map(s => s.key);
+}, [cq_MAKE, Object.assign({}, cq_TRIP, ans), kinds || [], quiz || {}]);
+const cq_ADULT = { kind: 'him' }, cq_BABY = { kind: 'kid', age: 'baby' }, cq_TOD = { kind: 'kid', age: 'toddler' },
+  cq_CHILD = { kind: 'kid', age: 'child' }, cq_TEEN = { kind: 'kid', age: 'teen' };
+
+test('cq: who is derived from the party on every trip type and its question is hidden', async ({ page }) => {
+  const r = await page.evaluate(([mk, cal]) => {
+    const out = {};
+    const mixes = { adult: [{ kind: 'him' }], her: [{ kind: 'her' }], baby: [{ kind: 'kid', age: 'baby' }],
+      toddler: [{ kind: 'kid', age: 'toddler' }], child: [{ kind: 'kid', age: 'child' }], teen: [{ kind: 'kid', age: 'teen' }],
+      all: [{ kind: 'him' }, { kind: 'kid', age: 'toddler' }, { kind: 'kid', age: 'child' }], none: [] };
+    for (const tripType of ['leisure', 'work', 'both']) for (const [k, kinds] of Object.entries(mixes)) {
+      // a saved who answer must not count while there is a party
+      const t = eval(mk)(Object.assign({}, cal, { tripType }), kinds, { who: ['alone'] });
+      out[tripType + ':' + k] = [q_answers(t).who || null, q_visible(t).some(x => x.key === 'who')];
+    }
+    return out;
+  }, [cq_MAKE, cq_TRIP]);
+  const want = { adult: ['partner'], her: ['partner'], baby: ['baby'], toddler: ['baby'], child: ['kids'], teen: ['kids'],
+    all: ['partner', 'kids', 'baby'] };
+  for (const type of ['leisure', 'work', 'both']) {
+    for (const [k, w] of Object.entries(want)) eq(r[type + ':' + k], [w, false], type + ' ' + k);
+    // no party: Business never asked it, Leisure and Both ask as today, and the saved answer counts
+    eq(r[type + ':none'], [type === 'work' ? null : ['alone'], type !== 'work'], type + ' with nobody');
+  }
+});
+
+test('cq: the party summary is kinds, bands and counted kd_ answers, never names', async ({ page }) => {
+  const r = await page.evaluate(([mk, cal]) => {
+    const t = eval(mk)(cal, [{ kind: 'kid', age: 'toddler', me: { kd_naps: 'yes', kd_carseat: 'no', kd_diapers: 'yes', kd_bogus: 'x' } },
+      { kind: 'kid', age: 'child', me: { kd_naps: 'yes', kd_carseat: 'yes' } }, { kind: 'him' }]);
+    return JSON.stringify(f_ctx(t, buildList(t)).party);
+  }, [cq_MAKE, cq_TRIP]);
+  const p = JSON.parse(r);
+  eq(p.map(x => [x.kind, x.age]), [['kid', 'toddler'], ['kid', 'child'], ['him', null]]);
+  eq(p[0].q, { kd_diapers: 'yes', kd_naps: 'yes', kd_carseat: 'no' }, 'a toddler: counted answers only');
+  eq(p[1].q, { kd_carseat: 'yes' }, 'a child: only the car seat question counts');
+  assert(!r.includes('Person'), 'no names in the context');
+});
+
+test('cq: shared Add lands on Shared with a party and on You without one; first aid never enters the meds kit', async ({ page }) => {
+  const r = await page.evaluate(([mk, cal]) => {
+    const add = (id, arg) => ACTIONS.fAddSave({ dataset: { id, arg } });
+    const rows = (t, tab) => listItems(buildList(t, tab)).map(i => i.id + ':' + (i.kit || ''));
+    // with a party
+    let t = eval(mk)(cal, [{ kind: 'kid', age: 'baby' }]); go('trip', t.id);
+    add('night-light', 'trip'); add('thermometer', 'trip'); add('first-aid', 'every'); add('lip-balm', 'trip');
+    const withParty = { me: rows(t, 'me'), shared: rows(t, 'shared'), ownerMeds: t.overlay.extras.map(e => e.id),
+      stdAdd: state.standing.add.map(o => o.id), tripStd: t.standing.add.map(o => o.id),
+      kitMeds: buildList(t, 'shared').groups.filter(g => g.key === 'meds').map(g => g.items.map(i => i.id)),
+      many: f_addMany(t, ['white-noise', 'lip-balm', 'sunscreen']), sharedExtras: t.shared.overlay.extras.map(e => e.id) };
+    // no party: exactly as today
+    t = eval(mk)(cal, []); go('trip', t.id);
+    add('night-light', 'trip'); add('thermometer', 'trip');
+    const none = { me: rows(t, 'me'), extras: t.overlay.extras.map(e => e.id), shared: t.shared || null };
+    return { withParty, none };
+  }, [cq_MAKE, cq_TRIP]);
+  const w = r.withParty;
+  assert(w.shared.includes('r-night-light:') && w.shared.includes('r-thermometer:meds') && w.shared.includes('r-first-aid:meds'),
+    'shared entries on Shared: ' + w.shared);
+  assert(!w.me.some(x => /night-light|thermometer|first-aid/.test(x)), 'not on the owner: ' + w.me);
+  eq(w.ownerMeds, ['r-lip-balm'], 'only the non-shared entry went to the owner');
+  assert(w.kitMeds.length === 1 && w.kitMeds[0].includes('r-thermometer'), 'first aid sits in Shared\'s own kit group');
+  eq(w.stdAdd, ['r-first-aid'], 'Every trip still saves the standing copy');
+  eq(w.tripStd, [], 'but not this trip\'s snapshot (that would repeat the row on the owner)');
+  assert(w.many === 2 && w.sharedExtras.includes('r-white-noise') && w.sharedExtras.includes('r-sunscreen'), 'the quiz results route too');
+  assert(r.none.me.some(x => x === 'r-night-light:') && r.none.me.some(x => x === 'r-thermometer:meds'), 'no party: on You');
+  eq(r.none.extras, ['r-night-light', 'r-thermometer']);
+});
+
+test('cq: hideIf and the r- id look at every tab, so a suggestion never repeats a row on someone\'s tab', async ({ page }) => {
+  const r = await page.evaluate(([mk, cal, pinned]) => {
+    const keys = t => f_list(t, buildList(t)).map(s => s.key);
+    const t = eval(mk)(cal, [{ kind: 'kid', age: 'baby' }], { who: ['alone'] });
+    const kid = t.party[0].id, out = { pinned: ['diapers', 'band-aids', 'first-aid', 'thermometer'].map(k =>
+      SUGGESTIONS.find(s => s.key === k).hideIf) };
+    // the diaper row of a kid's tab hides the catalog's: whatever id K2's table uses, hide through the real hideIf list
+    const row = listItems(buildList(t, kid)).find(i => /diaper|underwear|training/i.test(i.name));
+    out.kidRow = row ? row.id : null;
+    const s = SUGGESTIONS.find(x => x.key === 'diapers'), keep = s.hideIf;
+    out.before = keys(t).includes('diapers');
+    s.hideIf = row ? [row.id] : [];
+    out.hiddenByKidTab = !keys(t).includes('diapers');
+    s.hideIf = keep;
+    // a row on the Shared tab hides too, and an r- row on any tab hides its own entry
+    const s2 = SUGGESTIONS.find(x => x.key === 'neck-pillow');
+    out.neckBefore = keys(t).includes('neck-pillow');
+    t.shared.overlay.extras.push({ id: 'x-shared-thing', name: 'A thing', bag: 'carryon', count: 1, last: false, consumable: false,
+      kit: null, schedule: null, spare: 0 });
+    const k2 = s2.hideIf; s2.hideIf = ['x-shared-thing'];
+    out.hiddenByShared = !keys(t).includes('neck-pillow'); s2.hideIf = k2;
+    tabRec(t, kid).overlay.extras.push({ id: 'r-night-light', name: 'Night light', bag: 'backpack', count: 1, last: false,
+      consumable: false, kit: null, schedule: null, spare: 0 });
+    out.nightLight = keys(t).includes('night-light');
+    out.k2merged = KID_RULES.some(x => x.id === 'k-bb-diapers');
+    if (out.k2merged) {   // with K2's table: the real list hides it
+      const t2 = eval(mk)(cal, [{ kind: 'kid', age: 'baby' }]); out.realHides = !keys(t2).includes('diapers');
+    }
+    return out;
+  }, [cq_MAKE, cq_TRIP, cq_KID_IDS]);
+  assert(r.kidRow, 'the kid has a diaper row on their tab');
+  assert(r.before && r.hiddenByKidTab, 'a row on a kid\'s tab hides the entry');
+  assert(r.neckBefore && r.hiddenByShared, 'a row on the Shared tab hides the entry');
+  assert(!r.nightLight, 'an r- row on a kid\'s tab hides its entry');
+  eq(r.pinned[0], ['k-bb-diapers', 'k-td-underwear'], 'diapers hides behind the kid rows');
+  assert(r.pinned.slice(1).every(h => h.includes('k-sh-firstaid')), 'first aid pieces wait behind the shared pouch');
+  if (r.k2merged) assert(r.realHides, 'with the kids\' table, diapers is hidden');
+});
+
+test('cq: each new kid entry shows for its trigger and hides without it', async ({ page }) => {
+  const k = (ans, kinds, quiz) => cq_keys(page, ans, kinds, quiz);
+  const has = (keys, key, msg) => assert(keys.includes(key), msg + ': ' + key + ' should show');
+  const not = (keys, key, msg) => assert(!keys.includes(key), msg + ': ' + key + ' should be hidden');
+  // trips with no little ones, and trips with no kids at all, show none of them
+  const KIDKEYS = ['kid-car-seat', 'kid-seat-bag', 'kid-nap-kit', 'blackout-shade', 'travel-crib', 'high-chair-seat', 'baby-gate',
+    'bottle-warmer', 'kid-diaper-bags', 'saline-drops', 'kid-snacks-plane', 'kid-gum', 'kid-tablet', 'kid-headphones', 'kid-charger',
+    'kid-pillow', 'kid-extra-clothes', 'kid-motion', 'kid-swim-gear', 'swim-diapers', 'kid-water-shoes', 'kid-beach-toys',
+    'kid-sunscreen-baby', 'kid-bug-spray', 'kid-lip-balm', 'kid-ski-gear', 'kid-ski-goggles', 'kid-ear-protect', 'kid-cruise-club',
+    'kid-id', 'kid-consent', 'k-tn-period'];
+  const rich = { flight: 'long', sea: 'both', cabin: 'inside', snow: 'ski', outdoors: ['water', 'snow', 'hike'], pool: 'yes', stay: 'rental',
+    drive: 'long', bugs: 'yes', intl: 'yes', event: ['show'], kind: ['event'], beachdays: '4' };
+  for (const kinds of [[], [cq_ADULT]]) {
+    const keys = await k({ transport: 'fly' }, kinds, rich);
+    for (const key of KIDKEYS) not(keys, key, 'adults only');
+  }
+  // the party's bands, no quiz answers beyond the trip's stay
+  const baby = await k({ transport: 'fly' }, [cq_BABY], { stay: 'hotel', sea: 'beach', outdoors: ['water'], flight: 'long' });
+  ['travel-crib', 'blackout-shade', 'bottle-warmer', 'saline-drops', 'kid-snacks-plane', 'swim-diapers',
+    'kid-sunscreen-baby', 'kid-lip-balm', 'kid-swim-gear'].forEach(x => has(baby, x, 'a baby, flying to a hotel beach'));
+  ['kid-gum', 'kid-tablet', 'kid-beach-toys', 'kid-water-shoes', 'k-tn-period', 'high-chair-seat', 'baby-gate'].forEach(x => not(baby, x, 'a baby'));
+  const tod = await k({ transport: 'drive' }, [cq_TOD], { stay: 'rental' });
+  ['high-chair-seat', 'baby-gate', 'kid-car-seat', 'kid-extra-clothes', 'kid-diaper-bags'].forEach(x => has(tod, x, 'a toddler, driving to a rental'));
+  ['bottle-warmer', 'travel-crib'].forEach(x => not(tod, x, 'a toddler: bottle warmer is for babies; no hotel'));
+  const child = await k({ transport: 'fly' }, [cq_CHILD], { drive: 'long', flight: 'redeye', sea: 'cruise', event: ['show'], kind: ['event'] });
+  ['kid-gum', 'kid-tablet', 'kid-headphones', 'kid-charger', 'kid-snacks-plane', 'kid-ear-protect', 'kid-cruise-club', 'kid-motion', 'kid-lip-balm']
+    .forEach(x => has(child, x, 'a child on a flight and a cruise'));
+  ['swim-diapers', 'bottle-warmer', 'travel-crib', 'k-tn-period', 'kid-sunscreen-baby'].forEach(x => not(child, x, 'a child'));
+  const driveChild = await k({ transport: 'drive' }, [cq_CHILD], { drive: 'long' });
+  has(driveChild, 'kid-pillow', 'a child on a long drive'); not(driveChild, 'kid-snacks-plane', 'no plane');
+  not(await k({ transport: 'drive' }, [cq_CHILD], {}), 'kid-pillow', 'not a long drive');
+  const snowy = await k({ transport: 'drive' }, [cq_CHILD], { snow: 'ski' });
+  has(snowy, 'kid-ski-gear', 'skiing with a child'); has(snowy, 'kid-ski-goggles', 'skiing with a child');
+  not(await k({ transport: 'drive' }, [cq_CHILD], {}), 'kid-ski-gear', 'no ski');
+  const beach = await k({ transport: 'drive' }, [cq_TOD], { sea: 'beach' });
+  has(beach, 'kid-beach-toys', 'a toddler at the beach'); not(await k({ transport: 'drive' }, [cq_TOD], {}), 'kid-beach-toys', 'no beach');
+  const abroad = await k({ transport: 'fly' }, [cq_CHILD], { intl: 'yes' });
+  has(abroad, 'kid-id', 'abroad'); has(abroad, 'kid-consent', 'one adult with a child, abroad');
+  not(await k({ transport: 'fly' }, [cq_CHILD, cq_ADULT], { intl: 'yes' }), 'kid-consent', 'two adults');
+  not(await k({ transport: 'fly' }, [cq_CHILD], {}), 'kid-id', 'at home');
+  const bugs = await k({ transport: 'drive' }, [cq_CHILD], { bugs: 'yes', outdoors: ['hike'] });
+  has(bugs, 'kid-bug-spray', 'bugs with a child');
+  // no party: the old `who` answers still gate them
+  has(await k({ transport: 'fly' }, [], { who: ['baby'], stay: 'hotel' }), 'travel-crib', 'who baby, no party');
+  has(await k({ transport: 'fly' }, [], { who: ['kids'], flight: 'long' }), 'kid-gum', 'who kids, no party');
+  not(await k({ transport: 'fly' }, [], { who: ['kids'] }), 'travel-crib', 'who kids, no party');
+  not(await k({ transport: 'fly' }, [], { who: ['alone'] }), 'kid-gum', 'who alone');
+});
+
+test('cq: the teen entry shows with a teen on the trip and never otherwise; nothing is saved about the teen', async ({ page }) => {
+  const mix = [[cq_TEEN], [cq_CHILD, cq_TEEN], [cq_ADULT, cq_TEEN]];
+  for (const kinds of mix) assert((await cq_keys(page, {}, kinds)).includes('k-tn-period'), 'with a teen');
+  for (const kinds of [[], [cq_ADULT], [cq_CHILD], [cq_BABY, cq_TOD], [{ kind: 'her' }]])
+    assert(!(await cq_keys(page, {}, kinds)).includes('k-tn-period'), 'no teen: ' + JSON.stringify(kinds));
+  assert(!(await cq_keys(page, {}, [], { who: ['kids'] })).includes('k-tn-period'), 'the who answer "kids" is not a teen');
+  const r = await page.evaluate(([mk, cal]) => {
+    const t = eval(mk)(cal, [{ kind: 'kid', age: 'teen' }]); go('trip', t.id);
+    ACTIONS.fAddSave({ dataset: { id: 'k-tn-period', arg: 'trip' } });
+    return { owner: t.overlay.extras.map(e => e.id), saved: JSON.stringify(cleanState(state)).includes('period'),
+      s: SUGGESTIONS.find(x => x.key === 'k-tn-period') };
+  }, [cq_MAKE, cq_TRIP]);
+  eq(r.owner, ['r-k-tn-period']); eq(r.s.name, 'Period products, if needed');
+  assert(!('quiz' in r.s) || !r.s.quiz, 'no question behind it');
+});
+
+test('cq: kd_naps and kd_carseat each change what is suggested', async ({ page }) => {
+  const nap = (ans) => cq_keys(page, { transport: 'drive' }, [{ kind: 'kid', age: 'toddler', me: ans }]);
+  assert((await nap({ kd_naps: 'yes' })).includes('kid-nap-kit'), 'naps yes');
+  assert(!(await nap({ kd_naps: 'no' })).includes('kid-nap-kit') && !(await nap({})).includes('kid-nap-kit'), 'naps no or unanswered');
+  const seat = (ans, kinds) => cq_keys(page, { transport: 'drive' }, kinds || [{ kind: 'kid', age: 'toddler', me: ans }]);
+  assert((await seat({ kd_carseat: 'yes' })).includes('kid-car-seat'), 'seat yes');
+  assert((await seat({ kd_carseat: 'unsure' })).includes('kid-car-seat') && (await seat({})).includes('kid-car-seat'), 'unsure or unanswered still asks');
+  assert(!(await seat({ kd_carseat: 'no' })).includes('kid-car-seat'), 'seat no');
+  const two = [{ kind: 'kid', age: 'toddler', me: { kd_carseat: 'yes' } }, { kind: 'kid', age: 'child', me: { kd_carseat: 'no' } }];
+  assert((await seat(null, two)).includes('kid-car-seat'), 'one of two needs one');
+  // a seat on a flight: with a rental car, and a travel bag only when the answer is yes
+  const fly = (ans, around) => cq_keys(page, { transport: 'fly' }, [{ kind: 'kid', age: 'toddler', me: ans }], around ? { around } : {});
+  assert((await fly({ kd_carseat: 'yes' }, 'rental')).includes('kid-car-seat') && !(await fly({ kd_carseat: 'yes' }, 'rideshare')).includes('kid-car-seat'), 'rental');
+  assert((await fly({ kd_carseat: 'yes' })).includes('kid-seat-bag') && !(await fly({ kd_carseat: 'unsure' })).includes('kid-seat-bag'), 'the bag');
+  const n = await page.evaluate(([mk, cal]) => {
+    const t = eval(mk)(Object.assign({}, cal, { transport: 'drive' }), [{ kind: 'kid', age: 'toddler', me: { kd_carseat: 'yes' } },
+      { kind: 'kid', age: 'child', me: { kd_carseat: 'unsure' } }, { kind: 'kid', age: 'child', me: { kd_carseat: 'no' } }]);
+    const s = SUGGESTIONS.find(x => x.key === 'kid-car-seat');
+    return s.count(f_ctx(t, buildList(t)));
+  }, [cq_MAKE, cq_TRIP]);
+  eq(n, 2, 'one seat for each kid who may need one');
+});
+
+test('cq: every kid key an entry reads exists, entries are shaped, and shared ones are the family-wide ones', async ({ page }) => {
+  const r = await page.evaluate(() => ({
+    bad: SUGGESTIONS.filter(s => (s.kid && !(Array.isArray(s.kid) && s.kid.every(k => QUIZ.some(x => x.key === k && x.part === 'kid')))) ||
+      (s.shared !== undefined && s.shared !== true)).map(s => s.key),
+    kidOf: SUGGESTIONS.filter(s => s.kid).map(s => s.key + ':' + s.kid.join('+')),
+    shared: SUGGESTIONS.filter(s => s.shared).map(s => s.key).sort(),
+    // a shared entry that is a medicine kit item never lands in the owner's meds kit with a party (cq tests above)
+    wording: SUGGESTIONS.filter(s => /\b(dose|mg|ml|prescri)/i.test(s.name + ' ' + s.why) && !['prescription-labels'].includes(s.key)).map(s => s.key),
+  }));
+  eq(r.bad, [], 'kid lists name real kid questions; shared is true or absent');
+  assert(r.kidOf.join(' ').includes('kd_naps') && r.kidOf.join(' ').includes('kd_carseat'), 'both questions are read: ' + r.kidOf);
+  for (const k of ['hand-sanitizer', 'sunscreen', 'night-light', 'band-aids']) assert(r.shared.includes(k), k + ' is shared');
+  eq(r.wording, [], 'no dose, no prescription wording');
+});
+
+test('cq: calibration is unchanged and a family trip with nothing answered stays short', async ({ page }) => {
+  const r = await page.evaluate(([mk, cal, c2]) => {
+    const t = __trip(cal), own = f_list(t, buildList(t)).map(s => s.key);
+    const out = { own: own.length };
+    for (const type of ['work', 'leisure', 'both']) {
+      const tr = eval(mk)(Object.assign({}, c2, { tripType: type, bags: ['checked', 'carryon', 'backpack'] }),
+        [{ kind: 'him' }, { kind: 'kid', age: 'toddler' }, { kind: 'kid', age: 'child' }]);
+      out[type] = f_list(tr, buildList(tr)).map(s => s.key);
+    }
+    out.hide = {};
+    SUGGESTIONS.filter(s => s.hideIf).forEach(s => { out.hide[s.key] = KID_RULES.some(x => x.id === 'k-sh-firstaid') ? [] : s.hideIf; });
+    return out;
+  }, [cq_MAKE, CALIBRATION, cq_TRIP]);
+  eq(r.own, 17, 'the calibration trip is untouched');
+  // K2's kid rows hide the first-aid pieces, the diapers and the games for this family (adult, toddler, child); when
+  // K2's table is not merged yet, count as if they were live
+  const live = ['k-sh-firstaid', 'k-td-underwear', 'k-ch-entertain'];
+  for (const type of ['work', 'leisure', 'both']) {
+    const n = r[type].filter(key => !(r.hide[key] || []).some(id => live.includes(id))).length;
+    assert(n <= 25, type + ' family trip shows ' + n + ': ' + r[type].join(', '));
+  }
+});
+// ==== end family catalog tests ====
 //
 //
 //

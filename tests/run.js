@@ -241,7 +241,8 @@ test('migrate fills defaults; cleanState drops empty and unknown fields; round t
       weather: ['cold', 'hot'], bags: ['carryon', 'backpack'], tripType: 'work' },
     overlay: { counts: {}, removed: [], extras: [], bags: {}, last: {} }, packed: {}, repacked: {},
     notes: { forgot: [], unneeded: [], doneAt: null }, copiedFrom: null,
-    standing: { add: [], remove: [], delta: {}, never: [], last: {} }, place: null, forecast: null, suggestSkipped: [], quiz: {} });
+    standing: { add: [], remove: [], delta: {}, never: [], last: {} }, place: null, forecast: null, suggestSkipped: [], quiz: {},
+    party: [], shared: null });   // Amendment 7: no people on the trip
   eq(r.m.view, { name: 'trip', tripId: 't1' });
   eq(r.clean, { v: 1, trips: [{ id: 't1', created: 0, start: '2027-01-30', end: '2027-02-02',
     answers: { workDays: 2, workoutsThere: 3, leaveDayWorkout: true, dressNights: ['business'], transport: 'drive',
@@ -249,7 +250,7 @@ test('migrate fills defaults; cleanState drops empty and unknown fields; round t
   assert(r.same, 'migrate(cleanState(s)) equals s');
   assert(r.fullSame, 'round trip of a trip with every field');
   eq(r.empty, { v: 1, trips: [], standing: { add: [], remove: [], delta: {}, never: [], last: {} }, draft: null,
-    view: { name: 'home', tripId: null }, profile: null, me: {} });
+    view: { name: 'home', tripId: null }, profile: null, me: {}, people: [] });
   eq(r.notObj.trips, []);
 });
 
@@ -1440,6 +1441,330 @@ test('her answers: counts stay sensible across 1, 3, 4 and 7 nights and 0-3 work
       if (tripType === 'leisure' && at('casual-bottoms') !== bottoms) bad.push(tag + ' casual bottoms');
     }
   eq(bad, []);
+});
+// ---- Amendment 7, people (chat P1): the people model, per-tab lists, the Shared tab and the save format.
+// Made-up names only. pe_setup runs in the page: saved people, a calibration trip, and the party joined.
+const pe_SETUP = `(cal, kinds) => {
+  const people = kinds.map((k, i) => personAdd(Object.assign({ name: 'Person ' + (i + 1) }, k)));
+  const t = __trip(cal);
+  people.forEach(p => partyJoin(t, p.id));
+  save();
+  return { t, ids: people.map(p => p.id) };
+}`;
+const pe_ADULT = { kind: 'her' }, pe_TODDLER = { kind: 'kid', age: 'toddler' };
+
+test('pe: a trip with no party builds and saves exactly as before', async ({ page }) => {
+  const r = await page.evaluate(cal => {
+    const out = [];
+    for (const profile of [null, 'her']) {
+      __reset(); state.profile = profile;
+      personAdd({ name: 'Person 1', kind: 'him' });   // saved people alone change no trip
+      const t = __trip(cal), show = l => JSON.stringify(l);
+      out.push({ same: show(buildList(t)) === show(buildList(t, 'me')) && show(buildList(t)) === show(buildList(t, 'p-x')),
+        shared: listItems(buildList(t, 'shared')).length, tabs: tripTabs(t), prog: tripProgress(t),
+        trip: Object.keys(cleanState(state).trips[0]), people: cleanState(state).people });
+    }
+    return out;
+  }, CALIBRATION);
+  r.forEach(x => {
+    assert(x.same, 'no tab, me and a tab not on the trip are today\'s list');
+    eq(x.shared, 0, 'Shared is empty without a party');
+    eq(x.tabs, ['me']);
+    eq(x.trip.filter(k => k === 'party' || k === 'shared'), [], 'no party or shared fields in the save');
+    eq(x.people, [{ id: x.people[0].id, name: 'Person 1', kind: 'him' }], 'saved people are saved');
+  });
+  eq(r[0].prog, { done: 0, total: 32 }, 'the golden trip\'s count');
+});
+
+test('pe: a party trip saves, reloads and round-trips; Shared stays saved when the party empties', async ({ page }) => {
+  const r = await page.evaluate(([cal, setup, kinds]) => {
+    const { t, ids } = eval(setup)(cal, kinds);
+    const m = partyMember(t, ids[0]);
+    m.answers.dressNights = [];   // none, on purpose: must not read back as the trip's
+    m.packed.socks = 2; m.overlay.removed.push('jeans'); t.shared.overlay.counts.snacks = 3;
+    state.view.tab = ids[1];
+    save();
+    const saved = JSON.parse(localStorage.getItem('pack-list-v1'));
+    const again = JSON.stringify(cleanState(migrate(JSON.parse(JSON.stringify(saved)))));
+    return { saved, stable: again === JSON.stringify(saved), ids };
+  }, [CALIBRATION, pe_SETUP, [pe_ADULT, pe_TODDLER]]);
+  assert(r.stable, 'cleanState(migrate(save)) is the save');
+  const st = r.saved.trips[0];
+  eq(st.party.map(p => [p.name, p.kind, p.age || null]), [['Person 1', 'her', null], ['Person 2', 'kid', 'toddler']]);
+  eq(st.party[0].answers, { workDays: 0, workoutsThere: 0, dressNights: [] }, 'an empty dress-nights list is kept');
+  eq(st.party[1].answers, { workDays: 0, workoutsThere: 0, dressNights: ['business'] },
+    'a kid joins with the trip\'s dress nights');
+  eq([st.party[0].packed, st.party[0].overlay], [{ socks: 2 }, { removed: ['jeans'] }]);
+  eq(st.shared, { overlay: { counts: { snacks: 3 } } });
+  eq(r.saved.view, { name: 'trip', tripId: st.id, tab: r.ids[1] });
+  await page.reload();
+  const r2 = await page.evaluate(() => {
+    const t = state.trips[0], out = { tab: curTab(t), dress: t.party[0].answers.dressNights,
+      tabs: tripTabs(t).length, text: document.querySelector('main').textContent };
+    t.party.slice().forEach(p => partyRemove(t, p.id));
+    save();
+    const saved = JSON.parse(localStorage.getItem('pack-list-v1'));
+    return Object.assign(out, { shared: saved.trips[0].shared, party: saved.trips[0].party, view: saved.view,
+      after: curTab(t) });
+  });
+  eq([r2.tab, r2.dress, r2.tabs], [r.ids[1], [], 4], 'reloaded: the open tab, the person\'s own answers');
+  assert(r2.text.includes('Diapers'), 'the trip screen shows the open tab\'s list');
+  assert(r2.text.includes('Person 2 · Toddler (1–3)'), 'and says whose it is');
+  eq(r2.shared, { overlay: { counts: { snacks: 3 } } }, 'Shared stays saved once the party empties');
+  eq(r2.party, undefined);
+  eq([r2.view.tab, r2.after], [undefined, 'me'], 'the removed person\'s tab closes');
+});
+
+test('pe: each tab packs its own socks; Shared rows show once', async ({ page }) => {
+  const ids = await page.evaluate(([cal, setup, kinds]) => {
+    const { ids } = eval(setup)(cal, kinds);
+    render();
+    return ids;
+  }, [CALIBRATION, pe_SETUP, [pe_ADULT, pe_TODDLER]]);
+  const tick = async (tab, id) => {
+    await page.evaluate(tab => setTab(tab), tab);
+    await page.locator('[data-act="tick"][data-id="' + id + '"]').click();
+  };
+  await tick('me', 'socks');
+  await tick(ids[0], 'socks');
+  await tick('shared', 'toothpaste');
+  const r = await page.evaluate(ids => {
+    const t = state.trips[0], list = tab => listItems(buildList(t, tab)).map(i => i.id);
+    return { packed: [t.packed, t.party[0].packed, t.party[1].packed, t.shared.packed],
+      lists: ['me', ids[0], ids[1]].map(tab => ['toothpaste', 'snacks'].filter(id => list(tab).includes(id))),
+      shared: buildList(t, 'shared').groups.map(g => [g.key, g.items.map(i => i.id + ':' + i.count)]),
+      label: document.querySelector('.bar-label').textContent, prog: tripProgress(t),
+      parts: tripTabs(t).map(tab => tripProgress(t, null, tab)) };
+  }, ids);
+  eq(r.packed, [{ socks: 6 }, { socks: 3 }, {}, { toothpaste: 1 }], 'two tabs\' socks pack separately');
+  eq(r.lists, [[], [], []], 'shared rows leave every personal tab');
+  eq(r.shared, [['toiletry', ['toothpaste:1']], ['carryon', []], ['backpack', ['snacks:1']]], 'and show once on Shared');
+  eq(r.label, '1 of 2 packed', 'the Shared tab\'s own count');
+  eq(r.prog, { done: 3, total: r.parts.reduce((n, p) => n + p.total, 0) }, 'the trip\'s count sums every tab');
+  await page.evaluate(() => go('home'));
+  assert((await textOf(page, '.trip-card .bar-label')).startsWith('3 of '), 'the trip card sums every tab');
+});
+
+test('pe: Shared counts the largest rule count; tab entries for a shared id wait for the party to empty', async ({ page }) => {
+  const r = await page.evaluate(([cal, setup, kinds]) => {
+    const t0 = __trip(cal);
+    t0.packed.toothpaste = 1; t0.packed.snacks = 1;
+    t0.overlay.counts.toothpaste = 3; t0.overlay.removed.push('snacks'); t0.standing.remove.push('toothpaste');
+    t0.overlay.counts.socks = 9;
+    const before = JSON.stringify(buildList(t0));
+    const p1 = personAdd({ name: 'Person 1', kind: 'him' }), p2 = personAdd({ name: 'Person 2', kind: 'kid', age: 'baby' });
+    partyJoin(t0, p1.id); partyJoin(t0, p2.id);
+    const out = { sharedPacked: clone(t0.shared.packed) };
+    const sh = () => buildList(t0, 'shared').groups.reduce((a, g) => a.concat(g.items), []).concat(buildList(t0, 'shared').removed)
+      .map(i => i.id + ':' + i.count);
+    out.shared = sh();
+    out.owner = listItems(buildList(t0)).concat(buildList(t0).removed).map(i => i.id).filter(id => id === 'toothpaste' || id === 'snacks');
+    // the largest rule count, before any tab's overlay: socks would be 6 (the owner's rule), not his 9
+    SHARED_IDS.push('socks');
+    out.socks = sh().filter(s => s.startsWith('socks'));
+    partyMember(t0, p1.id).answers.workoutsThere = 4;   // 3 + 4 = 7 beats the owner's 6
+    out.socks2 = sh().filter(s => s.startsWith('socks'));
+    SHARED_IDS.pop();
+    t0.shared.overlay.counts.toothpaste = 2;
+    out.edited = sh();
+    partyRemove(t0, p1.id); partyRemove(t0, p2.id);
+    out.back = JSON.stringify(buildList(t0)) === before;
+    out.emptyShared = sh();
+    partyJoin(t0, p1.id);
+    out.rejoined = sh();
+    return out;
+  }, [CALIBRATION, pe_SETUP, []]);
+  eq(r.sharedPacked, { toothpaste: 1, snacks: 1 }, 'a shared row the owner packed starts packed on Shared');
+  eq(r.shared, ['toothpaste:1', 'snacks:1'], 'Shared ignores the owner\'s count, removal and standing change');
+  eq(r.owner, [], 'and the owner\'s tab shows neither, not even under Removed');
+  eq(r.socks, ['socks:6']);
+  eq(r.socks2, ['socks:7']);
+  eq(r.edited, ['toothpaste:2', 'snacks:1'], 'Shared\'s own overlay applies');
+  assert(r.back, 'with the party gone, the owner\'s entries apply again, exactly as before');
+  eq(r.emptyShared, [], 'Shared is unused with no party');
+  eq(r.rejoined, ['toothpaste:2', 'snacks:1'], 'and applies again when someone rejoins');
+});
+
+test('pe: each person gets their own table; defaults on joining; their answers over the trip\'s', async ({ page }) => {
+  const r = await page.evaluate(([cal, setup, kinds]) => {
+    state.profile = 'her';   // the owner's profile never reaches anyone else
+    const { t, ids } = eval(setup)(Object.assign({}, cal, { transport: 'fly', weather: ['cold'] }), kinds);
+    const list = tab => listItems(buildList(t, tab)).map(i => i.id);
+    const out = { answers: clone(t.party.map(p => p.answers)), who: ids.map(id => whoOf(t, id)) };
+    out.him = list(ids[0]); out.her = list(ids[1]); out.baby = list(ids[2]); out.teen = list(ids[3]);
+    out.tables = { him: out.him.every(id => MEN_RULES.some(r => r.id === id)),
+      her: out.her.every(id => HER_RULES.some(r => r.id === id)),
+      kid: out.baby.concat(out.teen).every(id => KID_RULES.some(r => r.id === id)) };
+    // an adult can change theirs: work days on a Business trip bring work clothes and tech
+    partyMember(t, ids[0]).answers.workDays = 2; partyMember(t, ids[0]).answers.leaveDayWorkout = true;
+    const l = buildList(t, ids[0]);
+    out.worked = listItems(l).filter(i => ['men-work-shirts', 'computer'].includes(i.id)).map(i => i.id + ':' + i.count);
+    out.lastTitle = l.groups[0].title;
+    return out;
+  }, [CALIBRATION, pe_SETUP, [{ kind: 'him' },
+    { kind: 'her', me: { me_vision: 'glasses', me_nursing: 'pump', me_makeup: 'full' } },
+    { kind: 'kid', age: 'baby' }, { kind: 'kid', age: 'teen' }]]);
+  eq(r.answers, Array(4).fill({ workDays: 0, workoutsThere: 0, leaveDayWorkout: false, dressNights: ['business'] }));
+  eq(r.who, [{ her: false, kid: false, age: null, me: {} },
+    { her: true, kid: false, age: null, me: { me_vision: 'glasses', me_makeup: 'full' } },
+    { her: false, kid: true, age: 'baby', me: {} }, { her: false, kid: true, age: 'teen', me: {} }]);
+  eq(r.tables, { him: true, her: true, kid: true });
+  assert(!r.him.includes('gym-shirts') && !r.him.includes('computer') && r.him.includes('dress-jacket'),
+    'him: no workouts or work by default; the trip\'s dress night');
+  assert(r.him.includes('warm-jacket') && r.him.includes('liquids-bag'), 'the trip\'s weather, transport and bags');
+  assert(r.her.includes('glasses') && r.her.includes('makeup-brushes') && !r.her.includes('breast-pump') &&
+    !r.her.includes('work-tops'), 'her: About-them answers count, nursing never does');
+  assert(r.baby.includes('kid-diapers') && !r.baby.includes('toothbrush') && !r.baby.includes('underwear'), 'baby band');
+  assert(r.teen.includes('underwear') && r.teen.includes('phone-charger') && !r.teen.includes('kid-diapers'), 'teen band');
+  eq(r.worked, ['men-work-shirts:2', 'computer:1']);
+  eq(r.lastTitle, 'Pack after the gym', 'the pack-last title follows the person\'s own answer');
+});
+
+test('pe: no owner-only row, kit or standing change ever reaches another tab', async ({ page }) => {
+  const r = await page.evaluate(([cal, setup, kinds]) => {
+    const bad = [], tables = { MEN_RULES, KID_RULES };
+    Object.keys(tables).forEach(name => {
+      const rows = tables[name], ids = rows.map(x => x.id);
+      if (new Set(ids).size !== ids.length) bad.push(name + ' ids repeat');
+      ids.filter(id => OWNER_ONLY.includes(id)).forEach(id => bad.push(name + ' has ' + id));
+      rows.forEach(x => {
+        const o = RULES.find(y => y.id === x.id) || HER_RULES.find(y => y.id === x.id);
+        if (o && o.name !== x.name) bad.push(name + ' renames ' + x.id);
+        if (!/^[a-z0-9-]+$/.test(x.id) || typeof x.count !== 'function' || x.kit === 'meds') bad.push(name + ' shape ' + x.id);
+      });
+    });
+    for (const profile of [null, 'her']) {
+      __reset(); state.profile = profile;
+      const sched = { id: 'x-weekly-dose', name: 'Weekly dose', bag: 'backpack', count: 1, kit: 'meds' };
+      state.standing.add.push({ id: 'x-every', name: 'Made-up every-trip thing', bag: 'carryon', count: 1 }, sched);
+      state.standing.remove.push('socks'); state.standing.last.jeans = 'in';
+      applySetupCode(readSetupCode(makeSetupCode([{ id: 'x-daily-packs', name: 'Daily packs', count: 1, kit: 'meds' }])));
+      const { t, ids } = eval(setup)(Object.assign({}, cal, { quiz: undefined }), kinds);
+      t.quiz.period = 'likely';
+      t.overlay.extras.push({ id: 'x-owner', name: 'Allergy spray', bag: 'backpack', count: 1, kit: 'meds',
+        last: false, consumable: false, schedule: null, spare: 0 });
+      ids.concat(['shared']).forEach(id => {
+        const l = buildList(t, id), all = listItems(l).concat(l.removed);
+        all.forEach(i => {
+          if (OWNER_ONLY.includes(i.id) || i.id.startsWith('x-') || i.kit === 'meds') bad.push(profile + ' ' + id + ' ' + i.id);
+          if (i.id === 'jeans' && i.last) bad.push(profile + ' standing last reached ' + id);
+          if (['period-products', 'heat-patch'].includes(i.id)) bad.push(profile + ' her trip answer reached ' + id);
+        });
+        if (l.groups.some(g => g.key === 'meds')) bad.push(profile + ' meds group on ' + id);
+        if (id !== 'shared' && !all.some(i => i.id === 'socks')) bad.push(profile + ' standing remove reached ' + id);
+      });
+      const own = listItems(buildList(t)).map(i => i.id);
+      if (!own.includes('x-every') || !own.includes('x-owner') || !own.includes('x-daily-packs')) bad.push('owner lost his own');
+    }
+    return bad;
+  }, [CALIBRATION, pe_SETUP, [{ kind: 'him' }, { kind: 'her', me: { me_makeup: 'light' } },
+    { kind: 'kid', age: 'toddler' }, { kind: 'kid', age: 'child' }]]);
+  eq(r, []);
+});
+
+test('pe: the person\'s tab writes only their records: add, count, remove, move, pack last', async ({ page }) => {
+  const id = await page.evaluate(([cal, setup, kinds]) => {
+    const { ids } = eval(setup)(Object.assign({}, cal, { bags: ['checked', 'backpack'] }), kinds);
+    setTab(ids[0]);
+    return ids[0];
+  }, [CALIBRATION, pe_SETUP, [{ kind: 'him' }]]);
+  const before = await page.evaluate(() => JSON.stringify([state.trips[0].overlay, state.trips[0].standing, state.standing]));
+  await page.locator('[data-group="checked"] [data-act="addOpen"]').click();
+  await page.locator('[data-input="addName"]').fill('Made-up book');
+  eq(await page.locator('[data-act="addSave"]').count(), 1, 'one Add button: no every-trip choice on another tab');
+  await page.locator('[data-act="addSave"]').click();
+  await page.locator('[data-act="editItem"][data-id="socks"]').click();
+  await page.locator('[data-panel="socks"] [data-act="countStep"][data-arg="1"]').click();
+  await page.locator('[data-panel="socks"] [data-act="moveItem"][data-arg="backpack"]').click();
+  await page.locator('[data-panel="socks"] [data-act="lastPick"][data-arg="in"]').click();
+  eq(await page.locator('.last-ask').count(), 0, 'pack last moves without asking');
+  await page.locator('[data-panel="socks"] [data-act="removeItem"]').click();
+  const r = await page.evaluate(id => {
+    const m = partyMember(state.trips[0], id);
+    return { ov: m.overlay, after: JSON.stringify([state.trips[0].overlay, state.trips[0].standing, state.standing]) };
+  }, id);
+  eq(r.after, before, 'the owner\'s overlay and standing changes are untouched');
+  eq([r.ov.extras.map(x => x.name), r.ov.counts, r.ov.bags, r.ov.last, r.ov.removed],
+    [['Made-up book'], { socks: 4 }, { socks: 'backpack' }, { socks: 'in' }, ['socks']]);
+  await page.locator('.removed-toggle').click();
+  await page.locator('[data-removed="socks"] [data-act="putBack"]').click();
+  eq(await page.evaluate(id => partyMember(state.trips[0], id).overlay.removed, id), []);
+});
+
+test('pe: an edit to a saved person reaches trips that haven\'t ended; deleting one touches no trip', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    __today('2027-03-10');
+    const p = personAdd({ name: 'Person 1', kind: 'kid', age: 'toddler' });
+    const past = __trip({ start: '2027-03-01', end: '2027-03-04' }), now = __trip({ start: '2027-03-08', end: '2027-03-10' });
+    const later = __trip({ start: '2027-04-01', end: '2027-04-03' });
+    [past, now, later].forEach(t => partyJoin(t, p.id));
+    personEdit(p.id, { name: 'Person One', age: 'child' });
+    const snap = t => { const m = t.party[0]; return [m.name, m.kind, m.age]; };
+    const out = { past: snap(past), now: snap(now), later: snap(later) };
+    personEdit(p.id, { kind: 'her', me: { me_vision: 'glasses', me_nursing: 'pump' } });
+    out.her = [later.party[0].kind, later.party[0].age, later.party[0].me, past.party[0].kind];
+    out.list = listItems(buildList(later, p.id)).some(i => i.id === 'glasses');
+    personDelete(p.id);
+    out.afterDelete = [state.people.length, later.party.length, past.party.length, snap(past)];
+    return out;
+  });
+  eq(r.past, ['Person 1', 'kid', 'toddler'], 'a past trip keeps the band it was copied with');
+  eq(r.now, ['Person One', 'kid', 'child'], 'a trip ending today is not over');
+  eq(r.later, ['Person One', 'kid', 'child']);
+  eq(r.her, ['her', null, { me_vision: 'glasses' }, 'kid'], 'About them reaches the snapshot, nursing never');
+  assert(r.list, 'and her list follows it');
+  eq(r.afterDelete, [0, 1, 1, ['Person 1', 'kid', 'toddler']], 'deleting a saved person leaves every trip');
+});
+
+test('pe: Copy trip copies the party, refreshed from saved people, with nothing packed', async ({ page }) => {
+  const r = await page.evaluate(([cal, setup, kinds]) => {
+    const { t, ids } = eval(setup)(cal, kinds);
+    const a = partyMember(t, ids[0]), b = partyMember(t, ids[1]);
+    a.answers.workoutsThere = 2; a.overlay.removed.push('jeans'); a.packed.socks = 3; a.repacked.socks = 3;
+    t.shared.overlay.counts.snacks = 4; t.shared.packed.snacks = 4;
+    personEdit(ids[0], { name: 'Person One' });
+    personDelete(ids[1]);
+    t.end = '2026-01-02'; t.start = '2026-01-01';   // ended: the edit above reached it, a later one won't matter
+    copyTrip(t.id);
+    const draftParty = state.draft.party.slice();
+    personEdit(ids[0], { name: 'Person Uno' });   // edited after copying: the snapshot is taken on Make my list
+    const c = commitDraft();
+    return { draftParty, ids, party: c.party.map(p => [p.id, p.name, p.kind, p.answers.workoutsThere, p.overlay.removed,
+      p.packed, p.repacked]), shared: c.shared, src: [b.name, t.party.length] };
+  }, [CALIBRATION, pe_SETUP, [pe_ADULT, { kind: 'him' }]]);
+  eq(r.draftParty, r.ids);
+  eq(r.party, [[r.ids[0], 'Person Uno', 'her', 2, ['jeans'], {}, {}], [r.ids[1], 'Person 2', 'him', 0, [], {}, {}]],
+    'answers and overlay copied, refreshed from saved people that still exist, packed cleared');
+  eq(r.shared, { overlay: { counts: { snacks: 4 }, removed: [], extras: [], bags: {}, last: {} }, packed: {}, repacked: {} },
+    'Shared\'s overlay is copied, its ticks are not');
+  eq(r.src, ['Person 2', 2]);
+});
+
+test('pe: Edit answers adds and drops people; the tab stays open across the trip\'s screens', async ({ page }) => {
+  const r = await page.evaluate(([cal, setup, kinds]) => {
+    const { t, ids } = eval(setup)(cal, kinds), out = {};
+    const third = personAdd({ name: 'Person 3', kind: 'kid', age: 'child' });
+    setTab(ids[1]);
+    go('repack', t.id);
+    out.repack = [curTab(t), document.querySelector('main').textContent.includes('Outfits')];
+    document.querySelector('[data-act="repackTick"][data-id="kid-outfits"]').click();
+    out.repacked = [t.repacked, partyMember(t, ids[1]).repacked];
+    go('trip', t.id);
+    openNewTrip({ editingTripId: t.id });
+    out.draft = state.draft.party.slice();
+    state.draft.party = [ids[0], third.id];
+    state.draft.end = '2027-01-31';   // one night: answers fit the new length
+    partyMember(t, ids[0]).answers.workoutsThere = 4;
+    commitDraft();
+    out.party = t.party.map(p => [p.name, p.answers.workoutsThere]);
+    out.tab = [state.view.tab, curTab(t)];
+    return out;
+  }, [CALIBRATION, pe_SETUP, [pe_ADULT, pe_TODDLER]]);
+  eq(r.repack, [r.repack[0], true]);
+  assert(r.repack[0] !== 'me', 'repack opens on the same tab');
+  eq(r.repacked, [{}, { 'kid-outfits': 6 }], 'repack ticks are per tab');
+  eq(r.party, [['Person 1', 2], ['Person 3', 0]]);
+  eq(r.tab, [undefined, 'me'], 'the dropped person\'s tab is gone');
 });
 //
 //

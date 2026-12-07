@@ -2572,7 +2572,7 @@ const f_PENDING_K2 = ['kd_diapers', 'kd_feeding'];   // chat K2: kids' rows read
 //
 //
 //
-const f_PENDING_C7 = ['kd_naps', 'kd_carseat'];      // chat C7: suggestions read them
+const f_PENDING_C7 = [];      // chat C7: suggestions read them (kd_naps, kd_carseat: see the cq_ tests)
 const f_PENDING = f_PENDING_HR.concat(f_PENDING_BC, f_PENDING_K2, f_PENDING_C7);
 // an answer unlocks a suggestion, changes its count, or (Amendment 6) changes a row of the built list on either profile
 test('catalog: every quiz question unlocks at least one entry or list row for some answer', async ({ page }) => {
@@ -2890,8 +2890,10 @@ test('catalog: the sun hat waits behind his hat, the wedding outfit behind her d
 });
 
 test('catalog: hideIf hides an entry while a named id is live, and every named id exists', async ({ page }) => {
-  const r = await page.evaluate(cal => {
-    const known = RULES.concat(HER_RULES).map(x => x.id).concat(SUGGESTIONS.map(s => 'r-' + s.key));
+  const r = await page.evaluate(([cal, pinned]) => {
+    // Amendment 7: the other tables' ids too, and the kid ids SPEC I6 pins (K2's table may not be merged yet)
+    const known = RULES.concat(HER_RULES, MEN_RULES, KID_RULES).map(x => x.id).concat(pinned, SHARED_IDS,
+      SUGGESTIONS.map(s => 'r-' + s.key));
     const missing = [];
     SUGGESTIONS.forEach(s => (s.hideIf || []).forEach(id => { if (!known.includes(id)) missing.push(s.key + ':' + id); }));
     const t = __trip(Object.assign({}, cal, { transport: 'fly' })), keys = () => f_list(t, buildList(t)).map(s => s.key);
@@ -2903,7 +2905,7 @@ test('catalog: hideIf hides an entry while a named id is live, and every named i
     const back = keys().includes('neck-pillow');
     s0.hideIf = keep;
     return { missing, before, hidden, back };
-  }, CALIBRATION);
+  }, [CALIBRATION, cq_KID_IDS]);
   eq(r.missing, [], 'hideIf ids that exist nowhere');
   assert(r.before && r.hidden, 'a live id hides it');
   assert(r.back, 'a removed item is not live');

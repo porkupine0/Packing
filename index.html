@@ -933,9 +933,10 @@ function emptyStanding() { return { add: [], remove: [], delta: {}, never: [], l
 function emptyOverlay() { return { counts: {}, removed: [], extras: [], bags: {}, last: {} }; }
 function emptyNotes() { return { forgot: [], unneeded: [], doneAt: null }; }
 // answers for the very first trip
-function firstAnswers(nights) {
-  return { workDays: nights, workoutsThere: nights, leaveDayWorkout: true, dressNights: [], transport: 'drive',
-    weather: [], bags: DEFAULT_BAGS.slice(), tripType: 'work' };
+// her: her very first trip starts Leisure, with no work days or workouts (J2); only a new draft passes it
+function firstAnswers(nights, her) {
+  return { workDays: her ? 0 : nights, workoutsThere: her ? 0 : nights, leaveDayWorkout: !her, dressNights: [],
+    transport: 'drive', weather: [], bags: DEFAULT_BAGS.slice(), tripType: her ? 'leisure' : 'work' };
 }
 function freshState() {
   return { v: 1, trips: [], standing: emptyStanding(), draft: null, view: { name: 'home', tripId: null }, profile: null,
@@ -1538,7 +1539,10 @@ function tabAnswers(trip, tab) {
 // a person's answers over the trip's. Dress nights always follow the trip's (coordinator): no screen sets a person's own,
 // and a change in Edit answers must reach every tab. The snapshot's own dressNights stays saved, unread.
 function personAnswers(trip, p) {
-  return Object.assign({}, trip.answers, p.answers, { dressNights: trip.answers.dressNights });
+  const a = Object.assign({}, trip.answers, p.answers, { dressNights: trip.answers.dressNights });
+  // a Business trip's dress nights are the owner's work dinners: no one else's tab gets them
+  if (a.tripType === 'work') a.dressNights = [];
+  return a;
 }
 // the open tab (state.view.tab) when it is on this trip, else 'me'
 function curTab(trip) {
@@ -1632,7 +1636,7 @@ function makeDraft(p) {
     answers = clone(like.answers);
     // a brand-new trip starts as a work trip, whatever the last one was; Copy and Edit answers keep the trip type
     if (!p.copiedFrom) answers.tripType = 'work';
-  } else answers = firstAnswers(nights);
+  } else answers = firstAnswers(nights, state.profile === 'her' && !state.trips.length);
   return {
     name: str(p.name) || str(src.name), start, end, answers: fitAnswers(answers, nights),
     overlay: migrateOverlay(p.overlay), copiedFrom: str(p.copiedFrom) || null, quiz: migrateQuiz(p.quiz),
@@ -1702,6 +1706,9 @@ function render() {
     ui.focus = null;
     if (f) f.focus();
   }
+  // the selected tab stays in view in the tab row (a reload or a re-render starts the row at the left)
+  const nav = app.querySelector('.ps-tabs'), sel = nav && nav.querySelector('[aria-selected="true"]');
+  if (sel) nav.scrollLeft = Math.max(0, sel.offsetLeft - nav.offsetLeft - (nav.clientWidth - sel.offsetWidth) / 2);
 }
 function go(name, tripId) {
   const old = state.view;
@@ -2574,6 +2581,10 @@ window.__trip = (partialAnswers, extra) => {
   const start = p.start, end = p.end;
   delete p.start; delete p.end;
   const base = makeDraft({ start, end, copiedFrom: x.copiedFrom });
+  // her very first trip starts Leisure (J2); tests that name no trip type still get the plain first-trip answers
+  if (state.profile === 'her' && !state.trips.length && !x.copiedFrom) {
+    base.answers = Object.assign(base.answers, firstAnswers(Math.max(0, daysBetween(base.start, base.end))));
+  }
   state.draft = makeDraft({ start: base.start, end: base.end, answers: Object.assign(base.answers, p),
     name: x.name, overlay: x.overlay, copiedFrom: x.copiedFrom, place: x.place, forecast: x.forecast, quiz: x.quiz });
   ['name', 'overlay', 'copiedFrom', 'place', 'forecast', 'quiz'].forEach(k => delete x[k]);
@@ -3235,6 +3246,9 @@ const f_anyKid = c => f_band(c, 'baby', 'toddler', 'child', 'teen');            
 // a kid of these bands on the trip with this counted kd_ answer (party only: with no party nothing is asked)
 const f_kd = (c, bands, key, opt) => arr(c.party).some(p => p.kind === 'kid' && bands.includes(p.age) &&
   p.q && p.q[key] === opt);
+// a baby, or a toddler whose kd_diapers is not "no" (with no party, the `who` answers stand in)
+const f_diapers = c => arr(c.party).length ? c.party.some(p => p.kind === 'kid' && (p.age === 'baby' ||
+  (p.age === 'toddler' && (p.q || {}).kd_diapers !== 'no'))) : f_little(c);
 const f_drinks = c => qIs(c, 'drinks', 'once') || qIs(c, 'drinks', 'most');       // drinks
 const f_run = c => qIs(c, 'fitness', 'run') || f_out(c, 'run');                   // fitness, outdoors
 const f_walk = c => qIs(c, 'around', 'transit') || f_work(c, 'conference') ||      // around, work, vacation
@@ -3820,7 +3834,7 @@ const SUGGESTIONS = [
     when: c => qIs(c, 'beachact', 'games'), why: 'Games planned on the sand', quiz: ['beachact'] },
   { key: 'beach-evening-layer', name: 'Light layer for the evening breeze', cat: 'cold', order: CLOTHES,
     when: f_beach, why: 'Beach evenings can turn breezy', hideIf: ['light-layer'], quiz: ['sea'] },
-  { key: 'sarong', name: 'Sarong', cat: 'water', order: CLOTHES, when: f_sea,
+  { key: 'sarong', name: 'Sarong', cat: 'water', order: CLOTHES, when: c => c.her && f_sea(c),
     why: 'Cover-up, towel, blanket and shawl in one', quiz: ['sea'] },
   { key: 'swimsuit-bag', name: 'Wet bag for swimsuits', cat: 'water', order: CLOTHES, when: f_swim,
     why: 'Keeps wet suits off your clothes', quiz: ['fitness', 'outdoors', 'pool', 'sea'] },
@@ -3896,7 +3910,8 @@ const SUGGESTIONS = [
   { key: 'bottle-warmer', name: 'Travel bottle warmer or cooler bag', cat: 'family', order: TECH, shared: true,
     when: c => f_band(c, 'baby') && (c.nights >= 2 || f_fly(c)), why: 'Bottles on the road', quiz: ['who'] },
   { key: 'kid-diaper-bags', name: 'Diaper disposal bags', cat: 'family', order: TECH,
-    when: c => f_little(c) && qIs(c, 'stay', 'rental'), why: 'A rental has no daily housekeeping', quiz: ['who', 'stay'] },
+    when: c => f_diapers(c) && qIs(c, 'stay', 'rental'), why: 'A rental has no daily housekeeping', quiz: ['who', 'stay'],
+    kid: ['kd_diapers'] },
   { key: 'saline-drops', name: 'Saline drops or nasal aspirator (baby)', cat: 'health', kit: 'meds', shared: true,
     when: c => f_little(c) && f_longFlight(c), why: 'Dry cabin air on a long flight', quiz: ['who', 'flight'] },
   { key: 'kid-snacks-plane', name: 'Plane snacks and activity bag', cat: 'travel', order: TECH,
@@ -3926,8 +3941,8 @@ const SUGGESTIONS = [
     quiz: ['who', 'outdoors', 'fitness', 'sea', 'pool'] },
   { key: 'swim-diapers', name: 'Swim diapers', cat: 'water', order: CLOTHES,
     count: c => [3, 4, 5].some(n => qIs(c, 'beachdays', String(n))) ? 5 : 3,
-    when: c => f_little(c) && f_swim(c), why: 'Many pools require them: check the pool\'s rules',
-    quiz: ['who', 'outdoors', 'fitness', 'sea', 'pool', 'beachdays'] },
+    when: c => f_diapers(c) && f_swim(c), why: 'Many pools require them: check the pool\'s rules',
+    quiz: ['who', 'outdoors', 'fitness', 'sea', 'pool', 'beachdays'], kid: ['kd_diapers'] },
   { key: 'kid-water-shoes', name: 'Water shoes for the kids', cat: 'water', order: CLOTHES,
     when: c => f_band(c, 'child', 'teen') && f_swim(c), why: 'Rocky or hot ground at the water',
     quiz: ['who', 'outdoors', 'fitness', 'sea', 'pool'] },

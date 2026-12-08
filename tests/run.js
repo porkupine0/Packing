@@ -1611,8 +1611,9 @@ test('pe: each person gets their own table; defaults on joining; their answers o
     { her: true, kid: false, age: null, me: { me_vision: 'glasses', me_makeup: 'full' } },
     { her: false, kid: true, age: 'baby', me: {} }, { her: false, kid: true, age: 'teen', me: {} }]);
   eq(r.tables, { him: true, her: true, kid: true });
-  assert(!r.him.includes('gym-shirts') && !r.him.includes('computer') && r.him.includes('dress-jacket'),
-    'him: no workouts or work by default; the trip\'s dress night');
+  // J2: on a Business trip the dress nights are the owner's work dinners, so another tab gets none
+  assert(!r.him.includes('gym-shirts') && !r.him.includes('computer') && !r.him.includes('dress-jacket'),
+    'him: no workouts, work or dress nights by default on a Business trip');
   assert(r.him.includes('warm-jacket') && r.him.includes('liquids-bag'), 'the trip\'s weather, transport and bags');
   assert(r.her.includes('glasses') && r.her.includes('makeup-brushes') && !r.her.includes('breast-pump') &&
     !r.her.includes('work-tops'), 'her: About-them answers count, nursing never does');
@@ -3051,7 +3052,7 @@ test('catalog: every quiz question unlocks at least one entry or list row for so
           const q0x = PRE[x.key] || {}, val = x.kind === 'one' ? o : [o];
           if (x.part === 'kid') {   // Amendment 7: kid questions never show in a quiz; an entry's `kid` list says it reads them
             const ctx = ans => Object.assign({}, base, { a, type, work: type !== 'leisure', leisure: type !== 'work', fc: null,
-              elev: null, nights, q: { who: ['baby', 'kids'] }, her, party: x.bands.map(age => ({ kind: 'kid', age, q: ans })) });
+              elev: null, nights, q: { who: ['baby', 'kids'], outdoors: ['water'], stay: 'rental' }, her, party: x.bands.map(age => ({ kind: 'kid', age, q: ans })) });
             const with_ = ctx({ [x.key]: o }), without = ctx({});
             SUGGESTIONS.forEach(s => {
               if ((s.kid || []).includes(x.key) && (s.when(with_) !== s.when(without) || f_count(s, with_) !== f_count(s, without)))
@@ -3636,7 +3637,7 @@ test('beach and cruise: resort or public beach, and what you do there', async ({
   bc_has(await act(['games']), ['beach-games'], 'games');
   assert(f_has(await act(['none']), 'book'), 'just relax: a book');
   bc_not(await act(['games']), ['book', 'water-shoes'], 'games alone');
-  bc_has(await bc_keys(page, 4, { sea: 'beach' }), ['sunglasses-sun', 'sarong', 'zip-bags', 'beach-evening-layer',
+  bc_has(await bc_keys(page, 4, { sea: 'beach' }), ['sunglasses-sun', 'zip-bags', 'beach-evening-layer',
     'swimsuit-bag', 'lip-balm', 'water-bottle'], 'every beach trip');
   // unanswered setup: the towel stays (it could be a public beach); reef-safe replaces the plain bottle once added
   bc_has(await bc_keys(page, 4, { sea: 'beach' }), ['beach-towel', 'sunscreen'], 'setup unanswered');
@@ -3695,7 +3696,7 @@ test('beach and cruise: ships hide the power strip and steamer; beach items show
   bc_has(ship, ['cabin-power-strip', 'wrinkle-spray'], 'on a ship');
   // a Business trip that answers only "beach": the beach items still show
   const b = await f_snowKeys(page, Object.assign({}, f_BASE), { sea: 'beach' });
-  bc_has(b, ['swimsuit', 'sunscreen', 'cover-up', 'sunglasses-sun', 'sarong', 'flip-flops', 'phone-pouch'],
+  bc_has(b, ['swimsuit', 'sunscreen', 'cover-up', 'sunglasses-sun', 'flip-flops', 'phone-pouch'],
     'Business beach trip');
   eq([b['swimsuit'], b['sunscreen']], [3, 1], 'three nights');
   // "no" and unanswered change nothing
@@ -4478,6 +4479,122 @@ test('about you: her trip questions; the quiz card line only on her profile with
 //
 //
 //
+// ==== X tests (round 8, chat X1: fixes and fixtures) ====
+const x_fs = require('fs');
+const x_fix = n => x_fs.readFileSync(path.resolve(__dirname, 'fixtures', 'save-' + n + '.json'), 'utf8');
+
+for (const x_n of ['r6', 'r7']) {
+  test('x_ fixtures: save-' + x_n + ' loads, round-trips whole and every tab builds', async ({ page }) => {
+    const raw = x_fix(x_n), saved = JSON.parse(raw);
+    await page.evaluate(r => localStorage.setItem('pack-list-v1', r), raw);
+    await page.reload();
+    const r = await page.evaluate(saved => {
+      const again = cleanState(migrate(JSON.parse(JSON.stringify(saved))));
+      const t = state.trips[0];
+      const tabs = tripTabs(t).map(tab => { const l = buildList(t, tab); return [tab, l.groups.reduce((n, g) => n + g.items.length, 0)]; });
+      return { banner: ui.banner, again, resaved: cleanState(state), tabs, ids: state.trips.map(t => t.id),
+        people: state.people.length };
+    }, saved);
+    eq(r.banner, '');
+    eq(r.again, saved, 'migrate then cleanState loses nothing');
+    eq(r.resaved, saved, 'the loaded state saves back unchanged');
+    eq(r.ids, saved.trips.map(t => t.id));
+    assert(r.tabs.every(t => t[1] > 0), JSON.stringify(r.tabs));
+    if (x_n === 'r7') eq(r.tabs.map(t => t[0]), ['me', 'p-ann', 'p-bo', 'p-cy', 'p-di', 'p-ed', 'shared']);
+    else eq([r.tabs.length, r.people], [1, 0]);
+  });
+}
+
+test('x_ Business trip: a person\'s tab gets no dress nights; Leisure and Both follow the trip', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    __today('2026-12-01');
+    state.people = [migratePerson({ id: 'p-ann', name: 'Ann', kind: 'her' })];
+    const out = {};
+    for (const tripType of ['work', 'leisure', 'both']) {
+      const t = __trip({ start: '2027-01-10', end: '2027-01-13', tripType, dressNights: ['business', 'casual'] });
+      partyJoin(t, 'p-ann');
+      out[tripType] = [personAnswers(t, partyMember(t, 'p-ann')).dressNights, t.answers.dressNights];
+    }
+    return out;
+  });
+  eq(r.work, [[], ['business', 'casual']]);
+  eq(r.leisure[0], ['business', 'casual']);
+  eq(r.both[0], ['business', 'casual']);
+});
+
+test('x_ her first trip starts Leisure with no work or workouts; his and later trips are unchanged', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const pick = d => [d.answers.tripType, d.answers.workDays, d.answers.workoutsThere, d.answers.leaveDayWorkout];
+    __today('2026-12-01');
+    state.profile = 'her';
+    openNewTrip(); const her1 = pick(state.draft);
+    state.draft = null; state.profile = null;
+    openNewTrip(); const him = pick(state.draft);
+    state.draft = null; state.profile = 'her';
+    __trip({ start: '2027-01-10', end: '2027-01-13', tripType: 'work', workDays: 3, workoutsThere: 2 });
+    openNewTrip(); const her2 = state.draft.answers.tripType;
+    return { her1, him, her2 };
+  });
+  eq(r.her1, ['leisure', 0, 0, false]);
+  eq(r.him, ['work', 3, 3, true]);
+  eq(r.her2, 'work', 'a later trip starts as a work trip as before');
+});
+
+test('x_ diaper entries need a little one in diapers', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    __today('2026-12-01');
+    const make = (kids, quiz) => {
+      __reset(); __today('2026-12-01');
+      state.people = kids.map((k, i) => migratePerson({ id: 'p-k' + i, name: 'Kid' + i, kind: 'kid', age: k[0], me: k[1] }));
+      const t = __trip({ start: '2027-01-10', end: '2027-01-13', tripType: 'leisure', workDays: 0 }, { quiz });
+      kids.forEach((k, i) => partyJoin(t, 'p-k' + i));
+      const keys = f_list(t, buildList(t)).map(s => s.key);
+      return ['swim-diapers', 'kid-diaper-bags'].filter(k => keys.includes(k));
+    };
+    const q = { outdoors: ['water'], stay: 'rental' };
+    return {
+      baby: make([['baby', {}]], q), toddlerYes: make([['toddler', { kd_diapers: 'yes' }]], q),
+      toddlerNoAnswer: make([['toddler', {}]], q), toddlerNo: make([['toddler', { kd_diapers: 'no' }]], q),
+      child: make([['child', {}]], q), none: make([], Object.assign({ who: ['baby'] }, q)),
+    };
+  });
+  eq(r.baby, ['swim-diapers', 'kid-diaper-bags']);
+  eq(r.toddlerYes, ['swim-diapers', 'kid-diaper-bags']);
+  eq(r.toddlerNoAnswer, ['swim-diapers', 'kid-diaper-bags']);
+  eq(r.toddlerNo, []);
+  eq(r.child, []);
+  eq(r.none, ['swim-diapers', 'kid-diaper-bags'], 'with no party the who answer stands in');
+});
+
+test('x_ sarong is hers only; cover-up stays for anyone', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const keys = prof => {
+      __reset(); __today('2026-12-01'); state.profile = prof;
+      const t = __trip({ start: '2027-01-10', end: '2027-01-13', tripType: 'leisure', workDays: 0 }, { quiz: { sea: 'beach' } });
+      return f_list(t, buildList(t)).map(s => s.key);
+    };
+    return { him: keys(null), her: keys('her') };
+  });
+  assert(!r.him.includes('sarong'), 'his list has no sarong');
+  assert(r.her.includes('sarong'), 'her list keeps it');
+  assert(r.him.includes('cover-up') || r.her.includes('cover-up'), 'cover-up still shows');
+});
+
+test('x_ after a reload the selected tab is scrolled into view in the tab row', async ({ page }) => {
+  const raw = JSON.parse(x_fix('r7'));
+  raw.view = { name: 'trip', tripId: raw.trips[0].id, tab: 'p-ed' };
+  await page.evaluate(r => localStorage.setItem('pack-list-v1', r), JSON.stringify(raw));
+  await page.reload();
+  const r = await page.evaluate(() => {
+    const nav = document.querySelector('.ps-tabs'), sel = nav.querySelector('[aria-selected="true"]');
+    const n = nav.getBoundingClientRect(), s = sel.getBoundingClientRect();
+    return { text: sel.textContent, scrolled: nav.scrollLeft, inView: s.left >= n.left - 1 && s.right <= n.right + 1 };
+  });
+  eq(r.text, 'Ed');
+  assert(r.scrolled > 0 && r.inView, JSON.stringify(r));
+});
+// ==== end X tests ====
+
 // ==== run ====
 (async () => {
   const only = process.argv[2];

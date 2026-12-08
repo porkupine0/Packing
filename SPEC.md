@@ -910,3 +910,120 @@ Shared tab; people saved once and picked per trip.
   on his tab (a first-aid one in his meds kit) on later family trips too. That is his choice; Remove takes it off.
   After a reload, a selected tab past the edge of the tab row isn't scrolled into view.
 - Tests: 184. The owner's lists match `7bef0ec` on 2,304 trips for both profiles (`tests/snap.js`).
+
+## Amendment 8 (owner's answers on 2026-12-08; overrides anything above it)
+Round 8 builds the owner's four picks over several nights: fix the round 7 bugs and her first trip's defaults; give
+every person's tab its own suggestions; put kids' suggestions on the kid's tab; her trip questions on a Women's adult's
+tab; send a whole family trip to another phone. It goes live once, at the end, after the owner says yes. A copy is a
+one-time file: there is no server and no sync.
+
+### J1. Roadmap (the coordinator updates Status; a nightly run at 5 AM Central reads it)
+| Night | Chat | Model, effort | Section | Status |
+|---|---|---|---|---|
+| 1 | X1 fixes and fixtures | Sonnet, medium | J4 | not started |
+| 2 | T1 suggestions on every tab | Opus, high | J5 | not started |
+| 3 | T2 kids' suggestions on the kid's tab | Sonnet, medium | J6 | not started |
+| 3 | T3 her trip questions on her tab | Opus, medium | J7 | not started |
+| 4 | S1 send a family trip | Opus, high | J8 | not started |
+| 5 | none: buffer, end-to-end screenshots, advisor sign-off, the go-live question in the morning note | n/a | n/a | not started |
+
+Each chat starts from the `claude/pack-v8` SHA its session prompt names (after the previous night's merges) and reads
+`CLAUDE.md`, SPEC Amendment 7 (I1–I11) and this Amendment. Its section below is its whole brief; J3 applies to all.
+
+### J2. Pins (no chat changes these)
+- Business trips: a person's tab gets no dress nights when `tripType` is `work` (they are the owner's work dinners),
+  in `personAnswers`. Leisure and Both keep following the trip's dress nights (I11).
+- Her first trip: with `state.profile === 'her'` and no earlier trip, the new-trip draft starts Leisure, 0 work days,
+  0 workouts, "Working out the morning you leave?" No. His first trip is unchanged.
+- `swim-diapers` and `kid-diaper-bags` need a little one in diapers: a baby, or a toddler whose `kd_diapers` is not
+  `no` (with no party, the `who` answer as today). `sarong` is hers only (`c.her`); `cover-up` stays for anyone.
+- New fields are additive, optional, defaulted in `migrate()` and cleaned in `cleanState()`: a snapshot's own skipped
+  suggestions (T1) and her own trip answers (T3). The save format never loses anything.
+- Owner-only, never on another tab or in a copy: `OWNER_ONLY` rows, the meds kit, setup-code items, standing changes,
+  notes, `period` (his profile's answer), `me_nursing`. On her tab, `period` is her own optional answer, saved only in
+  her snapshot, never for a teen and never in a copy.
+- Other people's tabs: Add puts the row on that tab for this trip only (no "Every trip"; per-person every-trip items
+  are out of scope). "Don't suggest again" stays the owner's (You tab only).
+- The owner's lists and suggestions must not move except where a pin says so (X1's `sarong`).
+
+### J3. Common rules (every round 8 chat)
+- Start from the commit the session prompt names. Push a WIP commit to your branch early, then after each step
+  (`git push -u origin <branch>`, retry network errors up to 4 times). No pull request. Never touch `main`,
+  `claude/pack-v8` or another chat's branch.
+- Privacy (hard): family names live only on phones; tests and screenshots use made-up names. Age bands only, never an
+  age or birth date. Common over-the-counter products may be named generically; never a prescription drug, a dose or
+  a schedule, and nothing worded as someone's own medicine.
+- Keys are pinned: every `QUIZ` key and option, every `RULES`, `HER_RULES`, `MEN_RULES` and `KID_RULES` id, every
+  `SUGGESTIONS` key. Add, never rename. Edit only what your section lists; a line elsewhere stays to one or two and goes
+  in your report. Leave the 3 padding lines between sections alone; prefix your test constants.
+- Tests: `NODE_PATH=$(npm root -g) node tests/run.js` passes in full. Owner lists: `node tests/snap.js` (no profile and
+  `her`) against the baseline your session prompt names, then `node tests/snap.js compare`; report both lines.
+- Screenshots: Playwright, 390×844, `timezoneId: 'America/Denver'`, `state.askReady = false`, made-up names. Look at
+  them and fix what looks wrong; don't commit them.
+- No one is watching. Don't ask questions: decide, and record each decision in your report. When done or blocked,
+  `send_message` to `session_01PZsg8mqJ6WXRwtwkGRn73G`: branch, final 40-character SHA, the test summary line, both
+  snapshot lines, what changed, lines outside your area, notes for CLAUDE.md/SPEC.md (don't edit them), decisions.
+
+### J4. X1: fixes and fixtures (night 1; Sonnet, medium; branch `claude/pack-fixes`)
+1. The four J2 fixes: Business dress nights in `personAnswers`; her first-trip defaults (`firstAnswers` and its
+   callers); the diaper entries read `kd_diapers` through their `kid` list and `f_kd`/`f_band`; `sarong` gets `c.her`.
+2. After a reload, the selected tab scrolls into view in the tab row (P2's known gap).
+3. Fixtures: `tests/fixtures/save-r6.json` (her profile, About-you answers, a trip with `sea` and other quiz answers,
+   an every-trip item) and `tests/fixtures/save-r7.json` (saved people of each kind, a trip with a party, Shared, ticks
+   on several tabs). Build them from the app at `25e9fd4` with made-up names, not by hand. Tests (prefix `x_`): each
+   loads, `migrate()` then `cleanState()` round-trips without losing a field, and every tab builds.
+4. Tests for each fix. Snapshots: the only owner difference allowed is `sarong` leaving his list (report the count);
+   her profile 0 differ.
+
+### J5. T1: suggestions on every tab (night 2; Opus, high; branch `claude/pack-tab-suggest`)
+1. `f_ctx(trip, list, tab)` and `f_list(trip, list, tab)` read that tab (`tabCtx`/`whoOf`; no tab = the owner, exactly
+   as today). The Suggested section shows on every person's tab, not on Shared.
+2. On a person's tab: a Women's adult sees her catalog (`c.her`), a Men's adult the generic one. No `OWNER_ONLY`
+   entry, no meds-kit entry, nothing that reads the owner's setup code, standing items or notes. On a kid's tab only
+   entries tagged for kids show: none until T2 adds `bands` tags, so a kid's tab shows no Suggested section yet.
+3. Add writes that tab's record (`tabRec`), one tap, this trip only; a `shared: true` entry still Adds to Shared.
+   Skip writes the snapshot's own skipped list (new field, J2). No "Every trip", no "Don't suggest again" off the You
+   tab. `hideIf`, the `r-` check and the same-name check read that tab plus Shared (a shared entry: every tab).
+4. Tests (prefix `t1_`): the owner's suggestions unchanged (snapshots 0 differ against the baseline named); her tab
+   shows her catalog; Add and Skip on a person's tab touch only their records and survive a reload; a person's tab
+   with nothing answered shows at most 25.
+
+### J6. T2: kids' suggestions on the kid's tab (night 3; Sonnet, medium; branch `claude/pack-kid-suggest`)
+1. Tag every kid entry with `bands: [...]` (the kid bands it suits). With a party, a tagged entry shows on the tab of
+   each kid in those bands and leaves the You tab; a tagged `shared: true` entry shows on a kid's tab and Adds to
+   Shared, once (after it is added it hides on every tab). With no party, tagged entries show on You from the `who`
+   answers, exactly as today.
+2. On a kid's tab, entries read that kid (`c.age`, their counted `kd_` answers in `c.q`) instead of the party summary;
+   `k-tn-period` shows on the teen's tab only. Untagged entries never show on a kid's tab.
+3. Tests (prefix `t2_`): each tagged entry on the right kid's tab and not on You; nothing untagged on a kid's tab; no
+   party = today's lists; a family trip with nothing answered stays at most 25 on You and on each kid's tab.
+Runs the same night as T3: edit only `SUGGESTIONS`, the F helpers and F tests.
+
+### J7. T3: her trip questions on her tab (night 3; Opus, medium; branch `claude/pack-her-trip-q`)
+1. A Women's adult on a trip gets her own answers to the her trip questions (`workwear`, `occasion`, `heels`,
+   `underlayers`, `period`), saved in her snapshot (new field, J2; `period` optional and only here, never for a teen).
+2. The adult card on her tab gets "Her trip questions k of N" with Start/Continue, opening the existing step flow
+   (`q_stepHtml`) on her snapshot; Back returns to her tab.
+3. `tabCtx` lets her own answers into her `c.q` (it strips `HER_TRIP_KEYS` today); the owner's answers never reach her.
+4. Tests (prefix `t3_`): each answer changes her rows as it does on her own profile; nothing reaches the owner or
+   another tab; reload keeps them; Copy trip carries them as other answers do (nocopy rules apply).
+Runs the same night as T2: edit only A's `tabCtx`, the people screens (adult card) and the Q flow, plus your tests.
+
+### J8. S1: send a family trip (night 4; Opus, high; branch `claude/pack-send-trip`)
+1. "Send this trip" on a family trip's actions: a JSON file through the share sheet, the same way Back up works
+   (`navigator.share`, else a download). Shape `{ kind: 'pack-list-trip', v: 1, … }`. Measure a 5-person beach trip's
+   file and report its size.
+2. It holds: the trip's dates, name, answers and the quiz answers that count (no `period`, no `nocopy` answers); each
+   person's snapshot (name, kind, age band, their About-them or kid answers, their answers and overlay, T3's answers
+   without `period`); Shared's overlay; and the sender as one more person (a name asked when sending, "Your name on
+   their phone", at most 30 characters; kind from their profile; their About-you answers without `me_nursing`; no
+   overlay). Never: the owner's `OWNER_ONLY` rows, meds kit, setup-code items, standing changes, notes, `period`,
+   `me_nursing`, ticks (`packed`, `repacked`), skipped suggestions or the forecast.
+3. "Open a trip someone sent" in Settings (a file picker; a malformed or oversized file is refused with a plain line).
+   It asks "Which one is you?" from the people in the file. That person leaves the party: the receiver's own You tab
+   is built from their own profile, setup code and every-trip items, with the chosen person's work days, workouts and
+   leave-day workout as the trip's. Everyone else, the sender included, joins as a trip snapshot (not a saved person).
+   It always adds a new trip, never replaces one. Ticks start empty.
+4. Tests (prefix `s1_`): send on one page, open on another with the other profile, every tab builds; a privacy test
+   that the file holds none of the never-list (use a made-up setup-code item, every-trip item, note and meds item);
+   malformed and oversized files are refused; the receiver's saved people are untouched.

@@ -1,0 +1,117 @@
+{
+ "v": 1,
+ "trips": [
+  {
+   "id": "t-mxelg6497byo87",
+   "created": 1796727980025,
+   "start": "2027-03-10",
+   "end": "2027-03-14",
+   "answers": {
+    "workDays": 0,
+    "workoutsThere": 0,
+    "leaveDayWorkout": true,
+    "dressNights": [
+     "bizcasual"
+    ],
+    "transport": "fly",
+    "weather": [
+     "hot"
+    ],
+    "bags": [
+     "checked",
+     "backpack"
+    ],
+    "tripType": "leisure"
+   },
+   "name": "Beach week",
+   "overlay": {
+    "extras": [
+     {
+      "id": "x-beach-book",
+      "name": "Beach book",
+      "bag": "backpack",
+      "count": 1
+     }
+    ]
+   },
+   "packed": {
+    "toiletries": 1,
+    "phone-charger": 1,
+    "deodorant": 1,
+    "toothpaste": 1,
+    "toothbrush": 1,
+    "hairbrush": 1
+   },
+   "standing": {
+    "add": [
+     {
+      "id": "x-sunhat-spare",
+      "name": "Spare sun hat",
+      "bag": "checked",
+      "count": 1
+     }
+    ]
+   },
+   "quiz": {
+    "kind": [
+     "vacation"
+    ],
+    "sea": "beach",
+    "beachdays": "4",
+    "beachsetup": "resort",
+    "beachact": [
+     "snorkel",
+     "games"
+    ],
+    "outdoors": [
+     "water"
+    ],
+    "flight": "long",
+    "occasion": [
+     "dinner"
+    ],
+    "heels": "flat",
+    "underlayers": [
+     "none"
+    ],
+    "period": "maybe"
+   }
+  }
+ ],
+ "standing": {
+  "add": [
+   {
+    "id": "x-sunhat-spare",
+    "name": "Spare sun hat",
+    "bag": "checked",
+    "count": 1
+   }
+  ]
+ },
+ "view": {
+  "name": "trip",
+  "tripId": "t-mxelg6497byo87"
+ },
+ "profile": "her",
+ "me": {
+  "me_vision": "glasses",
+  "me_hair_tools": [
+   "dryer",
+   "straight"
+  ],
+  "me_hair_care": [
+   "shampoo",
+   "long"
+  ],
+  "me_makeup": "light",
+  "me_skin": "basic",
+  "me_skin_needs": [
+   "dry"
+  ],
+  "me_sun": [
+   "face"
+  ],
+  "me_nails": "polish",
+  "me_jewelry": "everyday"
+ }
+}

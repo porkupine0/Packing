@@ -2581,6 +2581,10 @@ window.__trip = (partialAnswers, extra) => {
   const start = p.start, end = p.end;
   delete p.start; delete p.end;
   const base = makeDraft({ start, end, copiedFrom: x.copiedFrom });
+  // her very first trip starts Leisure (J2); tests that name no trip type still get the plain first-trip answers
+  if (state.profile === 'her' && !state.trips.length && !x.copiedFrom) {
+    base.answers = Object.assign(base.answers, firstAnswers(Math.max(0, daysBetween(base.start, base.end))));
+  }
   state.draft = makeDraft({ start: base.start, end: base.end, answers: Object.assign(base.answers, p),
     name: x.name, overlay: x.overlay, copiedFrom: x.copiedFrom, place: x.place, forecast: x.forecast, quiz: x.quiz });
   ['name', 'overlay', 'copiedFrom', 'place', 'forecast', 'quiz'].forEach(k => delete x[k]);

@@ -1,0 +1,228 @@
+{
+ "v": 1,
+ "trips": [
+  {
+   "id": "t-mxelg677vk4m87",
+   "created": 1796727980131,
+   "start": "2027-06-05",
+   "end": "2027-06-09",
+   "answers": {
+    "workDays": 2,
+    "workoutsThere": 1,
+    "leaveDayWorkout": true,
+    "dressNights": [
+     "business",
+     "casual"
+    ],
+    "transport": "drive",
+    "bags": [
+     "checked",
+     "carryon",
+     "backpack"
+    ],
+    "tripType": "both"
+   },
+   "name": "Family week",
+   "packed": {
+    "toiletries": 1,
+    "ipad": 1,
+    "charging-station": 1,
+    "airpods": 1
+   },
+   "quiz": {
+    "kind": [
+     "vacation"
+    ],
+    "sea": "beach",
+    "beachdays": "3",
+    "stay": "rental",
+    "who": [
+     "kids"
+    ],
+    "drive": "long"
+   },
+   "party": [
+    {
+     "id": "p-ann",
+     "name": "Ann",
+     "kind": "her",
+     "me": {
+      "me_makeup": "light",
+      "me_hair_tools": [
+       "dryer"
+      ]
+     },
+     "answers": {
+      "workDays": 0,
+      "workoutsThere": 0,
+      "dressNights": [
+       "business",
+       "casual"
+      ]
+     },
+     "overlay": {
+      "extras": [
+       {
+        "id": "x-ann-novel",
+        "name": "Paperback",
+        "bag": "backpack",
+        "count": 1
+       }
+      ]
+     },
+     "packed": {
+      "toiletries": 1,
+      "phone-charger": 1,
+      "deodorant": 1,
+      "toothbrush": 1
+     }
+    },
+    {
+     "id": "p-bo",
+     "name": "Bo",
+     "kind": "him",
+     "answers": {
+      "workDays": 0,
+      "workoutsThere": 0,
+      "dressNights": [
+       "business",
+       "casual"
+      ]
+     }
+    },
+    {
+     "id": "p-cy",
+     "name": "Cy",
+     "kind": "kid",
+     "age": "baby",
+     "me": {
+      "kd_naps": "yes",
+      "kd_carseat": "yes"
+     },
+     "answers": {
+      "workDays": 0,
+      "workoutsThere": 0,
+      "dressNights": [
+       "business",
+       "casual"
+      ]
+     }
+    },
+    {
+     "id": "p-di",
+     "name": "Di",
+     "kind": "kid",
+     "age": "toddler",
+     "me": {
+      "kd_diapers": "yes",
+      "kd_feeding": "no",
+      "kd_naps": "yes",
+      "kd_carseat": "unsure"
+     },
+     "answers": {
+      "workDays": 0,
+      "workoutsThere": 0,
+      "dressNights": [
+       "business",
+       "casual"
+      ]
+     },
+     "packed": {
+      "k-td-toothbrush": 1,
+      "k-td-wash": 1,
+      "k-td-diaper-cream": 1,
+      "k-td-hairbrush": 1
+     }
+    },
+    {
+     "id": "p-ed",
+     "name": "Ed",
+     "kind": "kid",
+     "age": "child",
+     "me": {
+      "kd_carseat": "no"
+     },
+     "answers": {
+      "workDays": 0,
+      "workoutsThere": 0,
+      "dressNights": [
+       "business",
+       "casual"
+      ]
+     }
+    }
+   ],
+   "shared": {
+    "overlay": {
+     "extras": [
+      {
+       "id": "x-shared-games",
+       "name": "Card games",
+       "bag": "carryon",
+       "count": 1
+      }
+     ]
+    },
+    "packed": {
+     "toothpaste": 1,
+     "k-sh-firstaid": 1,
+     "k-sh-ointment": 1,
+     "k-sh-laundry": 1
+    }
+   }
+  }
+ ],
+ "view": {
+  "name": "trip",
+  "tripId": "t-mxelg677vk4m87"
+ },
+ "people": [
+  {
+   "id": "p-ann",
+   "name": "Ann",
+   "kind": "her",
+   "me": {
+    "me_makeup": "light",
+    "me_hair_tools": [
+     "dryer"
+    ]
+   }
+  },
+  {
+   "id": "p-bo",
+   "name": "Bo",
+   "kind": "him"
+  },
+  {
+   "id": "p-cy",
+   "name": "Cy",
+   "kind": "kid",
+   "age": "baby",
+   "me": {
+    "kd_naps": "yes",
+    "kd_carseat": "yes"
+   }
+  },
+  {
+   "id": "p-di",
+   "name": "Di",
+   "kind": "kid",
+   "age": "toddler",
+   "me": {
+    "kd_diapers": "yes",
+    "kd_feeding": "no",
+    "kd_naps": "yes",
+    "kd_carseat": "unsure"
+   }
+  },
+  {
+   "id": "p-ed",
+   "name": "Ed",
+   "kind": "kid",
+   "age": "child",
+   "me": {
+    "kd_carseat": "no"
+   }
+  }
+ ]
+}

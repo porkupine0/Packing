@@ -983,10 +983,15 @@ Each chat starts from the `claude/pack-v8` SHA its session prompt names (after t
    entries tagged for kids show: none until T2 adds `bands` tags, so a kid's tab shows no Suggested section yet.
 3. Add writes that tab's record (`tabRec`), one tap, this trip only; a `shared: true` entry still Adds to Shared.
    Skip writes the snapshot's own skipped list (new field, J2). No "Every trip", no "Don't suggest again" off the You
-   tab. `hideIf`, the `r-` check and the same-name check read that tab plus Shared (a shared entry: every tab).
-4. Tests (prefix `t1_`): the owner's suggestions unchanged (snapshots 0 differ against the baseline named); her tab
+   tab. On a person's tab, `hideIf`, the `r-` check and the same-name check read that tab plus Shared (a shared entry:
+   every tab). The You tab keeps I11's rule unchanged (his tab, Shared and the kids' tabs; a shared entry every tab):
+   T2 moves the kid entries off You, not T1.
+4. A person's context (`a`, `q`, `her`, `age`) comes from `tabCtx` only, never from `q_answers(trip)` directly:
+   `tabCtx` is the one place that strips the owner's her-trip answers (`period` included) from other tabs.
+5. Tests (prefix `t1_`): the owner's suggestions unchanged (snapshots 0 differ against the baseline named); her tab
    shows her catalog; Add and Skip on a person's tab touch only their records and survive a reload; a person's tab
-   with nothing answered shows at most 25.
+   with nothing answered shows at most 25; an owner on Women's who has answered `workwear`, `occasion`, `heels`,
+   `underlayers` and `period` changes nothing in another adult's Suggested.
 
 ### J6. T2: kids' suggestions on the kid's tab (night 3; Sonnet, medium; branch `claude/pack-kid-suggest`)
 1. Tag every kid entry with `bands: [...]` (the kid bands it suits). With a party, a tagged entry shows on the tab of
@@ -1005,15 +1010,21 @@ Runs the same night as T3: edit only `SUGGESTIONS`, the F helpers and F tests.
 2. The adult card on her tab gets "Her trip questions k of N" with Start/Continue, opening the existing step flow
    (`q_stepHtml`) on her snapshot; Back returns to her tab.
 3. `tabCtx` lets her own answers into her `c.q` (it strips `HER_TRIP_KEYS` today); the owner's answers never reach her.
+   Her answers reach her rows and her suggestions through `tabCtx` alone (T3 doesn't edit F).
 4. Tests (prefix `t3_`): each answer changes her rows as it does on her own profile; nothing reaches the owner or
-   another tab; reload keeps them; Copy trip carries them as other answers do (nocopy rules apply).
+   another tab; reload keeps them; Copy trip carries them as other answers do (nocopy rules apply); with none of her
+   questions answered, every tab's list is exactly what it was before T3.
 Runs the same night as T2: edit only A's `tabCtx`, the people screens (adult card) and the Q flow, plus your tests.
 
 ### J8. S1: send a family trip (night 4; Opus, high; branch `claude/pack-send-trip`)
 1. "Send this trip" on a family trip's actions: a JSON file through the share sheet, the same way Back up works
    (`navigator.share`, else a download). Shape `{ kind: 'pack-list-trip', v: 1, … }`. Measure a 5-person beach trip's
    file and report its size.
-2. It holds: the trip's dates, name, answers and the quiz answers that count (no `period`, no `nocopy` answers); each
+2. It holds: the trip's dates, name, answers and the trip-wide quiz answers that count, which are only `intl`, `flight`,
+   `drive`, `around`, `stay`, `pool`, `kind`, `event`, `vacation`, `sea`, `beachdays`, `beachsetup`, `beachact`,
+   `portdays`, `excursions`, `cabin`, `formal`, `embark`, `snow`, `skidays`, `outdoors`, `bugs`, `altitude`, `tz` and
+   `laundry` (never the sender's own: `work`, `workwear`, `occasion`, `heels`, `underlayers`, `period`, `fitness`,
+   `drinks`, `sleep`, `health`, `golf`, `skigear`, `photos`, `home`, `downtime`; `who` is derived; no `nocopy`); each
    person's snapshot (name, kind, age band, their About-them or kid answers, their answers and overlay, T3's answers
    without `period`); Shared's overlay; and the sender as one more person (a name asked when sending, "Your name on
    their phone", at most 30 characters; kind from their profile; their About-you answers without `me_nursing`; no

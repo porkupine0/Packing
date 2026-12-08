@@ -922,6 +922,7 @@ one-time file: there is no server and no sync.
 |---|---|---|---|---|
 | 1 | X1 fixes and fixtures | Sonnet, medium | J4 | merged at 35707e7 (snapshot baseline for later chats) |
 | 2 | T1 suggestions on every tab | Opus, high | J5 | not started |
+| 2 | K3 boy or girl on a kid's list | Sonnet, medium | J9 | not started |
 | 3 | T2 kids' suggestions on the kid's tab | Sonnet, medium | J6 | not started |
 | 3 | T3 her trip questions on her tab | Opus, medium | J7 | not started |
 | 4 | S1 send a family trip | Opus, high | J8 | not started |
@@ -999,8 +1000,12 @@ Each chat starts from the `claude/pack-v8` SHA its session prompt names (after t
    Shared, once (after it is added it hides on every tab). With no party, tagged entries show on You from the `who`
    answers, exactly as today.
 2. On a kid's tab, entries read that kid (`c.age`, their counted `kd_` answers in `c.q`) instead of the party summary;
-   `k-tn-period` shows on the teen's tab only. Untagged entries never show on a kid's tab.
-3. Tests (prefix `t2_`): each tagged entry on the right kid's tab and not on You; nothing untagged on a kid's tab; no
+   `k-tn-period` shows on the teen's tab only, hides behind K3's `k-tn-period-products` row and never shows for a
+   teen whose `kd_gender` is `boy`. Untagged entries never show on a kid's tab.
+3. A kid's swimwear for water time (sea, pool or water answers): one entry per kid, named by `kd_gender`: `kid-swimsuit`
+   "Swimsuit" (girl), `kid-swim-trunks` "Swim trunks" (boy), `kid-swimwear` "Swimsuit or swim trunks" (unanswered,
+   and for babies and toddlers next to the swim diapers). Count as the adult swimsuit entry's, capped at 3.
+4. Tests (prefix `t2_`): each tagged entry on the right kid's tab and not on You; the swimwear entry follows `kd_gender`; nothing untagged on a kid's tab; no
    party = today's lists; a family trip with nothing answered stays at most 25 on You and on each kid's tab.
 Runs the same night as T3: edit only `SUGGESTIONS`, the F helpers and F tests.
 
@@ -1025,7 +1030,7 @@ Runs the same night as T2: edit only A's `tabCtx`, the people screens (adult car
    `portdays`, `excursions`, `cabin`, `formal`, `embark`, `snow`, `skidays`, `outdoors`, `bugs`, `altitude`, `tz` and
    `laundry` (never the sender's own: `work`, `workwear`, `occasion`, `heels`, `underlayers`, `period`, `fitness`,
    `drinks`, `sleep`, `health`, `golf`, `skigear`, `photos`, `home`, `downtime`; `who` is derived; no `nocopy`); each
-   person's snapshot (name, kind, age band, their About-them or kid answers, their answers and overlay, T3's answers
+   person's snapshot (name, kind, age band, their About-them or kid answers (`kd_gender` included), their answers and overlay, T3's answers
    without `period`); Shared's overlay; and the sender as one more person (a name asked when sending, "Your name on
    their phone", at most 30 characters; kind from their profile; their About-you answers without `me_nursing`; no
    overlay). Never: the owner's `OWNER_ONLY` rows, meds kit, setup-code items, standing changes, notes, `period`,
@@ -1038,3 +1043,19 @@ Runs the same night as T2: edit only A's `tabCtx`, the people screens (adult car
 4. Tests (prefix `s1_`): send on one page, open on another with the other profile, every tab builds; a privacy test
    that the file holds none of the never-list (use a made-up setup-code item, every-trip item, note and meds item);
    malformed and oversized files are refused; the receiver's saved people are untouched.
+
+### J9. K3: boy or girl on a kid's list (night 2; Sonnet, medium; branch `claude/pack-kid-gender`)
+The owner asked on Dec 8 for an optional Boy / Girl on a child's or teen's list. The coordinator laid the seam: the
+`QUIZ` row `kd_gender` (`part: 'kid'`, `bands: ['child', 'teen']`, options `boy`, `girl`; unanswered = today's list),
+already drawn on the person form, saved in the kid's `me`, counted by `kidCounted` and copied to trip snapshots.
+1. `KID_RULES` rows only, read with `ruleIs(c, 'kd_gender', …)`, with these new ids (pinned): `k-ch-hair-ties` and
+   `k-tn-hair-ties` "Hair ties and clips" (a girl); `k-tn-bras` "Bras" (a teen girl; count like `HER_RULES`'s bra row,
+   at most 3; none for a child, since Child spans 4 to 12); `k-tn-period-products` "Period products, if needed" (a teen
+   girl; toiletry kit; there is still no period question); `k-tn-shaving` "Razor and shaving cream, if needed" (a teen
+   boy; toiletry kit). Nothing else unless K1's research (`git show 1ced576:docs/research-kids-list.md`) supports it;
+   if you search, say "search summaries only". Kit rows are `kit: 'toiletry'`, never `'meds'`.
+2. Unanswered: the kid's list is exactly today's; K2's golden lists stay untouched.
+3. Tests (prefix `k3_`, a sub-block at the end of the A tests): each answer's rows for a child and a teen; unanswered
+   equals today's; a boy never gets bras or period products and a girl never gets shaving; nothing on a baby, toddler
+   or adult; counts across 1, 4 and 14 nights stay 1 to 60.
+Runs the same night as T1: edit only `KID_RULES`, its helpers and the A tests' K3 sub-block.

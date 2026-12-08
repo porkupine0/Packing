@@ -1975,6 +1975,19 @@ test('k: the five shared rows leave each kid\'s tab and show once on Shared; the
   eq(r.packed, [{ 'k-sh-wipes': 2 }, {}]);
   eq(r.owner, 0, 'never on the owner\'s tab');
 });
+// ---- Amendment 8 seam (coordinator): boy or girl, a child's or teen's question (chat K3 adds the rows)
+test('kid gender: asked for a child or teen only, counted for them, never in a trip\'s quiz', async ({ page }) => {
+  const r = await page.evaluate(() => ({
+    form: Object.keys(AGE_BANDS).map(b => b + ':' + ps_kidQs(b).map(x => x.key).filter(k => k === 'kd_gender').length),
+    counted: Object.keys(AGE_BANDS).map(b => b + ':' + (kidCounted({ kd_gender: 'girl' }, b).kd_gender || '-')),
+    odd: kidCounted({ kd_gender: 'other' }, 'teen'),
+    quiz: (() => { __reset(); const t = __trip({ start: '2027-02-06', end: '2027-02-10' }); return q_visible(t).some(x => x.key === 'kd_gender'); })(),
+  }));
+  eq(r.form, ['baby:0', 'toddler:0', 'child:1', 'teen:1'], 'the form asks a child or teen');
+  eq(r.counted, ['baby:-', 'toddler:-', 'child:girl', 'teen:girl'], 'it counts only for those bands');
+  eq(r.odd, {}, 'only its own options count');
+  eq(r.quiz, false, 'never in a trip\'s quiz');
+});
 // ---- Amendment 7 seams (coordinator): Shared's "First aid" group (SPEC I3)
 test('shared first aid: its own "First aid" group on Shared, never the owner\'s meds kit; Add says where it goes', async ({ page }) => {
   const r = await page.evaluate(() => {

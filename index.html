@@ -4298,6 +4298,9 @@ const QUIZ = [
     options: { yes: 'Yes', no: 'No' }, show: () => false },
   { key: 'kd_carseat', part: 'kid', bands: ['baby', 'toddler', 'child'], text: 'Needs a car seat or booster?',
     kind: 'one', options: { yes: 'Yes', no: 'No', unsure: 'Not sure' }, show: () => false },
+  // Amendment 8 (coordinator seam for chat K3): a child's or teen's list by boy or girl; unanswered = today's list
+  { key: 'kd_gender', part: 'kid', bands: ['child', 'teen'], text: 'Boy or girl?', kind: 'one',
+    options: { boy: 'Boy', girl: 'Girl' }, show: () => false },
 ];
 // the calendar months (1-12) a trip's dates touch, in order; none without dates
 function tripMonths(trip) {

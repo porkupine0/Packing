@@ -235,3 +235,11 @@ on a trip has their own snapshot, overlay and packed counts, and the Shared tab 
   `c.party` (`f_band`, `f_kd`, an entry's `kid` list); `shared: true` Adds go to Shared (`f_tab`, `f_rec`).
 - Shared's meds kit is titled "First aid" (`SHARED_KITS`, `SHARED_FIRST_AID`). Another adult's own rows never hide
   the owner's suggestions; only a shared entry looks at every tab.
+
+## Amendment 8 (in progress)
+Round 8 is built over several nights from SPEC Amendment 8 (J1 roadmap, J2 pins, J3 common rules).
+- X1: her first trip's defaults live in `firstAnswers(nights, her)` (only a new draft passes `her`; the `__trip` test
+  helper keeps the plain answers). `f_diapers(c)` is the one diaper rule. `sarong` is hers only. `personAnswers` gives
+  other tabs no dress nights on a Business trip. `tests/snap.js` sets `leaveDayWorkout: true` on its trips.
+- Fixtures `save-r6.json` and `save-r7.json` (made-up names) are round 6 and round 7 saves; the `x_` tests load them.
+- Owner-list snapshots compare against the baseline in J1 (after X1: its merge, where `sarong` left his list).

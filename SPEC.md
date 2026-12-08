@@ -920,7 +920,7 @@ one-time file: there is no server and no sync.
 ### J1. Roadmap (the coordinator updates Status; a nightly run at 5 AM Central reads it)
 | Night | Chat | Model, effort | Section | Status |
 |---|---|---|---|---|
-| 1 | X1 fixes and fixtures | Sonnet, medium | J4 | running (session_01PZsg8pGWCafbaaP8eAWZm7) |
+| 1 | X1 fixes and fixtures | Sonnet, medium | J4 | merged at 35707e7 (snapshot baseline for later chats) |
 | 2 | T1 suggestions on every tab | Opus, high | J5 | not started |
 | 3 | T2 kids' suggestions on the kid's tab | Sonnet, medium | J6 | not started |
 | 3 | T3 her trip questions on her tab | Opus, medium | J7 | not started |

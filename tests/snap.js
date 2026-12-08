@@ -45,7 +45,7 @@ if (process.argv[2] === 'compare') {
     for (const wo of [0, 3]) {
       __reset(); __today('2026-12-01'); if (prof === 'her') state.profile = 'her';
       const t = __trip({ start: dates[0], end: dates[1], tripType, transport, weather, bags, dressNights: dress,
-        workoutsThere: wo, workDays: tripType === 'leisure' ? 0 : 3 },
+        workoutsThere: wo, leaveDayWorkout: true, workDays: tripType === 'leisure' ? 0 : 3 },
         { name: 'S', quiz: JSON.parse(JSON.stringify(quizSets[qk])), forecast: fc ? fcHot(dates[0]) : null });
       const list = buildList(t), c = f_ctx(t, list);
       const key = [dates[0], tripType, transport, weather.join('+'), bags.join('+'), qk, fc ? 'fc' : '-', dress.join(''), wo].join('|');

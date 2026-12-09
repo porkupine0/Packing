@@ -1199,7 +1199,9 @@ function migrateTabRec(x) {
 function migrateParty(x, tripAnswers) {
   const out = arr(x).filter(isObj).map(m => {
     const p = migratePerson(m);
-    return Object.assign(p, { answers: migratePartyAnswers(m.answers, p.kind, tripAnswers) }, migrateTabRec(m));
+    // Amendment 8 (T1): the suggestion keys skipped on this person's tab
+    return Object.assign(p, { answers: migratePartyAnswers(m.answers, p.kind, tripAnswers) }, migrateTabRec(m),
+      { suggestSkipped: strs(m.suggestSkipped) });
   });
   return out.filter((p, i) => out.findIndex(o => o.id === p.id) === i);
 }
@@ -1267,7 +1269,8 @@ function cleanPartyMember(m) {
   return Object.assign(cleanPerson(m), {
     answers: Object.assign(compact({ workDays: a.workDays, workoutsThere: a.workoutsThere,
       leaveDayWorkout: a.leaveDayWorkout }) || {}, { dressNights: a.dressNights }),
-  }, compact({ overlay: cleanOverlay(m.overlay), packed: compact(m.packed), repacked: compact(m.repacked) }) || {});
+  }, compact({ overlay: cleanOverlay(m.overlay), packed: compact(m.packed), repacked: compact(m.repacked),
+    suggestSkipped: m.suggestSkipped }) || {});
 }
 function cleanStanding(st) {
   return compact({ add: st.add.map(cleanExtra), remove: st.remove, delta: st.delta, never: st.never,
@@ -2002,7 +2005,8 @@ function removedHtml(trip, removed) {
       '<button data-act="putBack" data-id="' + esc(it.id) + '">put back</button></li>').join('') + '</ul>' : '') +
     '</section>';
 }
-// Amendment 7: another tab shows its own list and packed count. The owner's notes, quiz and suggestions stay on You.
+// Amendment 7: another tab shows its own list and packed count. The owner's notes and quiz stay on You; Suggested shows
+// on You and on each person's tab (Amendment 8, T1), never on Shared.
 SCREENS.trip = function () {
   const trip = curTrip(), tab = curTab(trip), me = tab === 'me', list = buildList(trip, tab);
   const p = tripProgress(trip, list, tab);
@@ -2014,7 +2018,7 @@ SCREENS.trip = function () {
     progressBar(p) + '<div class="bar-label"><b>' + p.done + '</b> of <b>' + p.total + '</b> packed</div></section>' +
     partyCardHtml(trip, tab) +
     weatherCardHtml(trip) + (me ? quizCardHtml(trip) + tripActionsC(trip) : '') + tripActionsB(trip) +
-    list.groups.map(g => groupHtml(trip, g, tab)).join('') + (me ? suggestedHtml(trip, list) : '') +
+    list.groups.map(g => groupHtml(trip, g, tab)).join('') + (tab !== 'shared' ? suggestedHtml(trip, list, tab) : '') +
     removedHtml(trip, list.removed) + partyLeaveHtml(trip, tab) + '</main>';
 };
 // the summary line under the dates: the trip's answers on You; whose list it is on another tab
@@ -3169,8 +3173,9 @@ ACTIONS.dOfferNo = el => {
 // F (Suggestions, Amendment 2 B5; catalog grown by F2, Amendment 4 E4): the SUGGESTIONS catalog and the checklist's
 // collapsed "Suggested for this trip (N)" section, grouped by category when open. Data it uses (defined in A's migrate):
 // trip.suggestSkipped (keys skipped on this trip) and state.standing.never (keys never to suggest again). An added
-// suggestion is an Extra with id 'r-' + key. A renders suggestedHtml(trip, list) on the checklist, above Removed.
-function suggestedHtml(trip, list) { return f_html(trip, list); }
+// suggestion is an Extra with id 'r-' + key. A renders suggestedHtml(trip, list, tab) on the checklist, above Removed,
+// on You and on each person's tab (Amendment 8, T1; never on Shared).
+function suggestedHtml(trip, list, tab) { return f_html(trip, list, tab); }
 // Catalog (B5, Amendment 4). { key, name, cat, kit? | order, when(c), why, quiz?, count?, hideIf? }. hideIf (Amendment 6)
 // lists base-list ids (RULES, HER_RULES) or 'r-' + key: the entry hides while one of them is live. count(c), when there, is
 // how many to pack on this trip (Amendment 5); "Every trip" saves 1. cat is a CATS key; quiz lists the
@@ -3178,6 +3183,8 @@ function suggestedHtml(trip, list) { return f_html(trip, list); }
 // { a: answers, nights, list, items, meds, q: quiz answers that count (plus About-you me_ answers on her profile), her
 // (Amendment 6: the women's list), type, work, leisure, abroad, place, fc: dFacts(trip)
 // or null, elev: the forecast's elevation in meters or null }. Unanswered quiz questions are unknown: qIs is false for them, so a quiz-gated entry needs a matching answer.
+// On a person's tab (Amendment 8, T1) c = f_ctx(trip, list, tab) is theirs: tabCtx's a, q (no `who`), her, kid and age,
+// their work, an empty party and an empty meds.
 // Keep it short when nothing is known: an entry with no quiz, weather or place gate shows on every trip.
 // Keys are stable forever (r- ids and "never" keys are saved on the phone). Generic over-the-counter products only:
 // never a prescription drug, a dose or a schedule.
@@ -3991,8 +3998,12 @@ function f_extra(s, n) {
   return { id: 'r-' + s.key, name: s.name, bag: kit ? KIT_ORDER[kit][0] : s.order[0], count: n || 1, last: false,
     consumable: false, kit, schedule: null, spare: 0 };
 }
-// the context every `when` gets (Amendment 4 E2)
-function f_ctx(trip, list) {
+// Amendment 8 (T1): the person whose tab it is, or null for the owner (no tab, 'me', 'shared' or someone not on the trip)
+const f_person = (trip, tab) => tab && tab !== 'me' && tab !== 'shared' ? partyMember(trip, tab) : null;
+// the context every `when` gets (Amendment 4 E2). With a person's tab (Amendment 8, T1), that person's: see f_personCtx.
+function f_ctx(trip, list, tab) {
+  const p = f_person(trip, tab);
+  if (p) return f_personCtx(trip, list, p);
   const items = listItems(list), who = whoOf(trip);
   // only answers that count (Q section); Amendment 6: plus the About-you answers (me_ keys) on her profile
   const q = Object.assign({}, who.me, q_answers(trip)), type = trip.answers.tripType || 'work';
@@ -4006,6 +4017,22 @@ function f_ctx(trip, list) {
     elev: fc && typeof fc.elev === 'number' ? fc.elev : null,
     abroad: q.intl === 'yes' || !!(trip.place && trip.place.country && trip.place.country !== HOME_COUNTRY) };
 }
+// Amendment 8 (T1, SPEC J5): a person's context. a, q, her, kid and age come from tabCtx only, the one place that
+// strips the owner's her-trip answers (period included). Nothing of the owner's own: no meds kit (meds is empty: his
+// setup-code items never reach this list), no standing items, no notes. `who` and the party describe the trip from the
+// owner's side, so a person's tab reads neither: the family entries (kids' gear, a headphone splitter) stay on You, whose
+// checks don't look at another adult's rows, and so are never packed twice. T2 points kid entries at the kid's tab.
+function f_personCtx(trip, list, p) {
+  const { c: tc } = tabCtx(trip, p.id), items = listItems(list), q = Object.assign({}, tc.q);
+  delete q.who;
+  const type = trip.answers.tripType || 'work', fc = trip.forecast;
+  return { a: tc.a, nights: tc.nights, list, items, meds: [], q, type, her: tc.her, kid: !!tc.kid, age: tc.age || null,
+    party: [],
+    // their own work: Business or Both and work days of their own; on a Business trip without any, they are on leisure
+    work: tc.work, leisure: type !== 'work' || !tc.work, place: trip.place || null, fc: dFacts(trip),
+    elev: fc && typeof fc.elev === 'number' ? fc.elev : null,
+    abroad: q.intl === 'yes' || !!(trip.place && trip.place.country && trip.place.country !== HOME_COUNTRY) };
+}
 const f_name = s => String(s || '').trim().toLowerCase();
 // the suggestions that apply to this trip and aren't hidden: on the trip (its r- id, live or removed), a live item with
 // the same name, a live item whose id is in the entry's hideIf (Amendment 6), skipped, or never
@@ -4014,7 +4041,10 @@ const f_name = s => String(s || '').trim().toLowerCase();
 function f_tabLists(trip) {
   return partyOf(trip).length ? tripTabs(trip).filter(t => t !== 'me').map(t => ({ tab: t, list: buildList(trip, t) })) : [];
 }
-function f_list(trip, list) {
+function f_list(trip, list, tab) {
+  if (tab === 'shared') return [];
+  const p = f_person(trip, tab);
+  if (p) return f_personList(trip, list, p);
   const c = f_ctx(trip, list), others = f_tabLists(trip), otherItems = others.reduce((a, o) => a.concat(listItems(o.list)), []);
   const onTrip = c.items.concat(list.removed, otherItems, others.reduce((a, o) => a.concat(o.list.removed), [])).map(i => i.id);
   const sharedList = others.find(o => o.tab === 'shared'), live = c.items.concat(otherItems).map(i => i.id);
@@ -4027,6 +4057,31 @@ function f_list(trip, list) {
     !(s.hideIf || []).some(id => (s.shared ? live : mine).includes(id)) &&
     !trip.suggestSkipped.includes(s.key) && !f_never().includes(s.key) && s.when(c));
 }
+// Amendment 8 (T1, SPEC J5): a person's tab. A Women's adult gets her catalog (c.her), a Men's adult the generic one;
+// never an entry for the owner's meds kit (a shared first-aid entry is fine: it goes on Shared's "First aid") or one
+// that stands in for an OWNER_ONLY row. A kid's tab shows only the entries tagged for their band (`bands`, T2's tags).
+// hideIf, the r- id and the same name read this tab and Shared (a shared entry: every tab). Skip is the snapshot's own
+// list; the owner's "Don't suggest again" is his alone and doesn't reach this tab.
+function f_personOk(s, c) {
+  if (c.kid) return arr(s.bands).includes(c.age);
+  return !(s.kit === 'meds' && !s.shared) && !arr(s.hideIf).some(id => OWNER_ONLY.includes(id));
+}
+function f_personList(trip, list, p) {
+  const c = f_ctx(trip, list, p.id), skipped = p.suggestSkipped || [];
+  const others = tripTabs(trip).filter(t => t !== p.id).map(t => ({ tab: t, list: buildList(trip, t) }));
+  const scope = lists => {
+    const live = lists.reduce((a, l) => a.concat(listItems(l)), []);
+    return { ids: live.concat(...lists.map(l => l.removed)).map(i => i.id), live: live.map(i => i.id),
+      names: live.map(i => f_name(i.name)) };
+  };
+  const near = scope([list].concat(others.filter(o => o.tab === 'shared').map(o => o.list)));
+  const every = scope([list].concat(others.map(o => o.list)));
+  return SUGGESTIONS.filter(s => {
+    const x = s.shared ? every : near;
+    return f_personOk(s, c) && !x.ids.includes('r-' + s.key) && !x.names.includes(f_name(s.name)) &&
+      !arr(s.hideIf).some(id => x.live.includes(id)) && !skipped.includes(s.key) && s.when(c);
+  });
+}
 const f_cat = s => has(CATS, s.cat) ? s.cat : 'forgot';
 // where Add puts it, shown before the why: with a party a shared entry goes on Shared (its meds kit is "First aid")
 function f_where(s) {
@@ -4034,8 +4089,9 @@ function f_where(s) {
   if (t && f_tab(t, s) === 'shared') return 'Shared' + (s.kit ? ' · ' + SHARED_KITS[s.kit] : '');
   return s.kit ? KITS[s.kit] : '';
 }
-function f_row(s, n) {
-  const choosing = f_ui.choosing === s.key;
+// own: the owner's tab (Just this trip / Every trip and Don't suggest again); a person's tab Adds in one tap and Skips
+function f_row(s, n, own) {
+  const choosing = own && f_ui.choosing === s.key;
   return '<li class="f-row" data-sug="' + s.key + '"><div class="f-top"><span class="name">' +
     (n > 1 ? '<span class="n">' + n + '</span> ' : '') + esc(s.name) +
     '<span class="why">' + esc(f_where(s) ? f_where(s) + ' · ' + s.why : s.why) + '</span></span>' +
@@ -4044,12 +4100,12 @@ function f_row(s, n) {
       '" data-arg="trip">Just this trip</button><button class="btn" data-act="fAddSave" data-id="' + s.key +
       '" data-arg="every">Every trip</button></div>' : '') +
     '<div class="f-more"><button data-act="fSkip" data-id="' + s.key + '">Skip</button>' +
-    '<button data-act="fNever" data-id="' + s.key + '">Don\'t suggest again</button></div></li>';
+    (own ? '<button data-act="fNever" data-id="' + s.key + '">Don\'t suggest again</button>' : '') + '</div></li>';
 }
-function f_html(trip, list) {
-  const sugs = f_list(trip, list);
+function f_html(trip, list, tab) {
+  const sugs = f_list(trip, list, tab);
   if (!sugs.length) return '';
-  const c = f_ctx(trip, list), row = s => f_row(s, f_count(s, c));
+  const own = !f_person(trip, tab), c = f_ctx(trip, list, tab), row = s => f_row(s, f_count(s, c), own);
   const groups = f_ui.open ? Object.keys(CATS).map(k => {
     const g = sugs.filter(s => f_cat(s) === k);
     return g.length ? '<div class="f-group" data-cat="' + k + '"><h3 class="f-cat">' + esc(CATS[k]) +
@@ -4062,17 +4118,25 @@ ACTIONS.fToggle = () => { f_ui.open = !f_ui.open; f_ui.choosing = null; render()
 ACTIONS.fAdd = el => {
   // Amendment 7: with a party a shared entry goes on Shared for this trip only, in one tap. No "Every trip": its standing
   // copy would land on the owner's tab on the next trip (a first-aid item in his meds kit).
+  // Amendment 8 (T1): on a person's tab Add is one tap too, for this trip only (no per-person every-trip items)
   const s = SUGGESTIONS.find(x => x.key === el.dataset.id), t = curTrip();
-  if (s && t && f_tab(t, s) === 'shared') { ACTIONS.fAddSave({ dataset: { id: s.key, arg: 'trip' } }); return; }
+  if (s && t && (f_tab(t, s) === 'shared' || f_person(t, curTab(t)))) {
+    ACTIONS.fAddSave({ dataset: { id: s.key, arg: 'trip' } });
+    return;
+  }
   f_ui.choosing = f_ui.choosing === el.dataset.id ? null : el.dataset.id; render();
 };
 // the same Extra goes where "+ Add item" puts it: this trip's extras, or both standing copies
 ACTIONS.fAddSave = el => {
   const s = SUGGESTIONS.find(x => x.key === el.dataset.id), trip = curTrip();
   if (!s) return;
+  // Amendment 8 (T1): the open tab's person, if any: their context counts it, and the row lands on their tab
+  const p = f_person(trip, curTab(trip)), from = p ? p.id : undefined;
   // every trip saves one; this trip packs the count the row showed (as a count tweak on an every-trip item)
-  const every = el.dataset.arg === 'every', n = f_count(s, f_ctx(trip, buildList(trip))), x = f_extra(s, every ? 1 : n);
-  const tab = f_tab(trip, s), rec = f_rec(trip, tab);   // Amendment 7: the owner's tab, or Shared for a shared entry with a party
+  const every = !p && el.dataset.arg === 'every', n = f_count(s, f_ctx(trip, buildList(trip, from), from));
+  const x = f_extra(s, every ? 1 : n);
+  // Amendment 7: the owner's tab, or Shared for a shared entry with a party; Amendment 8: else the person's own tab
+  const tab = f_tab(trip, s) === 'shared' ? 'shared' : from || 'me', rec = f_rec(trip, tab);
   if (tab === 'shared') {
     // the row lands on Shared at this trip's count, for this trip only (fAdd offers no Every trip for it): a standing
     // copy would be the owner's, on his tab, on every later trip
@@ -4088,12 +4152,16 @@ ACTIONS.fAddSave = el => {
   update();
 };
 ACTIONS.fSkip = el => {
-  const t = curTrip();
-  if (!t.suggestSkipped.includes(el.dataset.id)) t.suggestSkipped.push(el.dataset.id);
+  // Amendment 8 (T1): on a person's tab, their snapshot's own skipped list
+  const t = curTrip(), p = f_person(t, curTab(t)), rec = p || t;
+  if (!rec.suggestSkipped) rec.suggestSkipped = [];
+  if (!rec.suggestSkipped.includes(el.dataset.id)) rec.suggestSkipped.push(el.dataset.id);
   f_ui.choosing = null;
   update();
 };
 ACTIONS.fNever = el => {
+  const t = curTrip();
+  if (t && f_person(t, curTab(t))) return;   // the owner's alone: not offered on another tab
   const n = f_never();
   if (!n.includes(el.dataset.id)) state.standing.never = n.concat(el.dataset.id);
   f_ui.choosing = null;

@@ -921,8 +921,8 @@ one-time file: there is no server and no sync.
 | Night | Chat | Model, effort | Section | Status |
 |---|---|---|---|---|
 | 1 | X1 fixes and fixtures | Sonnet, medium | J4 | merged at 35707e7 (snapshot baseline for later chats) |
-| 2 | T1 suggestions on every tab | Opus, high | J5 | not started |
-| 2 | K3 boy or girl on a kid's list | Sonnet, medium | J9 | not started |
+| 2 | T1 suggestions on every tab | Opus, high | J5 | running (session_01PZsg8p2HgqjZY93b2wbqwx) |
+| 2 | K3 boy or girl on a kid's list | Sonnet, medium | J9 | running (session_01PZsg8oXzqKbjoWAj1AHvJe) |
 | 3 | T2 kids' suggestions on the kid's tab | Sonnet, medium | J6 | not started |
 | 3 | T3 her trip questions on her tab | Opus, medium | J7 | not started |
 | 4 | S1 send a family trip | Opus, high | J8 | not started |

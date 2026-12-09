@@ -1000,6 +1000,11 @@ Each chat starts from the `claude/pack-v8` SHA its session prompt names (after t
    Shared, once (after it is added it hides on every tab). With no party, tagged entries show on You from the `who`
    answers, exactly as today.
 2. On a kid's tab, entries read that kid (`c.age`, their counted `kd_` answers in `c.q`) instead of the party summary;
+   a kid's context keeps `c.party` (shared entries count from the whole party: `kid-car-seat` counts kids not saying
+   no, `kid-consent` counts adults), and `f_band`, `f_little`, `f_child`, `f_anyKid`, `f_kd` and `f_diapers` answer
+   from `c.age` and `c.q` when `c.kid`. Tag only entries whose `when` needs a kid: `night-light`, `white-noise` and
+   `insurance-card` fire on other signals too, so they stay untagged on You. Gate nothing on the owner's own quiz keys
+   (J7.3's list), which T3 strips from people's tabs the same night.
    `k-tn-period` shows on the teen's tab only, hides behind K3's `k-tn-period-products` row and never shows for a
    teen whose `kd_gender` is `boy`. Untagged entries never show on a kid's tab.
 3. A kid's swimwear for water time (sea, pool or water answers): one entry per kid, named by `kd_gender`: `kid-swimsuit`
@@ -1020,6 +1025,10 @@ Runs the same night as T3: edit only `SUGGESTIONS`, the F helpers and F tests.
    the J8 "sender's own" list (`work`, `workwear`, `occasion`, `heels`, `underlayers`, `period`, `fitness`, `drinks`,
    `sleep`, `health`, `golf`, `skigear`, `photos`, `home`, `downtime`); a Women's adult's own T3 answers take the
    her-trip keys' place. Test: the owner answering `sleep`, `health` or `drinks` changes nothing on another tab.
+   P1's owner-only test (it flags `period-products` or `heat-patch` on any other tab) narrows to "the owner's answer
+   never reaches another tab": her own `period` answer may add them to her tab. `heat-patch` is `kit: 'meds'` and
+   `buildList` drops meds-kit rule rows for people: on her tab it shows with no kit (a plain row in her bag); T3
+   doesn't loosen that filter for anything else.
 4. Tests (prefix `t3_`): each answer changes her rows as it does on her own profile; nothing reaches the owner or
    another tab; reload keeps them; Copy trip carries them as other answers do (nocopy rules apply); with none of her
    questions answered, every tab's list is exactly what it was before T3.

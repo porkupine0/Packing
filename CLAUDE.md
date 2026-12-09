@@ -243,3 +243,7 @@ Round 8 is built over several nights from SPEC Amendment 8 (J1 roadmap, J2 pins,
   other tabs no dress nights on a Business trip. `tests/snap.js` sets `leaveDayWorkout: true` on its trips.
 - Fixtures `save-r6.json` and `save-r7.json` (made-up names) are round 6 and round 7 saves; the `x_` tests load them.
 - Owner-list snapshots compare against the baseline in J1 (after X1: its merge, where `sarong` left his list).
+- K3: five `KID_RULES` rows read `kd_gender` (`k3Girl`); unanswered keeps today's list.
+- T1: `f_ctx`/`f_list`/`suggestedHtml(trip, list, tab)`; no tab or 'me' is the old path. A person's context comes from
+  `tabCtx` (`f_personCtx`); `f_personOk` gates entries (kid tab: `bands` must include `c.age`). Snapshots carry an
+  optional `suggestSkipped`. Off the You tab: Add is one tap, this trip only; no Every trip, no "Don't suggest again".

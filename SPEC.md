@@ -921,7 +921,7 @@ one-time file: there is no server and no sync.
 | Night | Chat | Model, effort | Section | Status |
 |---|---|---|---|---|
 | 1 | X1 fixes and fixtures | Sonnet, medium | J4 | merged at 35707e7 (snapshot baseline for later chats) |
-| 2 | T1 suggestions on every tab | Opus, high | J5 | running (session_01PZsg8p2HgqjZY93b2wbqwx) |
+| 2 | T1 suggestions on every tab | Opus, high | J5 | merged at a39e72e |
 | 2 | K3 boy or girl on a kid's list | Sonnet, medium | J9 | merged at 124069c |
 | 3 | T2 kids' suggestions on the kid's tab | Sonnet, medium | J6 | not started |
 | 3 | T3 her trip questions on her tab | Opus, medium | J7 | not started |
@@ -1016,6 +1016,10 @@ Runs the same night as T3: edit only `SUGGESTIONS`, the F helpers and F tests.
    (`q_stepHtml`) on her snapshot; Back returns to her tab.
 3. `tabCtx` lets her own answers into her `c.q` (it strips `HER_TRIP_KEYS` today); the owner's answers never reach her.
    Her answers reach her rows and her suggestions through `tabCtx` alone (T3 doesn't edit F).
+   Also in `tabCtx` (coordinator, from T1's report): a person's `c.q` no longer carries the owner's own quiz answers,
+   the J8 "sender's own" list (`work`, `workwear`, `occasion`, `heels`, `underlayers`, `period`, `fitness`, `drinks`,
+   `sleep`, `health`, `golf`, `skigear`, `photos`, `home`, `downtime`); a Women's adult's own T3 answers take the
+   her-trip keys' place. Test: the owner answering `sleep`, `health` or `drinks` changes nothing on another tab.
 4. Tests (prefix `t3_`): each answer changes her rows as it does on her own profile; nothing reaches the owner or
    another tab; reload keeps them; Copy trip carries them as other answers do (nocopy rules apply); with none of her
    questions answered, every tab's list is exactly what it was before T3.

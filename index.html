@@ -732,6 +732,7 @@ const kidDressy = c => ((c.a.tripType || 'work') !== 'work' && anyNight(c.a, ['b
   ruleAny(c, 'event', 'wedding', 'party') || cruiseFormals(c) > 0;
 // a toddler in diapers: unless the answer is no (unanswered is the research's default, diapers)
 const kidDiapers = c => kidAge(c, 'baby') || (kidAge(c, 'toddler') && !ruleIs(c, 'kd_diapers', 'no'));
+const k3Girl = c => ruleIs(c, 'kd_gender', 'girl');
 const KID_RULES = [
   // baby (under 1): diapers and feeding always
   { id: 'k-bb-onesies', name: 'Onesies or bodysuits', order: CLOTHES, multi: true,
@@ -835,6 +836,16 @@ const KID_RULES = [
   { id: 'k-sh-laundry', name: 'Spare plastic bags for wet or dirty clothes', order: CLOTHES,
     count: c => yes(kidAge(c, 'baby', 'toddler', 'child', 'teen')) },
   { id: 'k-sh-diaper-bag', name: 'Diaper bag or day bag', order: TECH, count: c => yes(kidDiapers(c)) },
+  // Amendment 8 (J9, K3): the optional Boy / Girl answer (kd_gender, child and teen). Unanswered adds nothing.
+  { id: 'k-ch-hair-ties', name: 'Hair ties and clips', order: CLOTHES, count: c => kidIf(c, 'child', k3Girl(c)) },
+  { id: 'k-tn-hair-ties', name: 'Hair ties and clips', order: CLOTHES, count: c => kidIf(c, 'teen', k3Girl(c)) },
+  // bras: like HER_RULES's row, at most 3 (a teen only: Child spans 4 to 12)
+  { id: 'k-tn-bras', name: 'Bras', order: CLOTHES, multi: true,
+    count: c => k3Girl(c) ? kidN(c, 'teen', Math.min(3, Math.max(1, Math.ceil(c.nights / 2)))) : 0 },
+  { id: 'k-tn-period-products', name: 'Period products, if needed', order: CLOTHES, kit: 'toiletry',
+    count: c => kidIf(c, 'teen', k3Girl(c)) },
+  { id: 'k-tn-shaving', name: 'Razor and shaving cream, if needed', order: CLOTHES, kit: 'toiletry',
+    count: c => kidIf(c, 'teen', ruleIs(c, 'kd_gender', 'boy')) },
 ];
 // Amendment 7 (I3): base-list rows a family packs once. With a party they leave every personal tab and show once on
 // the Shared tab, counted as the largest rule count among the tabs. Chat K2 added the kids' shared rows.

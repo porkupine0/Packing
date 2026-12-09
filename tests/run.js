@@ -1833,8 +1833,8 @@ test('k: the pinned ids, nothing of the owner\'s, no meds kit; shared rows are i
   const r = await page.evaluate(() => ({ ids: KID_RULES.map(x => x.id), owner: KID_RULES.filter(x => OWNER_ONLY.includes(x.id)).length,
     meds: KID_RULES.filter(x => x.kit === 'meds').length, kits: uniq(KID_RULES.map(x => x.kit || null)),
     shared: SHARED_IDS.slice(), work: KID_RULES.filter(x => /workDays|workoutsThere|c\.work/.test(String(x.count))).map(x => x.id) }));
-  const pinned = k_BANDS.reduce((all, b) => all.concat(k_IDS[b].map(id => k_PREFIX[b] + id)), []).concat(k_SHARED);
-  eq(r.ids, pinned, 'exactly the SPEC I6 ids, in order');
+  const pinned = k_BANDS.reduce((all, b) => all.concat(k_IDS[b].map(id => k_PREFIX[b] + id)), []).concat(k_SHARED, ['k-ch-hair-ties', 'k-tn-hair-ties', 'k-tn-bras', 'k-tn-period-products', 'k-tn-shaving']);
+  eq(r.ids, pinned, 'exactly the SPEC I6 ids and J9\'s five, in order');
   eq([r.owner, r.meds, r.kits], [0, 0, [null, 'toiletry']], 'no owner-only id, no meds kit');
   eq(r.shared, ['toothpaste', 'snacks'].concat(k_SHARED));
   eq(r.work, [], 'kids never get work or workouts');
@@ -2065,6 +2065,59 @@ test('family suggestions: another adult\'s own rows never hide the owner\'s; kid
   eq(r.dropped, [], 'nothing personal drops for the owner');
   assert(r.sharedHidden, 'a shared entry hides behind a row on another adult\'s tab');
   assert(r.solo.includes('band-aids') && !r.baby.includes('band-aids'), 'the kids\' first-aid pouch on Shared hides band-aids');
+});
+// ---- Amendment 8 (chat K3): kd_gender on a child's or teen's list. Made-up names only.
+const k3_ROWS = { girl: { child: ['k-ch-hair-ties'], teen: ['k-tn-hair-ties', 'k-tn-bras', 'k-tn-period-products'] },
+  boy: { child: [], teen: ['k-tn-shaving'] } };
+const k3_ALL = ['k-ch-hair-ties', 'k-tn-hair-ties', 'k-tn-bras', 'k-tn-period-products', 'k-tn-shaving'];
+test('k3: each answer\'s rows for a child and a teen; unanswered equals today\'s', async ({ page }) => {
+  const r = await page.evaluate(([setup, all]) => {
+    const run = (age, me, nights) => {
+      const { ids, groups, rows } = eval(setup)(nights ? { start: '2027-03-02', end: '2027-03-0' + (2 + nights) } : {}, [{ age, me }]);
+      return { rows: rows(ids[0]).map(i => [i.id, i.count, i.kit || null]), groups: groups(ids[0]) };
+    };
+    const out = {};
+    for (const age of ['child', 'teen']) for (const g of ['none', 'boy', 'girl']) {
+      const x = run(age, g === 'none' ? {} : { kd_gender: g });
+      out[age + g] = x.rows.filter(i => all.includes(i[0]));
+      out[age + g + 'rest'] = JSON.stringify(x.rows.filter(i => !all.includes(i[0])));
+    }
+    return out;
+  }, [k_KIDTRIP, k3_ALL]);
+  for (const age of ['child', 'teen']) {
+    eq(r[age + 'none'], [], age + ' unanswered: none of the K3 rows');
+    eq(r[age + 'boyrest'], r[age + 'nonerest'], age + ' boy: the rest of the list is today\'s');
+    eq(r[age + 'girlrest'], r[age + 'nonerest'], age + ' girl: the rest of the list is today\'s');
+    eq(r[age + 'boy'].map(i => i[0]), k3_ROWS.boy[age], age + ' boy rows');
+    eq(r[age + 'girl'].map(i => i[0]).sort(), k3_ROWS.girl[age].slice().sort(), age + ' girl rows');
+  }
+  eq(r.teengirl.find(i => i[0] === 'k-tn-period-products')[2], 'toiletry', 'period products are in the toiletry kit');
+  eq(r.teenboy[0][2], 'toiletry', 'shaving is in the toiletry kit');
+});
+test('k3: a boy never gets bras or period products, a girl never gets shaving; nothing on a baby, toddler or adult', async ({ page }) => {
+  const r = await page.evaluate(([setup, all]) => {
+    const ids = (age, me) => { const { ids: p, rows } = eval(setup)({}, [{ age, me }]); return rows(p[0]).map(i => i.id).filter(i => all.includes(i)); };
+    const adult = (() => { const { t, rows } = eval(setup)({}, []); return rows().map(i => i.id).filter(i => all.includes(i)); })();
+    return { boy: ids('teen', { kd_gender: 'boy' }), girl: ids('teen', { kd_gender: 'girl' }),
+      baby: ids('baby', { kd_gender: 'girl' }), toddler: ids('toddler', { kd_gender: 'boy' }), adult };
+  }, [k_KIDTRIP, k3_ALL]);
+  assert(!r.boy.includes('k-tn-bras') && !r.boy.includes('k-tn-period-products'), 'boy: no bras or period products');
+  assert(!r.girl.includes('k-tn-shaving'), 'girl: no shaving');
+  eq([r.baby, r.toddler, r.adult], [[], [], []], 'nothing on a baby, toddler or adult');
+});
+test('k3: counts across 1, 4 and 14 nights stay 1 to 60; bras at most 3', async ({ page }) => {
+  const r = await page.evaluate(([setup, all]) => {
+    const out = [];
+    for (const n of [1, 4, 14]) for (const [age, g] of [['child', 'girl'], ['teen', 'girl'], ['teen', 'boy']]) {
+      const end = new Date(2027, 2, 2 + n); const e = end.getFullYear() + '-' + String(end.getMonth() + 1).padStart(2, '0') + '-' + String(end.getDate()).padStart(2, '0');
+      const { ids, rows } = eval(setup)({ end: e }, [{ age, me: { kd_gender: g } }]);
+      rows(ids[0]).filter(i => all.includes(i.id)).forEach(i => out.push([n, i.id, i.count]));
+    }
+    return out;
+  }, [k_KIDTRIP, k3_ALL]);
+  assert(r.length > 0 && r.every(x => x[2] >= 1 && x[2] <= 60), 'every count is 1 to 60');
+  assert(r.filter(x => x[1] === 'k-tn-bras').every(x => x[2] <= 3), 'bras at most 3');
+  eq(r.filter(x => x[1] === 'k-tn-bras').map(x => x[2]), [1, 2, 3], 'bras 1, 2, 3 by nights');
 });
 //
 //

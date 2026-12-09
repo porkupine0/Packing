@@ -4088,6 +4088,200 @@ test('cq: calibration is unchanged and a family trip with nothing answered stays
   }
 });
 // ==== end family catalog tests ====
+// ==== Amendment 8 test block: suggestions on every tab (chat T1). Its tests go between these two lines. ====
+// prefix t1_. Made-up people only ("Person 1", ...). A trip is made through __trip; people join through partyJoin.
+const t1_TRIP = { start: '2027-03-02', end: '2027-03-07', tripType: 'both', workDays: 2, transport: 'fly',
+  dressNights: ['business', 'cocktail'], weather: [], workoutsThere: 1, bags: ['carryon', 'backpack'] };
+// in-page: a trip with these people on it (kinds: [{ kind, age?, me? }]); returns the trip
+const t1_MAKE = `(function (ans, kinds, quiz) {
+  __reset(); __today('2027-01-20');
+  const t = __trip(ans, { quiz: quiz || {} });
+  kinds.forEach((k, i) => partyJoin(t, personAdd(Object.assign({ name: 'Person ' + (i + 1) }, k)).id));
+  save();
+  return t;
+})`;
+// in-page: { tab: [key=count, ...] } for every tab of a trip
+const t1_ALL = `(function (t) {
+  const out = {};
+  tripTabs(t).forEach(tab => {
+    const l = buildList(t, tab), c = f_ctx(t, l, tab);
+    out[tab] = f_list(t, l, tab).map(s => s.key + '=' + f_count(s, c));
+  });
+  return out;
+})`;
+const t1_HIM = { kind: 'him' }, t1_HER = { kind: 'her' }, t1_CHILD = { kind: 'kid', age: 'child' };
+// the her trip questions, all answered (SPEC J5 5): they are the owner's and never reach another tab
+const t1_HER_Q = { workwear: 'suit', occasion: ['cocktail', 'gown'], heels: 'heels', underlayers: ['strapless', 'slip'],
+  period: 'likely' };
+
+test('t1_: the You tab reads the owner exactly as before, with or without a party', async ({ page }) => {
+  const r = await page.evaluate(([mk, cal]) => {
+    const out = [];
+    for (const prof of [null, 'her']) for (const kinds of [[], [{ kind: 'her' }, { kind: 'kid', age: 'toddler' }]]) {
+      const t = eval(mk)(cal, kinds, { sea: 'beach', who: ['alone'] });
+      if (prof) state.profile = prof; else delete state.profile;
+      const l = buildList(t), plain = f_list(t, l).map(s => s.key), c0 = f_ctx(t, l);
+      out.push([plain.length > 0, JSON.stringify(f_list(t, l, 'me').map(s => s.key)) === JSON.stringify(plain),
+        JSON.stringify(f_ctx(t, l, 'me')) === JSON.stringify(c0), f_list(t, buildList(t, 'shared'), 'shared').length]);
+    }
+    return out;
+  }, [t1_MAKE, t1_TRIP]);
+  r.forEach((x, i) => eq(x, [true, true, true, 0], 'case ' + i));
+});
+
+test('t1_: a Women\'s adult\'s tab shows her catalog, a Men\'s adult\'s the generic one', async ({ page }) => {
+  const r = await page.evaluate(([mk, all, cal, kinds]) => {
+    const t = eval(mk)(cal, kinds, { sea: 'beach' }), [him, her] = partyOf(t).map(p => p.id), lists = eval(all)(t);
+    const keys = tab => lists[tab].map(k => k.split('=')[0]);
+    const ctx = tab => { const c = f_ctx(t, buildList(t, tab), tab); return [c.her, c.kid, c.age, c.party.length, c.meds.length]; };
+    return { him: keys(him), her: keys(her), cHim: ctx(him), cHer: ctx(her) };
+  }, [t1_MAKE, t1_ALL, t1_TRIP, [t1_HIM, t1_HER]]);
+  eq(r.cHim, [false, false, null, 0, 0]);
+  eq(r.cHer, [true, false, null, 0, 0]);
+  for (const k of ['casual-shoes', 'beard-trimmer']) {
+    assert(r.him.includes(k), 'his tab has ' + k);
+    assert(!r.her.includes(k), 'her tab has no ' + k);
+  }
+  for (const k of ['spare-tights', 'clear-polish']) {
+    assert(r.her.includes(k), 'her tab has ' + k + ': ' + r.her);
+    assert(!r.him.includes(k), 'his tab has no ' + k);
+  }
+});
+
+test('t1_: another tab gets no meds-kit, owner-only, setup-code or party entry; a kid\'s tab and Shared get none',
+  async ({ page }) => {
+  const r = await page.evaluate(([mk, all, cal, kinds]) => {
+    const quiz = { health: ['motion', 'stomach', 'allergy'], drinks: 'most', sea: 'both', outdoors: ['water', 'hike'],
+      sleep: 'light', stay: 'rental', intl: 'yes', snow: 'both', bugs: 'yes' };
+    const t = eval(mk)(cal, kinds, quiz);
+    // a setup-code item with a schedule in the owner's meds kit (made-up), and an every-trip item of his
+    const x = { id: 'x-weekly-dose', name: 'Weekly dose', bag: 'backpack', count: 1, last: false, consumable: false,
+      kit: 'meds', schedule: [{ at: 'morning', days: null }], spare: 0 };
+    state.standing.add.push(clone(x)); t.standing.add.push(clone(x));
+    const lists = eval(all)(t), keys = tab => lists[tab].map(k => k.split('=')[0]);
+    const adults = partyOf(t).filter(p => p.kind !== 'kid').map(p => p.id), kid = partyOf(t).find(p => p.kind === 'kid').id;
+    const bad = [];
+    adults.forEach(id => keys(id).forEach(k => {
+      const s = SUGGESTIONS.find(o => o.key === k);
+      // family entries (kids' gear, the party's headphone splitter) stay on You; an entry that also reads `who` may
+      // show here on its other signals (white noise for a light sleeper), never on the party's
+      if ((s.kit === 'meds' && !s.shared) || arr(s.hideIf).some(h => OWNER_ONLY.includes(h)) || s.cat === 'family' ||
+        s.kid || /^k(id)?-/.test(k) || k === 'headphone-splitter') bad.push(id + ':' + k);
+    }));
+    return { bad, you: keys('me'), adults: adults.map(keys), kid: keys(kid), shared: keys('shared') };
+  }, [t1_MAKE, t1_ALL, t1_TRIP, [t1_HIM, t1_HER, t1_CHILD, { kind: 'kid', age: 'teen' }]]);
+  eq(r.bad, []);
+  assert(r.you.includes('sharps-container') && r.you.includes('kid-id'), 'You still has them: ' + r.you);
+  r.adults.forEach(a => assert(a.length > 0 && !a.includes('sharps-container'), String(a)));
+  eq([r.kid, r.shared], [[], []]);
+  // the checklist: Suggested on a person's tab, none on the kid's or on Shared
+  const shown = [];
+  for (const i of [1, 2, 3, 5]) {
+    await page.evaluate(i => { go('trip', state.trips[0].id); setTab(tripTabs(state.trips[0])[i]); }, i);
+    shown.push(await page.locator('.suggested').count());
+  }
+  eq(shown, [1, 1, 0, 0], 'his, hers, the child\'s and Shared');
+});
+
+test('t1_: Add and Skip on a person\'s tab touch only their records and survive a reload', async ({ page }) => {
+  const ids = await page.evaluate(([mk, cal, kinds]) => {
+    const t = eval(mk)(cal, kinds, {});
+    go('trip', t.id);
+    return partyOf(t).map(p => p.id);
+  }, [t1_MAKE, t1_TRIP, [t1_HER, t1_HIM]]);
+  const before = await page.evaluate(() => JSON.stringify([state.trips[0].overlay, state.trips[0].suggestSkipped,
+    state.trips[0].shared, state.trips[0].party[1], state.standing]));
+  await page.locator('.ps-tabs [data-arg="' + ids[0] + '"]').click();
+  await page.locator('.f-toggle').click();
+  // no Every trip, no Don't suggest again off the You tab
+  eq(await page.locator('.suggested [data-act="fNever"]').count(), 0);
+  await page.locator('[data-sug="neck-pillow"] .f-add').click();
+  eq(await page.locator('.f-choose').count(), 0, 'one tap');
+  await page.locator('[data-sug="gum"] [data-act="fSkip"]').click();
+  // a shared entry still Adds to Shared, in one tap
+  await page.locator('[data-sug="hand-sanitizer"] .f-add').click();
+  await page.reload();
+  const r = await page.evaluate(id => {
+    const t = state.trips[0], p = partyMember(t, id), l = buildList(t, id);
+    return { tab: curTab(t), extras: p.overlay.extras.map(x => [x.id, x.count, x.bag]), skipped: p.suggestSkipped,
+      rows: listItems(l).filter(i => i.id === 'r-neck-pillow').length, shared: t.shared.overlay.extras.map(x => x.id),
+      mine: f_list(t, l, id).map(s => s.key), you: f_list(t, buildList(t)).map(s => s.key),
+      after: JSON.stringify([t.overlay, t.suggestSkipped, t.party[1], state.standing]) };
+  }, ids[0]);
+  eq(r.tab, ids[0]);
+  eq(r.extras, [['r-neck-pillow', 1, 'backpack']]);
+  eq(r.skipped, ['gum']);
+  eq(r.rows, 1);
+  eq(r.shared, ['r-hand-sanitizer']);
+  for (const k of ['neck-pillow', 'gum', 'hand-sanitizer']) assert(!r.mine.includes(k), 'hidden on her tab: ' + k);
+  // the owner's tab: his own neck pillow and gum are still offered; the shared sanitizer is on Shared, so hidden
+  assert(r.you.includes('neck-pillow') && r.you.includes('gum') && !r.you.includes('hand-sanitizer'), String(r.you));
+  // the owner's records, Shared's packed, the other adult and the standing list: unchanged (Shared got only its row)
+  const b = JSON.parse(before), a = JSON.parse(r.after);
+  eq([a[0], a[1], a[2], a[3]], [b[0], b[1], b[3], b[4]]);
+  // the snapshot's skipped list saves, and leaves the save when empty
+  const saved = await page.evaluate(id => {
+    const out = cleanState(state).trips[0].party, t = state.trips[0];
+    return [out.find(m => m.id === id).suggestSkipped, has(out.find(m => m.id !== id), 'suggestSkipped'),
+      JSON.stringify(cleanState(migrate(cleanState(state)))) === JSON.stringify(cleanState(state)),
+      partyMember(migrate(cleanState(state)).trips[0], t.party[1].id).suggestSkipped];
+  }, ids[0]);
+  eq(saved, [['gum'], false, true, []]);
+});
+
+test('t1_: on a person\'s tab, hiding reads that tab and Shared (a shared entry: every tab)', async ({ page }) => {
+  const r = await page.evaluate(([mk, cal, kinds]) => {
+    const t = eval(mk)(cal, kinds, {}), [her, him] = partyOf(t).map(p => p.id);
+    const on = tab => f_list(t, buildList(t, tab), tab).map(s => s.key);
+    const ex = (k, n) => f_extra(SUGGESTIONS.find(s => s.key === k), n);
+    const start = { her: on(her), him: on(him) };
+    // the owner's and his own rows never hide hers (each packs their own); her own hideIf row hides it
+    t.overlay.extras.push(ex('neck-pillow')); partyMember(t, him).overlay.extras.push(ex('gum'));
+    // a live item with the same name on Shared hides it everywhere it reaches
+    t.shared.overlay.extras.push({ id: 'x-made-up', name: 'Packing cubes', bag: 'carryon', count: 1, last: false,
+      consumable: false, kit: null, schedule: null, spare: 0 });
+    // a shared entry added on his tab's Shared hides it on every tab; a removed r- row still counts as on the tab
+    partyMember(t, her).overlay.extras.push(ex('stain-pen')); partyMember(t, her).overlay.removed.push('r-stain-pen');
+    return { start, her: on(her), him: on(him), sleep: buildList(t, her).groups.some(g => g.items.some(i => i.id === 'sleepwear')) };
+  }, [t1_MAKE, t1_TRIP, [t1_HER, t1_HIM]]);
+  for (const k of ['neck-pillow', 'gum', 'packing-cubes', 'stain-pen']) assert(r.start.her.includes(k), 'her ' + k);
+  assert(r.her.includes('neck-pillow') && r.her.includes('gum'), 'others\' own rows don\'t hide hers');
+  assert(!r.her.includes('packing-cubes') && !r.him.includes('packing-cubes'), 'same name on Shared');
+  assert(!r.her.includes('stain-pen') && r.him.includes('stain-pen'), 'her removed r- row hides only hers');
+  assert(r.sleep && !r.her.includes('sleepwear'), 'her own sleepwear row hides the entry');
+});
+
+test('t1_: a person\'s tab with nothing answered shows at most 25', async ({ page }) => {
+  const r = await page.evaluate(([mk, all]) => {
+    const out = {};
+    for (const tripType of ['work', 'leisure', 'both']) for (const transport of ['fly', 'drive'])
+    for (const end of ['2027-03-03', '2027-03-06', '2027-03-12']) {
+      const t = eval(mk)({ start: '2027-03-02', end, tripType, transport, workDays: 1, workoutsThere: 0,
+        dressNights: [], weather: [], bags: ['checked', 'carryon', 'backpack'] },
+        [{ kind: 'him' }, { kind: 'her' }, { kind: 'kid', age: 'child' }], {});
+      const lists = eval(all)(t);
+      partyOf(t).forEach(p => { out[[tripType, transport, end, p.kind].join(' ')] = lists[p.id].length; });
+    }
+    return out;
+  }, [t1_MAKE, t1_ALL]);
+  Object.entries(r).forEach(([k, n]) => assert(n <= 25, k + ': ' + n));
+  assert(Object.entries(r).some(([k, n]) => !k.endsWith('kid') && n > 5), JSON.stringify(r));
+});
+
+test('t1_: the owner\'s her trip answers change nothing in another adult\'s Suggested', async ({ page }) => {
+  const r = await page.evaluate(([mk, all, cal, kinds, herQ]) => {
+    const run = quiz => { const t = eval(mk)(cal, kinds, Object.assign({ sea: 'cruise' }, quiz)); state.profile = 'her';
+      const l = eval(all)(t);   // by position: each run makes new person ids
+      return { lists: ['me'].concat(partyOf(t).map(p => p.id)).map(tab => l[tab]), q: Object.keys(q_answers(t)) }; };
+    const none = run({}), answered = run(herQ);
+    return { none: none.lists, answered: answered.lists, counted: answered.q };
+  }, [t1_MAKE, t1_ALL, t1_TRIP, [t1_HER, t1_HIM], t1_HER_Q]);
+  for (const k of Object.keys(t1_HER_Q)) assert(r.counted.includes(k), 'the owner\'s ' + k + ' counts on You');
+  assert(JSON.stringify(r.answered[0]) !== JSON.stringify(r.none[0]), 'they do change the owner\'s own');
+  eq(r.none.length, 3);
+  [1, 2].forEach(i => eq(r.answered[i], r.none[i], 'person ' + i));
+});
+// ==== end T1 tests ====
 //
 //
 //

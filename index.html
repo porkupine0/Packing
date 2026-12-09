@@ -4036,8 +4036,9 @@ function f_personCtx(trip, list, p) {
 const f_name = s => String(s || '').trim().toLowerCase();
 // the suggestions that apply to this trip and aren't hidden: on the trip (its r- id, live or removed), a live item with
 // the same name, a live item whose id is in the entry's hideIf (Amendment 6), skipped, or never
-// Amendment 7 (I4): `hideIf` and the r- id look at every tab of the trip, so a suggestion never repeats a row on
-// someone's tab or on Shared; the same-name check reads the owner's list and Shared's
+// Amendment 7 (I4, as built in I11): on You, `hideIf` and the r- id look at his tab, Shared and the kids' tabs (a shared
+// entry: every tab), so a suggestion never repeats a row he carries; the same-name check reads his list and Shared's.
+// A person's tab (Amendment 8, T1) has its own list: f_personList.
 function f_tabLists(trip) {
   return partyOf(trip).length ? tripTabs(trip).filter(t => t !== 'me').map(t => ({ tab: t, list: buildList(trip, t) })) : [];
 }
@@ -4050,10 +4051,12 @@ function f_list(trip, list, tab) {
   const sharedList = others.find(o => o.tab === 'shared'), live = c.items.concat(otherItems).map(i => i.id);
   // hideIf: a shared entry looks at every tab; anything else goes on the owner's tab, so it looks at his, Shared and
   // the kids' (whose rows the parents carry), not another adult's own (her sleepwear never hides his)
-  const adult = partyOf(trip).filter(m => m.kind !== 'kid').map(m => m.id);
-  const mine = c.items.concat(...others.filter(o => !adult.includes(o.tab)).map(o => listItems(o.list))).map(i => i.id);
+  const adult = partyOf(trip).filter(m => m.kind !== 'kid').map(m => m.id), near = others.filter(o => !adult.includes(o.tab));
+  const mine = c.items.concat(...near.map(o => listItems(o.list))).map(i => i.id);
+  // Amendment 8 (T1): the r- id the same way, since another adult now Adds their own (her neck pillow never hides his)
+  const onMine = c.items.concat(list.removed, ...near.map(o => listItems(o.list).concat(o.list.removed))).map(i => i.id);
   const names = c.items.concat(sharedList ? listItems(sharedList.list) : []).map(i => f_name(i.name));
-  return SUGGESTIONS.filter(s => !onTrip.includes('r-' + s.key) && !names.includes(f_name(s.name)) &&
+  return SUGGESTIONS.filter(s => !(s.shared ? onTrip : onMine).includes('r-' + s.key) && !names.includes(f_name(s.name)) &&
     !(s.hideIf || []).some(id => (s.shared ? live : mine).includes(id)) &&
     !trip.suggestSkipped.includes(s.key) && !f_never().includes(s.key) && s.when(c));
 }

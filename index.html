@@ -3533,11 +3533,11 @@ const SUGGESTIONS = [
   { key: 'kid-snacks', name: 'Snacks for the kids', cat: 'family', order: TECH, why: 'Kids are coming',
     // with a party, the Shared tab's Snacks row is the family's: this stays for a trip with no people on it
     when: c => f_kids(c) && !arr(c.party).length, quiz: ['who'] },
-  { key: 'kid-activities', name: 'Games and coloring for the kids', cat: 'family', order: TECH, hideIf: ['k-ch-entertain'],
-    when: c => f_who(c, 'kids'), why: 'For the ride and the waits', quiz: ['who'] },
-  { key: 'kid-fever', name: 'Children\'s fever reducer', cat: 'family', kit: 'meds', shared: true, when: f_kids,
+  { key: 'kid-activities', bands: ['toddler', 'child'], name: 'Games and coloring for the kids', cat: 'family', order: TECH, hideIf: ['k-ch-entertain'],
+    when: c => c.kid ? f_band(c, 'toddler', 'child') : f_who(c, 'kids'), why: 'For the ride and the waits', quiz: ['who'] },
+  { key: 'kid-fever', bands: ['baby', 'toddler', 'child', 'teen'], name: 'Children\'s fever reducer', cat: 'family', kit: 'meds', shared: true, when: c => c.kid || f_kids(c),
     why: 'Kids are coming', quiz: ['who'] },
-  { key: 'thermometer', name: 'Thermometer', cat: 'family', kit: 'meds', shared: true, hideIf: ['k-sh-firstaid'], when: f_kids, why: 'Kids are coming',
+  { key: 'thermometer', bands: ['baby', 'toddler', 'child', 'teen'], name: 'Thermometer', cat: 'family', kit: 'meds', shared: true, hideIf: ['k-sh-firstaid'], when: c => c.kid || f_kids(c), why: 'Kids are coming',
     quiz: ['who'] },
   { key: 'night-light', name: 'Night light', cat: 'family', order: TECH, shared: true,
     when: c => f_kids(c) || (f_cruise(c) && qIs(c, 'cabin', 'inside')),
@@ -3548,9 +3548,9 @@ const SUGGESTIONS = [
     why: 'A baby or toddler is coming', quiz: ['who'] },
   { key: 'baby-food', name: 'Bottles, formula or baby food', cat: 'family', order: TECH, when: c => f_who(c, 'baby'),
     hideIf: ['k-bb-feeding', 'k-td-cup'], why: 'A baby or toddler is coming', quiz: ['who'] },   // the kid's tab has bottles
-  { key: 'baby-carrier', name: 'Baby carrier', cat: 'family', order: CLOTHES, when: c => f_who(c, 'baby'),
+  { key: 'baby-carrier', bands: ['baby', 'toddler'], name: 'Baby carrier', cat: 'family', order: CLOTHES, when: c => c.kid ? f_band(c, 'baby', 'toddler') : f_who(c, 'baby'),
     why: 'A baby or toddler is coming', quiz: ['who'] },
-  { key: 'travel-stroller', name: 'Travel stroller', cat: 'family', order: CLOTHES, shared: true, when: c => f_who(c, 'baby'),
+  { key: 'travel-stroller', bands: ['baby', 'toddler'], name: 'Travel stroller', cat: 'family', order: CLOTHES, shared: true, when: c => c.kid ? f_band(c, 'baby', 'toddler') : f_who(c, 'baby'),
     why: 'A baby or toddler is coming. Many airlines let you gate-check one: check your airline', quiz: ['who'] },
   // events
   { key: 'wedding-gift', name: 'Wedding card and gift', cat: 'event', order: CLOTHES, when: c => f_event(c, 'wedding'),

@@ -4331,8 +4331,8 @@ test('t2_: each tagged entry is on its bands\' kid tabs and not on You', async (
       });
       Object.keys(all).filter(n => /:/.test(n)).forEach(n => untagged.push(all[n].filter(k => !SUGGESTIONS.find(s => s.key === k).bands)));
     });
-    // the spare outfit hides behind the kid's own spare-outfit row (k-td-spare, k-ch-spare), which is always on their list
-    return { bad, missing: SUGGESTIONS.filter(s => s.bands && !seen.has(s.key) && s.key !== 'kid-extra-clothes').map(s => s.key), untagged };
+    // the spare outfit and the thermometer hide behind rows every kid's list has (k-td-spare, k-ch-spare, k-sh-firstaid)
+    return { bad, missing: SUGGESTIONS.filter(s => s.bands && !seen.has(s.key) && !['kid-extra-clothes', 'thermometer'].includes(s.key)).map(s => s.key), untagged };
   }, [t1_MAKE, t2_TABS, t1_TRIP, t2_KIDS, t2_RICH]);
   eq(r.bad, []);
   eq(r.missing, [], 'every tagged entry shows for some kid');

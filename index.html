@@ -3255,17 +3255,19 @@ const f_longFlight = c => qIs(c, 'flight', 'long') || qIs(c, 'flight', 'redeye')
 const f_kids = c => f_who(c, 'kids', 'baby');                                     // who
 // Amendment 7 (C7): the people on the trip. With a party, a band is on the trip when a kid of that band is (c.party);
 // with none, the `who` answers stand in: baby and toddler read "A baby or toddler", child and teen read "Kids".
-const f_band = (c, ...bands) => arr(c.party).length ? c.party.some(p => p.kind === 'kid' && bands.includes(p.age)) :
+// Amendment 8 (T2): on a kid's own tab (c.kid) a band, a kd_ answer and diapers read that kid (c.age, c.q), never the party
+const f_band = (c, ...bands) => c.kid ? bands.includes(c.age) : arr(c.party).length ? c.party.some(p => p.kind === 'kid' && bands.includes(p.age)) :
   (bands.some(b => b === 'baby' || b === 'toddler') && f_who(c, 'baby')) ||
   (bands.some(b => b === 'child' || b === 'teen') && f_who(c, 'kids'));          // who
 const f_little = c => f_band(c, 'baby', 'toddler');                                 // who
 const f_child = c => f_band(c, 'child');                                            // who
 const f_anyKid = c => f_band(c, 'baby', 'toddler', 'child', 'teen');                // who
 // a kid of these bands on the trip with this counted kd_ answer (party only: with no party nothing is asked)
-const f_kd = (c, bands, key, opt) => arr(c.party).some(p => p.kind === 'kid' && bands.includes(p.age) &&
+const f_kd = (c, bands, key, opt) => c.kid ? bands.includes(c.age) && (c.q || {})[key] === opt : arr(c.party).some(p => p.kind === 'kid' && bands.includes(p.age) &&
   p.q && p.q[key] === opt);
 // a baby, or a toddler whose kd_diapers is not "no" (with no party, the `who` answers stand in)
-const f_diapers = c => arr(c.party).length ? c.party.some(p => p.kind === 'kid' && (p.age === 'baby' ||
+const f_diapers = c => c.kid ? c.age === 'baby' || (c.age === 'toddler' && (c.q || {}).kd_diapers !== 'no') :
+  arr(c.party).length ? c.party.some(p => p.kind === 'kid' && (p.age === 'baby' ||
   (p.age === 'toddler' && (p.q || {}).kd_diapers !== 'no'))) : f_little(c);
 const f_drinks = c => qIs(c, 'drinks', 'once') || qIs(c, 'drinks', 'most');       // drinks
 const f_run = c => qIs(c, 'fitness', 'run') || f_out(c, 'run');                   // fitness, outdoors
@@ -3283,7 +3285,9 @@ const f_ownGear = c => f_ski(c) && qIs(c, 'skigear', 'own');                    
 const f_ownBoots = c => f_ski(c) && (qIs(c, 'skigear', 'own') || qIs(c, 'skigear', 'boots'));   // snow, skigear
 const f_board = c => qIs(c, 'snow', 'board') || qIs(c, 'snow', 'both');             // snow
 const f_skis = c => qIs(c, 'snow', 'ski') || qIs(c, 'snow', 'both');                // snow
-const f_carryOn = ['carryon', 'backpack', 'checked'];   // boots fly in the cabin
+const f_carryOn = ['carryon', 'backpack', 'checked'];
+// swimsuits: one drying while one is worn, at most three (the adult entry and each kid's swimwear)
+const f_swimCount = c => f_seaCount(c, d => Math.min(3, Math.ceil(d / 2) + 1), n => Math.min(3, Math.ceil(n / 3) + 1));   // boots fly in the cabin
 const SUGGESTIONS = [
   // ---- the original 27 (B5); keys stay forever, their when and wording may change
   { key: 'sleepwear', name: 'Sleepwear', cat: 'sleep', order: CLOTHES, when: f_always, why: 'Something to sleep in',
@@ -3292,7 +3296,7 @@ const SUGGESTIONS = [
     why: 'Keeps worn clothes apart' },
   // Amendment 6: one drying while one is worn, at most three (on a same-day boarding one rides in the carry-on)
   { key: 'swimsuit', name: 'Swimsuit', cat: 'water', order: CLOTHES, when: f_swim, why: 'Pool, beach or lake time',
-    count: c => f_seaCount(c, d => Math.min(3, Math.ceil(d / 2) + 1), n => Math.min(3, Math.ceil(n / 3) + 1)),
+    count: f_swimCount,
     quiz: ['fitness', 'outdoors', 'pool', 'sea', 'beachdays'] },
   // Amendment 6: on her profile her list already has walking shoes (and sandals when hot)
   { key: 'casual-shoes', name: 'Casual shoes', cat: 'clothes', order: CLOTHES, when: c => !c.her,
@@ -3898,100 +3902,115 @@ const SUGGESTIONS = [
   // Gated on the people on the trip (f_band: a party's bands, else the `who` answers) plus a trip gate. `kid` lists the
   // kd_ answers an entry reads from c.party (kid questions never show in a trip's quiz, so `quiz` can't list them).
   // Wording is soft: no airline's, car-seat maker's or cruise line's rule is stated as fact.
-  { key: 'kid-car-seat', name: 'Car seat or booster', cat: 'family', order: CLOTHES, shared: true,
+  { key: 'kid-car-seat', bands: ['baby', 'toddler', 'child'], name: 'Car seat or booster', cat: 'family', order: CLOTHES, shared: true,
     // a kid whose answer is "no" doesn't need one; "yes", "not sure" and no answer do
     count: c => arr(c.party).length ? Math.max(1, c.party.filter(p => p.kind === 'kid' &&
       ['baby', 'toddler', 'child'].includes(p.age) && (p.q || {}).kd_carseat !== 'no').length) : 1,
     when: c => (f_drive(c) || (f_fly(c) && qIs(c, 'around', 'rental'))) &&
+      // on a kid's tab, only for a kid who isn't saying no (the count still comes from the whole party)
       (arr(c.party).length ? c.party.some(p => p.kind === 'kid' && ['baby', 'toddler', 'child'].includes(p.age) &&
-        (p.q || {}).kd_carseat !== 'no') : f_band(c, 'baby', 'toddler', 'child')),
+        (p.q || {}).kd_carseat !== 'no') : f_band(c, 'baby', 'toddler', 'child')) && !(c.kid && (c.q || {}).kd_carseat === 'no'),
     why: 'Driving, or flying and renting a car. Check your airline and the rental company', quiz: ['who', 'around'],
     kid: ['kd_carseat'] },
-  { key: 'kid-seat-bag', name: 'Travel bag or cover for the car seat', cat: 'travel', order: CLOTHES,
+  { key: 'kid-seat-bag', bands: ['baby', 'toddler', 'child'], name: 'Travel bag or cover for the car seat', cat: 'travel', order: CLOTHES,
     when: c => f_fly(c) && f_kd(c, ['baby', 'toddler', 'child'], 'kd_carseat', 'yes'),
     why: 'Flying with a car seat. Check your airline for how it travels', kid: ['kd_carseat'] },
-  { key: 'kid-nap-kit', name: 'Nap kit (sleep sack or light blanket)', cat: 'sleep', order: TECH,
+  { key: 'kid-nap-kit', bands: ['baby', 'toddler'], name: 'Nap kit (sleep sack or light blanket)', cat: 'sleep', order: TECH,
     when: c => c.nights >= 1 && (arr(c.party).length ? f_kd(c, ['baby', 'toddler'], 'kd_naps', 'yes') : f_little(c)),
     why: 'A little one who naps on the go', quiz: ['who'], kid: ['kd_naps'] },
-  { key: 'blackout-shade', name: 'Portable blackout shade', cat: 'sleep', order: CLOTHES, shared: true,
+  { key: 'blackout-shade', bands: ['baby', 'toddler'], name: 'Portable blackout shade', cat: 'sleep', order: CLOTHES, shared: true,
     when: c => f_little(c) && (qIs(c, 'stay', 'hotel') || qIs(c, 'stay', 'rental')),
     why: 'Naps and early mornings in a bright room', quiz: ['who', 'stay'] },
-  { key: 'travel-crib', name: 'Travel crib or play yard', cat: 'family', order: CLOTHES, shared: true,
+  { key: 'travel-crib', bands: ['baby', 'toddler'], name: 'Travel crib or play yard', cat: 'family', order: CLOTHES, shared: true,
     when: c => f_little(c) && c.nights >= 1 && (qIs(c, 'stay', 'hotel') || qIs(c, 'stay', 'friends')),
     why: 'Hotels may have one, but not always: ask ahead, or bring your own', quiz: ['who', 'stay'] },
-  { key: 'high-chair-seat', name: 'Portable booster seat or high chair', cat: 'family', order: CLOTHES, shared: true,
+  { key: 'high-chair-seat', bands: ['baby', 'toddler'], name: 'Portable booster seat or high chair', cat: 'family', order: CLOTHES, shared: true,
     when: c => f_little(c) && (qIs(c, 'stay', 'rental') || qIs(c, 'stay', 'friends')),
     why: 'A rental or a friend\'s home may not have one: ask ahead', quiz: ['who', 'stay'] },
-  { key: 'baby-gate', name: 'Baby gate or outlet covers', cat: 'family', order: CLOTHES, shared: true,
+  { key: 'baby-gate', bands: ['baby', 'toddler'], name: 'Baby gate or outlet covers', cat: 'family', order: CLOTHES, shared: true,
     when: c => f_little(c) && (qIs(c, 'stay', 'rental') || qIs(c, 'stay', 'friends')),
     why: 'A home that isn\'t baby-proofed: ask your host', quiz: ['who', 'stay'] },
-  { key: 'bottle-warmer', name: 'Travel bottle warmer or cooler bag', cat: 'family', order: TECH, shared: true,
+  { key: 'bottle-warmer', bands: ['baby'], name: 'Travel bottle warmer or cooler bag', cat: 'family', order: TECH, shared: true,
     when: c => f_band(c, 'baby') && (c.nights >= 2 || f_fly(c)), why: 'Bottles on the road', quiz: ['who'] },
-  { key: 'kid-diaper-bags', name: 'Diaper disposal bags', cat: 'family', order: TECH,
+  { key: 'kid-diaper-bags', bands: ['baby', 'toddler'], name: 'Diaper disposal bags', cat: 'family', order: TECH,
     when: c => f_diapers(c) && qIs(c, 'stay', 'rental'), why: 'A rental has no daily housekeeping', quiz: ['who', 'stay'],
     kid: ['kd_diapers'] },
-  { key: 'saline-drops', name: 'Saline drops or nasal aspirator (baby)', cat: 'health', kit: 'meds', shared: true,
+  { key: 'saline-drops', bands: ['baby', 'toddler'], name: 'Saline drops or nasal aspirator (baby)', cat: 'health', kit: 'meds', shared: true,
     when: c => f_little(c) && f_longFlight(c), why: 'Dry cabin air on a long flight', quiz: ['who', 'flight'] },
-  { key: 'kid-snacks-plane', name: 'Plane snacks and activity bag', cat: 'travel', order: TECH,
+  { key: 'kid-snacks-plane', bands: ['baby', 'toddler', 'child', 'teen'], name: 'Plane snacks and activity bag', cat: 'travel', order: TECH,
     when: c => f_fly(c) && f_longFlight(c) && f_anyKid(c), why: 'A long time in a seat', quiz: ['who', 'flight'] },
-  { key: 'kid-gum', name: 'Lollipops or gum for takeoff and landing', cat: 'travel', order: TECH,
+  { key: 'kid-gum', bands: ['child'], name: 'Lollipops or gum for takeoff and landing', cat: 'travel', order: TECH,
     when: c => f_longFlight(c) && f_band(c, 'child'), why: 'Swallowing helps ears; skip these for little ones',
     quiz: ['who', 'flight'] },
-  { key: 'kid-tablet', name: 'Kids\' tablet or device, loaded offline', cat: 'travel', order: TECH,
+  { key: 'kid-tablet', bands: ['child'], name: 'Kids\' tablet or device, loaded offline', cat: 'travel', order: TECH,
     when: c => f_child(c) && (f_longFlight(c) || qIs(c, 'drive', 'long')), why: 'A long flight or drive',
     quiz: ['who', 'flight', 'drive'] },
-  { key: 'kid-headphones', name: 'Kids\' headphones (volume-limited)', cat: 'travel', order: TECH,
+  { key: 'kid-headphones', bands: ['child'], name: 'Kids\' headphones (volume-limited)', cat: 'travel', order: TECH,
     when: c => f_child(c) && (f_longFlight(c) || qIs(c, 'drive', 'long')), why: 'Shows on a long flight or drive',
     quiz: ['who', 'flight', 'drive'] },
-  { key: 'kid-charger', name: 'Charger for the kids\' devices', cat: 'travel', order: TECH,
+  { key: 'kid-charger', bands: ['child'], name: 'Charger for the kids\' devices', cat: 'travel', order: TECH,
     when: c => f_child(c) && (f_longFlight(c) || qIs(c, 'drive', 'long')), why: 'A tablet that dies mid-trip',
     quiz: ['who', 'flight', 'drive'] },
-  { key: 'kid-pillow', name: 'Small pillow for the car', cat: 'sleep', order: TECH,
+  { key: 'kid-pillow', bands: ['child'], name: 'Small pillow for the car', cat: 'sleep', order: TECH,
     when: c => f_child(c) && qIs(c, 'drive', 'long'), why: 'Sleeping on a long drive', quiz: ['who', 'drive'] },
-  { key: 'kid-extra-clothes', name: 'A spare outfit within reach in the car', cat: 'family', order: TECH,
+  { key: 'kid-extra-clothes', bands: ['toddler', 'child'], name: 'A spare outfit within reach in the car', cat: 'family', order: TECH,
     hideIf: ['k-td-spare', 'k-ch-spare'], when: c => f_drive(c) && f_band(c, 'toddler', 'child'),
     why: 'Spills and car sickness', quiz: ['who'] },
-  { key: 'kid-motion', name: 'Motion sickness bags and wipes', cat: 'health', order: TECH,
+  { key: 'kid-motion', bands: ['child'], name: 'Motion sickness bags and wipes', cat: 'health', order: TECH,
     when: c => f_child(c) && (qIs(c, 'drive', 'long') || f_cruise(c)), why: 'A long drive or rough seas',
     quiz: ['who', 'drive', 'sea'] },
-  { key: 'kid-swim-gear', name: 'Floaties or a swim vest', cat: 'water', order: CLOTHES,
+  { key: 'kid-swim-gear', bands: ['baby', 'toddler', 'child', 'teen'], name: 'Floaties or a swim vest', cat: 'water', order: CLOTHES,
     when: c => f_anyKid(c) && f_swim(c), why: 'Water time with kids: check the water rules where you swim',
     quiz: ['who', 'outdoors', 'fitness', 'sea', 'pool'] },
-  { key: 'swim-diapers', name: 'Swim diapers', cat: 'water', order: CLOTHES,
+  { key: 'swim-diapers', bands: ['baby', 'toddler'], name: 'Swim diapers', cat: 'water', order: CLOTHES,
     count: c => [3, 4, 5].some(n => qIs(c, 'beachdays', String(n))) ? 5 : 3,
     when: c => f_diapers(c) && f_swim(c), why: 'Many pools require them: check the pool\'s rules',
     quiz: ['who', 'outdoors', 'fitness', 'sea', 'pool', 'beachdays'], kid: ['kd_diapers'] },
-  { key: 'kid-water-shoes', name: 'Water shoes for the kids', cat: 'water', order: CLOTHES,
+  { key: 'kid-water-shoes', bands: ['child', 'teen'], name: 'Water shoes for the kids', cat: 'water', order: CLOTHES,
     when: c => f_band(c, 'child', 'teen') && f_swim(c), why: 'Rocky or hot ground at the water',
     quiz: ['who', 'outdoors', 'fitness', 'sea', 'pool'] },
-  { key: 'kid-beach-toys', name: 'Beach toys and a bucket', cat: 'water', order: CLOTHES,
+  { key: 'kid-beach-toys', bands: ['toddler', 'child'], name: 'Beach toys and a bucket', cat: 'water', order: CLOTHES,
     when: c => f_band(c, 'toddler', 'child') && f_beach(c), why: 'Sand time', quiz: ['who', 'sea'] },
-  { key: 'kid-sunscreen-baby', name: 'Baby-safe mineral sunscreen', cat: 'outdoors', kit: 'toiletry', shared: true,
+  { key: 'kid-sunscreen-baby', bands: ['baby'], name: 'Baby-safe mineral sunscreen', cat: 'outdoors', kit: 'toiletry', shared: true,
     when: c => f_band(c, 'baby') && f_sunny(c), why: 'Sun and a baby: ask your pediatrician what suits',
     quiz: ['who', 'altitude', 'outdoors', 'sea', 'snow', 'vacation'] },
-  { key: 'kid-bug-spray', name: 'Kids\' bug spray', cat: 'outdoors', kit: 'toiletry', shared: true,
+  { key: 'kid-bug-spray', bands: ['baby', 'toddler', 'child', 'teen'], name: 'Kids\' bug spray', cat: 'outdoors', kit: 'toiletry', shared: true,
     hideIf: ['r-bug-spray'], when: c => f_anyKid(c) && f_bugs(c), why: 'Bugs are likely there; check the label for ages',
     quiz: ['who', 'bugs', 'outdoors'] },
-  { key: 'kid-lip-balm', name: 'Lip balm for the kids', cat: 'toiletry', kit: 'toiletry', shared: true,
+  { key: 'kid-lip-balm', bands: ['baby', 'toddler', 'child', 'teen'], name: 'Lip balm for the kids', cat: 'toiletry', kit: 'toiletry', shared: true,
     when: c => f_longFlight(c) && f_anyKid(c), why: 'Dry cabin air on a long flight', quiz: ['who', 'flight'] },
-  { key: 'kid-ski-gear', name: 'Kids\' helmets and snow gear', cat: 'ski', order: CLOTHES,
+  { key: 'kid-ski-gear', bands: ['baby', 'toddler', 'child', 'teen'], name: 'Kids\' helmets and snow gear', cat: 'ski', order: CLOTHES,
     when: c => f_anyKid(c) && f_ski(c), why: 'Helmets and layers for small skiers', quiz: ['who', 'snow'] },
-  { key: 'kid-ski-goggles', name: 'Kids\' goggles', cat: 'ski', order: CLOTHES,
+  { key: 'kid-ski-goggles', bands: ['baby', 'toddler', 'child', 'teen'], name: 'Kids\' goggles', cat: 'ski', order: CLOTHES,
     when: c => f_anyKid(c) && f_ski(c), why: 'Glare and wind', quiz: ['who', 'snow'] },
-  { key: 'kid-ear-protect', name: 'Ear protection for the kids', cat: 'family', order: TECH,
+  { key: 'kid-ear-protect', bands: ['child'], name: 'Ear protection for the kids', cat: 'family', order: TECH,
     when: c => f_child(c) && (f_event(c, 'show') || f_cruise(c)), why: 'Loud shows and ship horns',
     quiz: ['who', 'event', 'sea'] },
-  { key: 'kid-cruise-club', name: 'Kids\' club paperwork', cat: 'family', order: TECH,
+  { key: 'kid-cruise-club', bands: ['baby', 'toddler', 'child', 'teen'], name: 'Kids\' club paperwork', cat: 'family', order: TECH,
     when: c => f_anyKid(c) && f_cruise(c), why: 'Ask your cruise line what it needs and when', quiz: ['who', 'sea'] },
-  { key: 'kid-id', name: 'ID or passport for each kid', cat: 'abroad', order: TECH,
+  { key: 'kid-id', bands: ['baby', 'toddler', 'child', 'teen'], name: 'ID or passport for each kid', cat: 'abroad', order: TECH,
     when: c => f_anyKid(c) && c.abroad, why: 'Going abroad: check the requirements', quiz: ['who', 'intl'] },
-  { key: 'kid-consent', name: 'Travel consent letter', cat: 'abroad', order: TECH,
+  { key: 'kid-consent', bands: ['baby', 'toddler', 'child', 'teen'], name: 'Travel consent letter', cat: 'abroad', order: TECH, shared: true,
     // one adult with the kids; with no party we can't tell, so it is a reminder to check
     when: c => f_anyKid(c) && c.abroad && !arr(c.party).some(p => p.kind !== 'kid'),
     why: 'One adult travelling with kids: check the rules for where you are going', quiz: ['who', 'intl'] },
   // teen: no question, nothing saved about the teen; only a teen on the trip shows it
-  { key: 'k-tn-period', name: 'Period products, if needed', cat: 'toiletry', kit: 'toiletry',
-    when: c => arr(c.party).some(p => p.kind === 'kid' && p.age === 'teen'), why: 'A teen is coming: a few, just in case' },
+  // on the teen's tab only (never for a teen whose kd_gender is boy); K3's row, when on the tab, hides it
+  { key: 'k-tn-period', bands: ['teen'], name: 'Period products, if needed', cat: 'toiletry', kit: 'toiletry',
+    hideIf: ['k-tn-period-products'], kid: ['kd_gender'],
+    when: c => c.kid ? c.age === 'teen' && (c.q || {}).kd_gender !== 'boy' : arr(c.party).some(p => p.kind === 'kid' && p.age === 'teen'),
+    why: 'A teen is coming: a few, just in case' },
+  // a kid's swimwear for water time, named by kd_gender (kid tabs only; the party summary has no swimwear of its own)
+  { key: 'kid-swimsuit', bands: ['child', 'teen'], name: 'Swimsuit', cat: 'water', order: CLOTHES, count: f_swimCount,
+    when: c => c.kid && f_swim(c) && ['child', 'teen'].includes(c.age) && (c.q || {}).kd_gender === 'girl',
+    why: 'Pool, beach or lake time', kid: ['kd_gender'], quiz: ['outdoors', 'fitness', 'pool', 'sea', 'beachdays'] },
+  { key: 'kid-swim-trunks', bands: ['child', 'teen'], name: 'Swim trunks', cat: 'water', order: CLOTHES, count: f_swimCount,
+    when: c => c.kid && f_swim(c) && ['child', 'teen'].includes(c.age) && (c.q || {}).kd_gender === 'boy',
+    why: 'Pool, beach or lake time', kid: ['kd_gender'], quiz: ['outdoors', 'fitness', 'pool', 'sea', 'beachdays'] },
+  { key: 'kid-swimwear', bands: ['baby', 'toddler', 'child', 'teen'], name: 'Swimsuit or swim trunks', cat: 'water', order: CLOTHES,
+    count: f_swimCount, kid: ['kd_gender'], quiz: ['outdoors', 'fitness', 'pool', 'sea', 'beachdays'],
+    when: c => c.kid && f_swim(c) && !['girl', 'boy'].includes((c.q || {}).kd_gender),
+    why: 'Pool, beach or lake time; babies and toddlers wear it with swim diapers' },
   // ==== end Amendment 7: family ====
 ];
 // Amendment 7 (I3): a `shared: true` entry goes to the Shared tab when the trip has a party, else to You as today
@@ -4011,6 +4030,8 @@ function f_extra(s, n) {
 }
 // Amendment 8 (T1): the person whose tab it is, or null for the owner (no tab, 'me', 'shared' or someone not on the trip)
 const f_person = (trip, tab) => tab && tab !== 'me' && tab !== 'shared' ? partyMember(trip, tab) : null;
+// the people on the trip, never their names: { kind, age, q }
+const f_party = trip => partyOf(trip).map(p => ({ kind: p.kind, age: p.kind === 'kid' ? p.age || null : null, q: whoOf(trip, p.id).me }));
 // the context every `when` gets (Amendment 4 E2). With a person's tab (Amendment 8, T1), that person's: see f_personCtx.
 function f_ctx(trip, list, tab) {
   const p = f_person(trip, tab);
@@ -4023,7 +4044,7 @@ function f_ctx(trip, list, tab) {
     her: who.her,
     // Amendment 7: the people on the trip, never their names: { kind, age, q } (q = a kid's counted kd_ answers, or an
     // adult's About-them answers)
-    party: partyOf(trip).map(p => ({ kind: p.kind, age: p.kind === 'kid' ? p.age || null : null, q: whoOf(trip, p.id).me })),
+    party: f_party(trip),
     work: type !== 'leisure', leisure: type !== 'work', place: trip.place || null, fc: dFacts(trip),
     elev: fc && typeof fc.elev === 'number' ? fc.elev : null,
     abroad: q.intl === 'yes' || !!(trip.place && trip.place.country && trip.place.country !== HOME_COUNTRY) };
@@ -4038,7 +4059,7 @@ function f_personCtx(trip, list, p) {
   delete q.who;
   const type = trip.answers.tripType || 'work', fc = trip.forecast;
   return { a: tc.a, nights: tc.nights, list, items, meds: [], q, type, her: tc.her, kid: !!tc.kid, age: tc.age || null,
-    party: [],
+    party: tc.kid ? f_party(trip) : [],   // a kid's tab keeps the party summary (shared entries count the whole party)
     // their own work: Business or Both and work days of their own; on a Business trip without any, they are on leisure
     work: tc.work, leisure: type !== 'work' || !tc.work, place: trip.place || null, fc: dFacts(trip),
     elev: fc && typeof fc.elev === 'number' ? fc.elev : null,
@@ -4067,7 +4088,8 @@ function f_list(trip, list, tab) {
   // Amendment 8 (T1): the r- id the same way, since another adult now Adds their own (her neck pillow never hides his)
   const onMine = c.items.concat(list.removed, ...near.map(o => listItems(o.list).concat(o.list.removed))).map(i => i.id);
   const names = c.items.concat(sharedList ? listItems(sharedList.list) : []).map(i => f_name(i.name));
-  return SUGGESTIONS.filter(s => !(s.shared ? onTrip : onMine).includes('r-' + s.key) && !names.includes(f_name(s.name)) &&
+  // Amendment 8 (T2): with a party a kid-tagged entry (bands) is on the kids' tabs, not here
+  return SUGGESTIONS.filter(s => !(s.bands && c.party.length) && !(s.shared ? onTrip : onMine).includes('r-' + s.key) && !names.includes(f_name(s.name)) &&
     !(s.hideIf || []).some(id => (s.shared ? live : mine).includes(id)) &&
     !trip.suggestSkipped.includes(s.key) && !f_never().includes(s.key) && s.when(c));
 }

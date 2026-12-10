@@ -4739,6 +4739,221 @@ test('about you: her trip questions; the quiz card line only on her profile with
 //
 //
 //
+// ==== Amendment 8 test block: her trip questions on her tab (chat T3). Its tests go between these two lines. ====
+// prefix t3_. Made-up people only ("Person 1", ...). The trip has work days and a dress night, so every her trip
+// question shows; a Women's adult gets the trip's work days so her rows match the owner's on her own profile.
+const t3_TRIP = { start: '2027-03-02', end: '2027-03-07', tripType: 'both', workDays: 2, transport: 'fly',
+  dressNights: ['business'], weather: [], workoutsThere: 1, bags: ['carryon', 'backpack'] };
+const t3_MAKE = `(function (ans, kinds, quiz) {
+  __reset(); __today('2027-01-20'); state.askReady = false;
+  const t = __trip(ans, { quiz: quiz || {} });
+  kinds.forEach((k, i) => {
+    const m = partyJoin(t, personAdd(Object.assign({ name: 'Person ' + (i + 1) }, k)).id);
+    if (m.kind !== 'kid') Object.assign(m.answers, { workDays: ans.workDays, workoutsThere: ans.workoutsThere });
+  });
+  save();
+  return t;
+})`;
+// in-page: every tab's list and suggestions, as text
+const t3_ALL = `(function (t) {
+  const out = {};
+  tripTabs(t).forEach(tab => {
+    const l = buildList(t, tab), c = f_ctx(t, l, tab);
+    out[tab] = { list: listItems(l).concat(l.removed).map(i => i.id + '=' + i.count + (i.kit ? '/' + i.kit : '')),
+      sug: tab === 'shared' ? [] : f_list(t, l, tab).map(s => s.key + '=' + f_count(s, c)) };
+  });
+  return out;
+})`;
+// one answer at a time: [key, option]
+const t3_ANSWERS = [['workwear', 'casual'], ['workwear', 'bizcasual'], ['workwear', 'suit'], ['workwear', 'uniform'],
+  ['occasion', ['cocktail']], ['occasion', ['gown']], ['occasion', ['none']], ['heels', 'heels'], ['heels', 'flats'],
+  ['heels', 'none'], ['underlayers', ['strapless']], ['underlayers', ['slip']], ['period', 'likely'],
+  ['period', 'maybe'], ['period', 'no']];
+const t3_HIM = { kind: 'him' }, t3_HER = { kind: 'her' }, t3_TEEN = { kind: 'kid', age: 'teen', me: { kd_gender: 'girl' } };
+
+test('t3_: each of her answers changes her rows as it does on her own profile, and nothing else', async ({ page }) => {
+  const r = await page.evaluate(([mk, all, cal, answers, kinds]) => {
+    const bad = [], rows = l => { const o = {}; listItems(l).forEach(i => { o[i.id] = i.count; }); return o; };
+    const diff = (a, b) => Object.keys(Object.assign({}, a, b)).filter(k => (a[k] || 0) !== (b[k] || 0)).sort()
+      .map(k => k + ':' + (a[k] || 0) + '>' + (b[k] || 0));
+    let changed = 0;
+    answers.forEach(([key, v]) => {
+      // the owner on her own profile, with no party: the change this answer makes
+      __reset(); __today('2027-01-20'); state.profile = 'her';
+      const o = __trip(cal, { quiz: {} }), ownBefore = rows(buildList(o));
+      o.quiz[key] = v;
+      const ownDiff = diff(ownBefore, rows(buildList(o)));
+      // a Women's adult on the owner's (Men's) trip, with the same answer of her own
+      const t = eval(mk)(cal, kinds, {}), her = partyOf(t)[1].id, before = eval(all)(t);
+      const herBefore = rows(buildList(t, her));
+      partyMember(t, her).quiz[key] = v;
+      const after = eval(all)(t), d = diff(herBefore, rows(buildList(t, her)));
+      if (JSON.stringify(d) !== JSON.stringify(ownDiff)) bad.push(key + '=' + v + ': hers ' + d + ' own ' + ownDiff);
+      if (d.length) changed++;
+      Object.keys(before).filter(tab => tab !== her).forEach(tab => {
+        if (JSON.stringify(before[tab]) !== JSON.stringify(after[tab])) bad.push(key + '=' + v + ' reached ' + tab);
+      });
+      // her heating patch is a plain row in her bag, never a meds kit
+      listItems(buildList(t, her)).forEach(i => { if (i.kit === 'meds') bad.push('meds kit on her tab: ' + i.id); });
+    });
+    return { bad, changed };
+  }, [t3_MAKE, t3_ALL, t3_TRIP, t3_ANSWERS, [t3_HIM, t3_HER, t3_TEEN]]);
+  eq(r.bad, []);
+  assert(r.changed >= 9, 'most answers change her rows: ' + r.changed);
+});
+
+test('t3_: her answers reach her suggestions through her context; the owner\'s never reach her', async ({ page }) => {
+  const r = await page.evaluate(([mk, all, cal]) => {
+    const t = eval(mk)(cal, [{ kind: 'her' }], {}), her = partyOf(t)[0].id;
+    const base = eval(all)(t);
+    partyMember(t, her).quiz = { occasion: ['gown'], heels: 'heels', period: 'likely' };
+    const mine = tabCtx(t, her).c.q, after = eval(all)(t);
+    // the owner on her profile answering all five for herself: nothing changes on the other tab
+    partyMember(t, her).quiz = {};
+    state.profile = 'her';
+    Object.assign(t.quiz, { workwear: 'suit', occasion: ['cocktail', 'gown'], heels: 'heels',
+      underlayers: ['strapless', 'slip'], period: 'likely' });
+    const ownerQ = eval(all)(t)[her];
+    delete state.profile;
+    return { q: mine, sugChanged: JSON.stringify(base[her].sug) !== JSON.stringify(after[her].sug),
+      you: JSON.stringify(base.me) === JSON.stringify(after.me), ownerQ: JSON.stringify(ownerQ) === JSON.stringify(base[her]), ownerKeys: Object.keys(tabCtx(t, her).c.q) };
+  }, [t3_MAKE, t3_ALL, t3_TRIP]);
+  eq(r.q.occasion, ['gown']); eq(r.q.heels, 'heels'); eq(r.q.period, 'likely');
+  assert(r.sugChanged, 'her answers change her Suggested');
+  assert(r.you, 'the owner\'s tab is unchanged');
+  assert(r.ownerQ, 'the owner\'s own her trip answers change nothing on her tab');
+  for (const k of ['workwear', 'occasion', 'heels', 'underlayers', 'period']) assert(!r.ownerKeys.includes(k), k);
+});
+
+test('t3_: the owner\'s own answers (sleep, health, drinks and the rest) change nothing on another tab', async ({ page }) => {
+  const r = await page.evaluate(([mk, all, cal]) => {
+    const own = { work: ['conference', 'present'], fitness: ['gym', 'run'], drinks: 'most', sleep: 'light',
+      health: ['stomach', 'allergies', 'motion'], golf: 'own', skigear: 'own', photos: 'camera', home: ['gifts', 'bottles'],
+      downtime: ['read', 'games'], outdoors: ['golf', 'hike'], snow: 'ski', kind: ['vacation'] };
+    const out = [];
+    for (const kinds of [[{ kind: 'him' }, { kind: 'her' }, { kind: 'kid', age: 'teen' }]]) {
+      const t = eval(mk)(cal, kinds, { outdoors: ['golf', 'hike'], snow: 'ski', kind: ['vacation'] });
+      const before = eval(all)(t), youBefore = JSON.stringify(before.me);
+      Object.assign(t.quiz, own);
+      const after = eval(all)(t);
+      partyOf(t).forEach(p => out.push([p.kind, JSON.stringify(before[p.id]) === JSON.stringify(after[p.id])]));
+      out.push(['shared', JSON.stringify(before.shared) === JSON.stringify(after.shared)]);
+      out.push(['you moved', JSON.stringify(after.me) !== youBefore]);
+      const q = tabCtx(t, partyOf(t)[0].id).c.q;
+      out.push(['trip answers kept', q.snow === 'ski' && q.kind[0] === 'vacation' && !has(q, 'drinks') && !has(q, 'golf')]);
+    }
+    return out;
+  }, [t3_MAKE, t3_ALL, t3_TRIP]);
+  r.forEach(([k, ok]) => assert(ok, k));
+});
+
+test('t3_: the card and the step flow on her tab; a reload keeps her answers and her place', async ({ page }) => {
+  const ids = await page.evaluate(([mk, cal]) => {
+    const t = eval(mk)(cal, [{ kind: 'her' }, { kind: 'him' }], {});
+    go('trip', t.id);
+    return partyOf(t).map(p => p.id);
+  }, [t3_MAKE, t3_TRIP]);
+  eq(await page.locator('.hq-line').count(), 0, 'not on You');
+  await page.locator('.ps-tabs [data-arg="' + ids[1] + '"]').click();
+  eq(await page.locator('.hq-line').count(), 0, 'not on a Men\'s adult');
+  await page.locator('.ps-tabs [data-arg="' + ids[0] + '"]').click();
+  eq(await page.locator('.hq-line .sub').textContent(), '0 of 4 answered');
+  eq(await page.locator('[data-act="hqStart"]').textContent(), 'Start');
+  await page.locator('[data-act="hqStart"]').click();
+  eq(await page.locator('h2.q-h').textContent(), 'What do you wear to work there?');
+  await page.locator('[data-act="hqPick"][data-arg="suit"]').click();
+  await page.locator('[data-act="hqPick"][data-arg="cocktail"]').click();
+  await page.reload();
+  eq(await page.locator('h2.q-h').textContent(), 'Dressy shoes?', 'continues at the first unanswered');
+  await page.locator('[data-act="hqBack"]').click();
+  await page.locator('[data-act="hqBack"]').click();
+  await page.locator('[data-act="hqBack"]').click();   // Back from question 1 returns to her tab
+  const r = await page.evaluate(() => [state.view.name, curTab(state.trips[0])]);
+  eq(r, ['trip', ids[0]]);
+  eq((await page.locator('.hq-line .sub').textContent()), '2 of 4 answered');
+  eq(await page.locator('[data-act="hqStart"]').textContent(), 'Continue');
+  await page.locator('[data-act="hqStart"]').click();
+  await page.locator('[data-act="hqPick"][data-arg="flats"]').click();
+  await page.locator('[data-act="hqPick"][data-arg="slip"]').click();
+  await page.locator('[data-act="hqSkip"][data-arg="next"]').click();
+  eq(await page.locator('.q-optional').count(), 1, 'period is optional');
+  await page.locator('[data-act="hqPick"][data-arg="maybe"]').click();
+  eq(await page.locator('h2.q-h').textContent(), 'All set');
+  await page.locator('.q-wrap [data-act="hqDone"]').click();
+  await page.reload();
+  const s = await page.evaluate(ids => {
+    const t = state.trips[0];
+    return { view: [state.view.name, curTab(t)], quiz: partyMember(t, ids[0]).quiz, him: partyMember(t, ids[1]).quiz,
+      owner: t.quiz, saved: cleanState(state).trips[0].party.map(m => m.quiz || null),
+      round: JSON.stringify(cleanState(migrate(cleanState(state)))) === JSON.stringify(cleanState(state)) };
+  }, ids);
+  eq(s.view, ['trip', ids[0]]);
+  eq(s.quiz, { workwear: 'suit', occasion: ['cocktail'], heels: 'flats', underlayers: ['slip'], period: 'maybe' });
+  eq([s.him, s.owner], [{}, {}]);
+  eq(s.saved[1], null, 'an empty quiz leaves the save');
+  assert(s.round, 'round trip');
+  eq(await page.locator('.hq-line .sub').textContent(), '4 of 4 answered');
+  eq(await page.locator('[data-act="hqStart"]').textContent(), 'Edit');
+});
+
+test('t3_: Copy trip carries her answers, not the period one; a kid never has any', async ({ page }) => {
+  const r = await page.evaluate(([mk, cal]) => {
+    const t = eval(mk)(cal, [{ kind: 'her' }, { kind: 'kid', age: 'teen', me: { kd_gender: 'girl' } }], {});
+    const [her, teen] = partyOf(t).map(p => p.id);
+    partyMember(t, her).quiz = { workwear: 'bizcasual', occasion: ['gown'], period: 'likely' };
+    // a hand-edited save that gives the teen answers: migrate drops them, and she never reads any
+    const raw = cleanState(state);
+    raw.trips[0].party.find(m => m.id === teen).quiz = { period: 'likely', occasion: ['gown'] };
+    raw.trips[0].party.find(m => m.id === her).quiz.bogus = 'x';
+    const m = migrate(raw), kidQ = partyMember(m.trips[0], teen).quiz, herQ = partyMember(m.trips[0], her).quiz;
+    save();
+    copyTrip(t.id);
+    const c = commitDraft();
+    return { copy: partyMember(c, her).quiz, kidQ, herQ, teenHas: listItems(buildList(t, teen)).some(i => i.id === 'heat-patch'),
+      orig: partyMember(t, her).quiz };
+  }, [t3_MAKE, t3_TRIP]);
+  eq(r.copy, { workwear: 'bizcasual', occasion: ['gown'] });
+  eq(r.orig, { workwear: 'bizcasual', occasion: ['gown'], period: 'likely' });
+  eq(r.kidQ, {});
+  eq(r.herQ, { workwear: 'bizcasual', occasion: ['gown'], period: 'likely' });
+  assert(!r.teenHas, 'no heating patch for a teen');
+});
+
+// in-page: every tab of a small matrix of family trips (nothing the owner answers about himself, no her answers) and
+// of save-r7's trip. tests/fixtures/t3-before.json is this function's result on the build before T3 (7e069f0).
+const t3_MATRIX = `(function (all, r7) {
+  const out = {}, me = { me_makeup: 'full', me_hair_tools: ['dryer'] };
+  ['work', 'leisure', 'both'].forEach(type => [[], ['cocktail', 'business']].forEach(dress =>
+    [{}, { sea: 'cruise', formal: 'two', kind: ['event'], event: ['wedding'] }].forEach((quiz, qi) => {
+      __reset(); __today('2027-01-20');
+      const t = __trip({ start: '2027-03-02', end: '2027-03-07', tripType: type, workDays: type === 'leisure' ? 0 : 2,
+        transport: 'fly', dressNights: dress, weather: ['hot'], workoutsThere: 1, bags: ['checked', 'backpack'] },
+        { quiz: clone(quiz) });
+      [{ kind: 'him' }, { kind: 'her', me }, { kind: 'kid', age: 'teen', me: { kd_gender: 'girl' } },
+        { kind: 'kid', age: 'toddler' }].forEach((k, i) => {
+        const m = partyJoin(t, personAdd(Object.assign({ name: 'Person ' + (i + 1) }, k)).id);
+        if (m.kind !== 'kid') m.answers.workDays = type === 'leisure' ? 0 : 2;
+      });
+      const r = eval(all)(t), named = {};
+      tripTabs(t).forEach((tab, i) => { named[i] = r[tab]; });
+      out[type + '/' + dress.length + '/' + qi] = named;
+    })));
+  localStorage.setItem('pack-list-v1', r7);
+  state = loadState(); __today('2027-01-20');
+  const t = state.trips[0], r = eval(all)(t), named = {};
+  tripTabs(t).forEach((tab, i) => { named[i] = r[tab]; });
+  out.r7 = named;
+  return out;
+})`;
+
+test('t3_: with none of her questions answered, every tab builds exactly as before T3', async ({ page }) => {
+  const fs = require('fs'), fx = n => fs.readFileSync(path.resolve(__dirname, 'fixtures', n), 'utf8');
+  const r = await page.evaluate(([m, all, r7]) => eval(m)(all, r7), [t3_MATRIX, t3_ALL, fx('save-r7.json')]);
+  const want = JSON.parse(fx('t3-before.json'));
+  eq(Object.keys(r).length, 13);
+  Object.keys(want).forEach(k => eq(r[k], want[k], k));
+});
+// ==== end T3 tests ====
 // ==== X tests (round 8, chat X1: fixes and fixtures) ====
 const x_fs = require('fs');
 const x_fix = n => x_fs.readFileSync(path.resolve(__dirname, 'fixtures', 'save-' + n + '.json'), 'utf8');

@@ -247,6 +247,8 @@ svg { display: block; }
 .ps-tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink);
   font-weight: 650; }
 .ps-card { margin-bottom: 14px; padding: 6px 16px; }
+.ps-card .hq-line { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 10px; }
+.ps-card .hq-line .btn { flex: none; min-height: 36px; }
 /*  */
 /*  */
 /*  */
@@ -1207,12 +1209,18 @@ function migrateTabRec(x) {
   x = isObj(x) ? x : {};
   return { overlay: migrateOverlay(x.overlay), packed: migrateCounts(x.packed), repacked: migrateCounts(x.repacked) };
 }
+function migratePartyQuiz(x, kind) {
+  const q = kind === 'kid' ? {} : migrateQuiz(isObj(x) ? x : {}), out = {};
+  HER_TRIP_KEYS.forEach(k => { if (has(q, k)) out[k] = q[k]; });
+  return out;
+}
 function migrateParty(x, tripAnswers) {
   const out = arr(x).filter(isObj).map(m => {
     const p = migratePerson(m);
     // Amendment 8 (T1): the suggestion keys skipped on this person's tab
+    // Amendment 8 (T3): an adult's own answers to her trip questions (HER_TRIP_KEYS only; a kid never has any)
     return Object.assign(p, { answers: migratePartyAnswers(m.answers, p.kind, tripAnswers) }, migrateTabRec(m),
-      { suggestSkipped: strs(m.suggestSkipped) });
+      { suggestSkipped: strs(m.suggestSkipped), quiz: migratePartyQuiz(m.quiz, p.kind) });
   });
   return out.filter((p, i) => out.findIndex(o => o.id === p.id) === i);
 }
@@ -1281,7 +1289,7 @@ function cleanPartyMember(m) {
     answers: Object.assign(compact({ workDays: a.workDays, workoutsThere: a.workoutsThere,
       leaveDayWorkout: a.leaveDayWorkout }) || {}, { dressNights: a.dressNights }),
   }, compact({ overlay: cleanOverlay(m.overlay), packed: compact(m.packed), repacked: compact(m.repacked),
-    suggestSkipped: m.suggestSkipped }) || {});
+    suggestSkipped: m.suggestSkipped, quiz: compact(m.quiz || {}) }) || {});
 }
 function cleanStanding(st) {
   return compact({ add: st.add.map(cleanExtra), remove: st.remove, delta: st.delta, never: st.never,
@@ -1399,7 +1407,8 @@ function buildList(trip, tab) {
   // with a party, the shared rows leave every personal tab (their own entries for them stay saved, unused)
   if (partyOf(trip).length) rows = rows.filter(r => !SHARED_IDS.includes(r.id));
   // the meds kit is the owner's alone
-  if (!owner) rows = rows.filter(r => r.kit !== 'meds');
+  // (T3: her own period answer's heating patch is the one exception; it lands in her bag with no kit, below)
+  if (!owner) rows = rows.filter(r => r.kit !== 'meds' || r.id === 'heat-patch');
   const items = rows.map(r => ruleItem(r, x.c));
   const removedBy = {};
   st.remove.forEach(id => { removedBy[id] = 'standing'; });
@@ -1417,8 +1426,12 @@ function ruleItem(r, c) {
 }
 // What a tab's rules read. p: the party member (null for the owner); c: the rules' context; table: the rule table.
 // A person's c.a is the trip's answers with their own over them; their q is the trip-wide answers that count plus
-// their About-them answers, without her trip questions (the owner's tab only this round); work needs work days.
+// their About-them answers, without the owner's own answers (OWNER_QUIZ_KEYS); work needs work days. A Women's adult's
+// own answers to her trip questions (T3, in her snapshot's quiz) take the her-trip keys' place.
 const HER_TRIP_KEYS = ['workwear', 'occasion', 'heels', 'underlayers', 'period'];
+// Amendment 8 (J7.3): the owner's own quiz answers, about him and not the trip; they never reach another tab
+const OWNER_QUIZ_KEYS = HER_TRIP_KEYS.concat(['work', 'fitness', 'drinks', 'sleep', 'health', 'golf', 'skigear',
+  'photos', 'home', 'downtime']);
 function tabCtx(trip, tab) {
   const p = tab && tab !== 'me' ? partyMember(trip, tab) : null;
   const a = p ? personAnswers(trip, p) : trip.answers, nights = tripNights(trip);
@@ -1427,9 +1440,28 @@ function tabCtx(trip, tab) {
   const c = { a, nights, packedDays: nights, mornings: nights, work: hasWork(a), her: who.her,
     q: Object.assign({}, who.me, q_answers(trip)) };
   if (!p) return { p, c, table: c.her ? HER_RULES : RULES };
-  HER_TRIP_KEYS.forEach(k => { delete c.q[k]; });
+  OWNER_QUIZ_KEYS.forEach(k => { delete c.q[k]; });
   Object.assign(c, { work: c.work && !who.kid && a.workDays > 0, kid: who.kid, age: who.age });
+  if (who.her) Object.assign(c.q, herTripAnswers(p, c).q);
   return { p, c, table: who.kid ? KID_RULES : who.her ? HER_RULES : MEN_RULES };
+}
+// T3: a Women's adult's own answers to her trip questions that count, walked in QUIZ order so a question's show()
+// sees the earlier ones (heels after occasion). c is her tab's context (her, work, a, q without the owner's own).
+// Gives { q: the answers that count, vis: the her-trip questions she sees now }. Nobody else has any.
+function herTripAnswers(p, c) {
+  const saved = (p && p.kind === 'her' && p.quiz) || {}, q = {}, vis = [];
+  const cx = Object.assign({}, c, { her: true, q: Object.assign({}, c.q) });
+  HER_TRIP_KEYS.forEach(k => delete cx.q[k]);
+  QUIZ.forEach(x => {
+    if (!HER_TRIP_KEYS.includes(x.key) || !x.show(cx)) return;
+    vis.push(x);
+    if (!has(saved, x.key)) return;
+    const v = saved[x.key];
+    if (x.kind === 'one') { if (typeof v === 'string' && has(x.options, v)) q[x.key] = cx.q[x.key] = v; return; }
+    const ok = arr(v).filter(o => has(x.options, o));
+    if (ok.length) q[x.key] = cx.q[x.key] = ok;
+  });
+  return { q, vis };
 }
 // overlay (counts, removed, bags, last) → drop zero counts → groups (pack-last, kits, one per bag taken) + removed
 function finishList(items, removedBy, st, ov, takes, lastTitleText, kitTitles) {
@@ -1584,7 +1616,8 @@ const tripEnded = t => isDate(t.end) && daysBetween(todayStr(), t.end) < 0;
 function partyJoin(trip, id, from) {
   const saved = state.people.find(p => p.id === id) || null, old = from ? partyMember(from, id) : null;
   if (partyMember(trip, id) || (!saved && !old)) return null;
-  const m = old ? { answers: clone(old.answers), overlay: clone(old.overlay) } : {};
+  // T3: her own trip answers come along as the owner's do on Copy trip (not the nocopy period answer)
+  const m = old ? { answers: clone(old.answers), overlay: clone(old.overlay), quiz: q_copyable(old.quiz) } : {};
   Object.assign(m, clone(saved || { id: old.id, name: old.name, kind: old.kind, age: old.age, me: old.me }));
   const p = migrateParty([m], trip.answers)[0];
   fitAnswers(p.answers, tripNights(trip));
@@ -2546,7 +2579,8 @@ function partyCardHtml(trip, tab) {
     '<div class="q"><span class="label">Workouts there</span>' +
     stepper('psStep', 'workoutsThere', a.workoutsThere, 0, max, 'Workouts') + '</div>' +
     '<div class="q"><span class="label">Does ' + who + ' work out the morning you leave?</span>' +
-    seg('psLeave', 'leave', { yes: 'Yes', no: 'No' }, a.leaveDayWorkout ? 'yes' : 'no') + '</div></section>';
+    seg('psLeave', 'leave', { yes: 'Yes', no: 'No' }, a.leaveDayWorkout ? 'yes' : 'no') + '</div>' +
+    hq_cardHtml(trip, m) + '</section>';
 }
 function partyLeaveHtml(trip, tab) {
   const m = partyMember(trip, tab);
@@ -4725,6 +4759,72 @@ ACTIONS.ayBack = () => {
   render();
 };
 ACTIONS.ayDone = () => ay_return();
+// ---- Amendment 8 (T3, SPEC J7): her trip questions on a Women's adult's tab. View { name: 'herTrip', tripId, tab: her
+// id }; her answers save into her snapshot's quiz as they are picked (A's herTripAnswers says which count and which
+// she sees). Screen-only memory: step indexes the questions she sees now; length is the done step; null picks the
+// first unanswered one (so a reload mid-way continues). k of N leaves the optional period question out.
+const hq_ui = { step: null };
+function hq_who(trip) {
+  const m = trip && partyMember(trip, curTab(trip));
+  return m && m.kind === 'her' ? m : null;
+}
+function hq_state(trip, m) {
+  const h = herTripAnswers(m, tabCtx(trip, m.id).c), req = h.vis.filter(x => !x.optional);
+  return { q: h.q, vis: h.vis, k: req.filter(x => has(h.q, x.key)).length, n: req.length };
+}
+function hq_cardHtml(trip, m) {
+  if (m.kind !== 'her') return '';
+  const s = hq_state(trip, m);
+  return '<div class="q hq-line"><span class="label">Her trip questions<span class="sub">' + s.k + ' of ' + s.n +
+    ' answered</span></span><button class="btn' + (s.k ? '' : ' primary') + '" data-act="hqStart"' +
+    (s.k >= s.n ? ' data-arg="edit"' : '') + '>' + ay_verb(s) + '</button></div>';
+}
+SCREENS.herTrip = function () {
+  const trip = curTrip(), m = hq_who(trip);
+  if (!m) { const t = trip || null; state.view = { name: t ? 'trip' : 'home', tripId: t && t.id }; return SCREENS[state.view.name](); }
+  const s = hq_state(trip, m), n = s.vis.length, who = esc(ps_name(m));
+  if (hq_ui.step === null) { const i = s.vis.findIndex(x => !has(s.q, x.key)); hq_ui.step = i < 0 ? 0 : i; }
+  hq_ui.step = Math.max(0, Math.min(hq_ui.step, n));
+  const h = topbar(ps_name(m) + '\'s trip', backBtn('hqDone', 'List')) + '<main class="wrap q-wrap">';
+  if (hq_ui.step >= n) {
+    return h + progressBar({ done: 1, total: 1 }) + '<h2 class="q-h">All set</h2>' +
+      '<p class="muted q-sub">' + s.k + ' of ' + s.n + ' answered. ' + who + '\'s list on this trip uses these answers.</p>' +
+      '<button class="btn big primary" data-act="hqDone">Back to ' + who + '\'s list</button>' +
+      '<div class="q-nav"><button class="btn" data-act="hqBack">Back</button></div></main>';
+  }
+  const x = s.vis[hq_ui.step], v = s.q[x.key], cur = Array.isArray(v) ? v : v ? [v] : [];
+  return h + q_stepHtml(x, hq_ui.step, n, { act: 'hqPick', back: 'hqBack', skip: 'hqSkip', cur,
+    intro: '<p class="hint q-intro">Optional. For ' + who + '\'s list on this trip.</p>' }) + '</main>';
+};
+// data-arg="edit" (everything answered) starts at question 1; otherwise at the first unanswered one
+ACTIONS.hqStart = el => {
+  const trip = curTrip();
+  if (!hq_who(trip)) return;
+  hq_ui.step = el.dataset.arg === 'edit' ? 0 : null;
+  go('herTrip', trip.id);
+};
+ACTIONS.hqPick = el => {
+  const trip = curTrip(), m = hq_who(trip), o = el.dataset.arg;
+  const x = m && hq_state(trip, m).vis.find(q => q.key === el.dataset.id);
+  if (!x || !has(x.options, o)) return;
+  const saved = hq_state(trip, m).q[x.key];
+  let v;
+  if (x.kind === 'one') {
+    v = saved === o ? null : o;
+    if (v) hq_ui.step++;
+  } else v = q_toggle(x, arr(saved), o);
+  if (!isObj(m.quiz)) m.quiz = {};
+  if (v == null || (Array.isArray(v) && !v.length)) delete m.quiz[x.key]; else m.quiz[x.key] = v;
+  update();
+};
+ACTIONS.hqSkip = () => { if (hq_ui.step !== null) hq_ui.step++; render(); window.scrollTo(0, 0); };
+ACTIONS.hqBack = () => {
+  const trip = curTrip();
+  if (!hq_ui.step) { go('trip', trip && trip.id); return; }
+  hq_ui.step--;
+  render();
+};
+ACTIONS.hqDone = () => { const t = curTrip(); go(t ? 'trip' : 'home', t && t.id); };
 //
 //
 //

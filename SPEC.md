@@ -923,8 +923,8 @@ one-time file: there is no server and no sync.
 | 1 | X1 fixes and fixtures | Sonnet, medium | J4 | merged at 35707e7 (snapshot baseline for later chats) |
 | 2 | T1 suggestions on every tab | Opus, high | J5 | merged at a39e72e |
 | 2 | K3 boy or girl on a kid's list | Sonnet, medium | J9 | merged at 124069c |
-| 3 | T2 kids' suggestions on the kid's tab | Sonnet, medium | J6 | not started |
-| 3 | T3 her trip questions on her tab | Opus, medium | J7 | not started |
+| 3 | T2 kids' suggestions on the kid's tab | Sonnet, medium | J6 | running (from 7e069f0, Dec 10) |
+| 3 | T3 her trip questions on her tab | Opus, medium | J7 | running (from 7e069f0, Dec 10) |
 | 4 | S1 send a family trip | Opus, high | J8 | not started |
 | 5 | none: buffer, end-to-end screenshots, advisor sign-off, the go-live question in the morning note | n/a | n/a | not started |
 

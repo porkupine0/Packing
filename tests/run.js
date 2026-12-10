@@ -5068,7 +5068,7 @@ test('t3_: Copy trip carries her answers, not the period one; a kid never has an
 });
 
 // in-page: every tab of a small matrix of family trips (nothing the owner answers about himself, no her answers) and
-// of save-r7's trip. tests/fixtures/t3-before.json is this function's result on the build before T3 (7e069f0).
+// of save-r7's trip. tests/fixtures/t3-before.json is this function's result on the build before T3 (T2's 56d0765; rebuilt when T2 and T3 merged).
 const t3_MATRIX = `(function (all, r7) {
   const out = {}, me = { me_makeup: 'full', me_hair_tools: ['dryer'] };
   ['work', 'leisure', 'both'].forEach(type => [[], ['cocktail', 'business']].forEach(dress =>

@@ -247,3 +247,13 @@ Round 8 is built over several nights from SPEC Amendment 8 (J1 roadmap, J2 pins,
 - T1: `f_ctx`/`f_list`/`suggestedHtml(trip, list, tab)`; no tab or 'me' is the old path. A person's context comes from
   `tabCtx` (`f_personCtx`); `f_personOk` gates entries (kid tab: `bands` must include `c.age`). Snapshots carry an
   optional `suggestSkipped`. Off the You tab: Add is one tap, this trip only; no Every trip, no "Don't suggest again".
+- T2: kid entries carry `bands`. With a party a tagged entry leaves You and shows on each kid's tab in those bands
+  (no party: on You from `who`, as before). On a kid's tab `c.kid` is set and `f_band`, `f_kd`, `f_diapers` (so
+  `f_little`, `f_child`, `f_anyKid`) read that kid's `c.age`/`c.q`; `f_party(trip)` keeps `c.party` there for shared
+  counts. Kids' swimwear: `kid-swimsuit` (girl), `kid-swim-trunks` (boy), `kid-swimwear` (unanswered, babies,
+  toddlers). `kid-consent` is shared (one letter per family).
+- T3: a Women's adult's snapshot has an optional `quiz` (HER_TRIP_KEYS only; never a kid; `period` never copied).
+  `OWNER_QUIZ_KEYS` (A) are stripped from every person's `c.q`; `herTripAnswers(p, c)` is the one reader of her
+  answers. View `herTrip` (card "Her trip questions" on her tab). `heat-patch` is the one meds row a person can get.
+- `tests/fixtures/t3-before.json` is T3's matrix on the build just before T3 (T2's 56d0765); rebuild it the same way
+  if a merge moves suggestions on purpose.

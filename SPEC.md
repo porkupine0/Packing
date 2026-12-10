@@ -1056,6 +1056,15 @@ Runs the same night as T2: edit only A's `tabCtx`, the people screens (adult car
 4. Tests (prefix `s1_`): send on one page, open on another with the other profile, every tab builds; a privacy test
    that the file holds none of the never-list (use a made-up setup-code item, every-trip item, note and meds item);
    malformed and oversized files are refused; the receiver's saved people are untouched.
+5. Pins added after night 3 (T2 and T3 merged):
+   - The sender's own keys are `OWNER_QUIZ_KEYS` (A). Reuse that list; never keep a second copy.
+   - A Women's adult's snapshot `quiz` (T3) travels through `q_copyable`, as `partyJoin` copies it, so `period`
+     never does. Send answers and overlays, never built rows. In her overlay, drop any `counts` or `removed` entry
+     whose id is on her tab only because of her `period` answer: build her tab with and without it to find them.
+   - `suggestSkipped` never travels, on any snapshot.
+   - On import, every received person goes through `migrateParty`/`migratePartyQuiz`. A kid can never arrive with a
+     `quiz`, and unknown keys drop.
+   - Add new fixtures if you need them; never change `tests/fixtures/t3-before.json` or the other fixtures.
 
 ### J9. K3: boy or girl on a kid's list (night 2; Sonnet, medium; branch `claude/pack-kid-gender`)
 The owner asked on Dec 8 for an optional Boy / Girl on a child's or teen's list. The coordinator laid the seam: the

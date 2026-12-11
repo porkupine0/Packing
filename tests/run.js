@@ -5472,6 +5472,63 @@ test('s1_ Send this trip shows on family trips only', async ({ page }) => {
   await page.locator('[data-act="openTrip"]').first().click();
   eq(await page.evaluate(() => state.view.name), 'trip');
 });
+
+test('s1_ a suggestion added only because of her period answer stays behind; her other adds travel', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    __today('2027-01-20');
+    const t = __trip({ start: '2027-03-02', end: '2027-03-05', tripType: 'leisure', workDays: 0, transport: 'drive' },
+      { quiz: { stay: 'hotel' } });
+    const her = partyJoin(t, personAdd({ name: 'Adult One', kind: 'her' }).id);
+    const shows = () => f_list(t, buildList(t, her.id), her.id).map(s => s.key);
+    const before = shows().includes('backup-bottoms');
+    her.quiz.period = 'likely';
+    const withIt = shows().includes('backup-bottoms');
+    // her Adds from her Suggested: backup-bottoms (only with period), and an extra of her own
+    her.overlay.extras.push(f_extra(SUGGESTIONS.find(s => s.key === 'backup-bottoms')));
+    her.overlay.counts['r-backup-bottoms'] = 2;
+    her.overlay.bags['r-backup-bottoms'] = 'checked';
+    her.overlay.extras.push(migrateExtra({ id: 'x-big-hat', name: 'Big hat' }));
+    update();
+    const f = s1_file(t, 'Sam Test');
+    return { before, withIt, text: JSON.stringify(f), extras: f.people[0].overlay.extras.map(x => x.id),
+      added: her.overlay.extras.map(x => x.id) };
+  });
+  eq([r.before, r.withIt], [false, true], 'backup-bottoms shows on her tab only with her period answer');
+  assert(r.added.includes('r-backup-bottoms'), 'Add put it in her overlay: ' + r.added);
+  eq(r.extras, ['x-big-hat'], 'her other extras still travel');
+  assert(!r.text.includes('backup-bottoms'), 'no trace of it in the file');
+});
+
+test('s1_ a phone that never chose its list takes the picked adult\'s; a chosen one stays', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const f = { kind: 'pack-list-trip', v: 1, trip: { start: '2027-03-02', end: '2027-03-05',
+      answers: { tripType: 'leisure' } },
+      people: [{ name: 'Adult One', kind: 'her', me: { me_makeup: 'full' } }, { name: 'Teen One', kind: 'kid', age: 'teen' },
+        { name: 'Sam Test', kind: 'him', sender: true }] };
+    const run = (profile, pick) => {
+      __reset(); __today('2027-01-20'); state.profile = profile;
+      const t = s1_import(f, pick), ids = listItems(buildList(t)).map(i => i.id);
+      return { profile: state.profile, me: state.me, her: ids.includes('period-products') || ids.includes('makeup-bag') ||
+        ids.some(id => HER_RULES.some(x => x.id === id) && !RULES.some(x => x.id === id)),
+        his: ['ipad', 'contacts', 'hair-pomade'].filter(id => ids.includes(id)) };
+    };
+    return { fresh: run(null, 0), him: run('him', 0), kid: run(null, 1), herPhone: run('her', 2) };
+  });
+  eq([r.fresh.profile, r.fresh.me, r.fresh.her, r.fresh.his], ['her', {}, true, []], 'a fresh phone gets her list');
+  eq([r.him.profile, r.him.his.length > 0], ['him', true], 'a chosen profile never changes');
+  eq(r.kid.profile, null, 'a kid pick changes nothing');
+  eq(r.herPhone.profile, 'her');
+  // the same through Settings on a fresh page
+  const f = { kind: 'pack-list-trip', v: 1, trip: { start: '2027-03-02', end: '2027-03-05' },
+    people: [{ name: 'Adult One', kind: 'her' }, { name: 'Sam Test', kind: 'him', sender: true }] };
+  await page.evaluate(() => { __reset(); __today('2027-01-20'); go('settings'); });
+  await page.setInputFiles('[data-change="s1File"]',
+    { name: 'trip.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(f)) });
+  await page.locator('.s1-who').first().click();
+  await page.waitForSelector('.ps-tabs');
+  eq(await page.evaluate(() => [state.profile, buildList(state.trips[0]).groups.length > 0,
+    listItems(buildList(state.trips[0])).some(i => i.id === 'ipad')]), ['her', true, false]);
+});
 // ==== end S1 tests ====
 
 // ==== run ====

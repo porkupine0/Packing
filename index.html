@@ -272,7 +272,14 @@ svg { display: block; }
 .repack-btn { width: 100%; margin-bottom: 4px; }
 .s1-send-btn { width: 100%; margin-bottom: 4px; }
 .s1-people { display: grid; gap: 8px; }
-.s1-who { display: grid; justify-items: start; text-align: left; width: 100%; padding: 10px 14px; min-height: 56px; }
+.s1-who { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; text-align: left;
+  width: 100%; padding: 8px 14px; min-height: 56px; }
+.set .s1-open .hint { margin: 12px 0; }
+.set .s1-open .msg { margin: 12px 0 0; color: var(--accent); }
+.set .s1-open .msg.bad { color: var(--warn); }
+.s1-send .card { margin-bottom: 18px; }
+.s1-send .card p:first-child { margin-top: 0; }
+.s1-send .card p:last-child { margin-bottom: 0; }
 .s1-who b { font-weight: 600; }
 .s1-who span { color: var(--muted); font-size: 13px; font-weight: 400; }
 /*  */
@@ -2892,7 +2899,7 @@ SCREENS.sendTrip = function () {
   const trip = curTrip();
   if (!trip || !partyOf(trip).length) { state.view = { name: 'home', tripId: null }; return SCREENS.home(); }
   const names = partyOf(trip).map(ps_name).concat(['you']);
-  return topbar('Send this trip', backBtn('openTrip', tripTitle(trip), trip.id)) + '<main class="wrap form s1-send">' +
+  return topbar('Send this trip', backBtn('openTrip', 'Back', trip.id)) + '<main class="wrap form s1-send">' +
     '<div class="card"><p>A file for someone on this trip. They open it in Pack List (Settings, Open a trip someone ' +
     'sent), pick who they are, and get the trip with their own list.</p>' +
     '<p class="hint"><b>Goes:</b> the dates and answers, the trip questions, ' + esc(names.slice(0, -1).join(', ')) +

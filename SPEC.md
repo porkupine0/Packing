@@ -925,7 +925,7 @@ one-time file: there is no server and no sync.
 | 2 | K3 boy or girl on a kid's list | Sonnet, medium | J9 | merged at 124069c |
 | 3 | T2 kids' suggestions on the kid's tab | Sonnet, medium | J6 | merged at 57a3690 (t3-before.json rebuilt from T2 at the merge) |
 | 3 | T3 her trip questions on her tab | Opus, medium | J7 | merged at c2a85cc |
-| 4 | S1 send a family trip | Opus, high | J8 | not started |
+| 4 | S1 send a family trip | Opus, high | J8 | running (from 966d1da, Dec 11) |
 | 5 | none: buffer, end-to-end screenshots, advisor sign-off, the go-live question in the morning note | n/a | n/a | not started |
 
 Each chat starts from the `claude/pack-v8` SHA its session prompt names (after the previous night's merges) and reads

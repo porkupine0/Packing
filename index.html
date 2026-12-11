@@ -270,6 +270,11 @@ svg { display: block; }
 .tc-menu.confirm { flex-wrap: wrap; }
 .tc-menu.confirm span { flex-basis: 100%; font-size: 14px; color: var(--warn); }
 .repack-btn { width: 100%; margin-bottom: 4px; }
+.s1-send-btn { width: 100%; margin-bottom: 4px; }
+.s1-people { display: grid; gap: 8px; }
+.s1-who { display: grid; justify-items: start; text-align: left; width: 100%; padding: 10px 14px; min-height: 56px; }
+.s1-who b { font-weight: 600; }
+.s1-who span { color: var(--muted); font-size: 13px; font-weight: 400; }
 /*  */
 /*  */
 /*  */
@@ -2226,7 +2231,7 @@ SCREENS.settings = function () {
       '<button class="btn" data-act="restoreCancel">Cancel</button>' +
       '<button class="btn primary" data-act="restoreConfirm">Replace</button></div></div>' : '') +
     (ui.msg ? '<p class="msg' + (ui.msgBad ? ' bad' : '') + '" role="status">' + esc(ui.msg) + '</p>' : '') +
-    '</div>' + q_settingsHtml() + peopleSettingsHtml() + setupHtml() + settingsExtrasC() +
+    '</div>' + s1_settingsHtml() + q_settingsHtml() + peopleSettingsHtml() + setupHtml() + settingsExtrasC() +
     '<h2>About</h2><div class="card"><p style="margin:0">Pack List v' + APP_VERSION + '. A packing checklist for ' +
     'work trips. Works offline; nothing leaves this phone unless you back it up.</p></div>' +
     '</main>';
@@ -2704,7 +2709,7 @@ ACTIONS.deleteGo = el => {
 };
 function tripActionsB(trip) {
   return '<button class="btn repack-btn" data-act="openRepack" data-id="' + esc(trip.id) + '">' +
-    'Repack before checkout</button>';
+    'Repack before checkout</button>' + tripActionsS1(trip);   // Amendment 8 (S1): a family trip can be sent
 }
 ACTIONS.openRepack = el => go('repack', el.dataset.id);
 // Copy: answers (with bags), overlay (counts, removed, extras, bags) and place carry over. Dates, ticks, notes and
@@ -2766,6 +2771,195 @@ ACTIONS.repackTick = el => {
   if (!it) return;
   if (isPacked(repacked, it)) delete repacked[id]; else repacked[id] = it.count;
   update();
+};
+// ---- Amendment 8 (J8, chat S1): send a family trip to another phone, and open one someone sent. A one-time file:
+// no server, no sync. Shape: { kind: 'pack-list-trip', v: 1, trip: { name, start, end, answers, quiz, place },
+// people: [{ name, kind, age?, me?, answers?, overlay?, quiz?, sender? }], shared?: { overlay } }. It carries answers
+// and overlays, never built rows. Never the owner's own: OWNER_ONLY rows, the meds kit, setup-code items, standing
+// changes, notes, period, me_nursing, ticks (packed, repacked), skipped suggestions or the forecast.
+const S1_KIND = 'pack-list-trip';
+const S1_MAX_BYTES = 256 * 1024, S1_MAX_PEOPLE = 30;
+// screen-only: the sender's name, the send screen's line, and Settings' open card ({ file, name } while it asks)
+const s1_ui = { name: '', msg: '', bad: false, open: null, openMsg: '', openBad: false };
+// the trip-wide questions: every trip question but `who` (derived from the party), the owner's own (OWNER_QUIZ_KEYS)
+// and the nocopy ones
+const s1_tripKey = x => !x.part && x.key !== 'who' && !OWNER_QUIZ_KEYS.includes(x.key) && !x.nocopy;
+function s1_tripQuiz(q) {
+  const out = {};
+  QUIZ.forEach(x => { if (s1_tripKey(x) && has(q, x.key)) out[x.key] = clone(q[x.key]); });
+  return out;
+}
+// the ids on her tab only because of her period answer: her tab built with it and without it
+function s1_periodOnly(trip, p) {
+  if (p.kind !== 'her' || !has(p.quiz, 'period')) return [];
+  const t = clone(trip), ids = () => {
+    const l = buildList(t, p.id);
+    return listItems(l).concat(l.removed).map(i => i.id);
+  };
+  const withIt = ids();
+  delete partyMember(t, p.id).quiz.period;
+  const without = ids();
+  return withIt.filter(id => !without.includes(id));
+}
+// a person's overlay for the file: no meds-kit extras, nothing about the ids in drop
+function s1_overlay(ov, drop) {
+  const o = migrateOverlay(clone(ov));
+  o.extras = o.extras.filter(x => x.kit !== 'meds');
+  o.removed = o.removed.filter(id => !drop.includes(id));
+  drop.forEach(id => { delete o.counts[id]; delete o.bags[id]; delete o.last[id]; });
+  return cleanOverlay(o);
+}
+const s1_own = a => compact({ workDays: a.workDays, workoutsThere: a.workoutsThere, leaveDayWorkout: a.leaveDayWorkout });
+// The file for a family trip. name: the sender's name on the other phone (at most 30 characters).
+function s1_file(trip, name) {
+  const a = trip.answers, her = state.profile === 'her';
+  const people = partyOf(trip).map(p => compact({ name: p.name, kind: p.kind, age: p.age || undefined,
+    me: compact(clone(p.me || {})), answers: s1_own(p.answers), overlay: s1_overlay(p.overlay, s1_periodOnly(trip, p)),
+    quiz: p.kind === 'her' ? compact(q_copyable(p.quiz)) : undefined }));
+  // the sender: their profile's list and About-you answers (never nursing), their own work days and workouts
+  people.push(compact({ name: str(name).trim().slice(0, 30), kind: her ? 'her' : 'him',
+    me: her ? compact(meCounted(state.me, true)) : undefined, answers: s1_own(a), sender: true }));
+  const file = { kind: S1_KIND, v: 1, trip: compact({ name: trip.name.trim(), start: trip.start, end: trip.end,
+    answers: { dressNights: a.dressNights, transport: a.transport, weather: a.weather, bags: a.bags,
+      tripType: a.tripType || 'work' },
+    quiz: compact(s1_tripQuiz(q_answers(trip))), place: trip.place || undefined }), people };
+  const shared = trip.shared && cleanOverlay(trip.shared.overlay);
+  if (shared) file.shared = { overlay: shared };
+  return file;
+}
+// Reads a sent file's text. Gives { file } or { msg } (a plain line; nothing changes).
+function s1_read(text) {
+  const bad = { msg: 'That file isn\'t a trip from Pack List. Nothing was added.' };
+  if (str(text).length > S1_MAX_BYTES) return { msg: 'That file is too big to be a trip from Pack List.' };
+  let f = null;
+  try { f = JSON.parse(text); } catch (e) { return bad; }
+  if (!isObj(f) || f.kind !== S1_KIND) return bad;
+  if (typeof f.v === 'number' && f.v > 1) return { msg: 'That trip comes from a newer Pack List. Update the app, ' +
+    'then open it again.' };
+  const t = f.trip, people = arr(f.people);
+  if (f.v !== 1 || !isObj(t) || !isDate(t.start) || !isDate(t.end) || t.end < t.start || !people.length ||
+    people.length > S1_MAX_PEOPLE || !people.every(isObj)) return bad;
+  return { file: f };
+}
+// Adds the sent trip as a new trip, with people[me] as this phone's owner: their own profile, setup code and
+// every-trip items, with the chosen person's work days, workouts and leave-day workout. Everyone else joins as a
+// snapshot (never a saved person), each through migrateParty with a new id. Ticks start empty. Returns the trip.
+function s1_import(f, me) {
+  const t = f.trip, people = f.people, mine = people[me], kind = oneOf(mine.kind, PEOPLE_KINDS, 'him');
+  const own = migratePartyAnswers(mine.answers, kind, { dressNights: [] });
+  const answers = Object.assign(isObj(t.answers) ? clone(t.answers) : {},
+    { workDays: own.workDays, workoutsThere: own.workoutsThere, leaveDayWorkout: own.leaveDayWorkout });
+  // no work days of their own: a Business or Both trip is Leisure on their phone (no computer or work rows), and a
+  // Business trip's dress nights (the sender's work dinners) stay behind, as on their tab
+  if (answers.tripType !== 'leisure' && !own.workDays) {
+    if (answers.tripType !== 'both') answers.dressNights = [];
+    answers.tripType = 'leisure';
+  }
+  const quiz = s1_tripQuiz(migrateQuiz(t.quiz));
+  // a Women's adult's own trip answers (never period) become hers
+  if (kind === 'her') Object.assign(quiz, q_copyable(migratePartyQuiz(mine.quiz, 'her')));
+  const party = people.filter((p, i) => i !== me).map(p => ({ id: newId('p-'), name: p.name, kind: p.kind,
+    age: p.age, me: p.me, answers: p.answers, overlay: p.overlay, quiz: q_copyable(isObj(p.quiz) ? p.quiz : {}) }));
+  const trip = migrateTrip({ id: newId('t-'), created: Date.now(), name: str(t.name).trim().slice(0, 60),
+    start: t.start, end: t.end, answers, overlay: mine.overlay, standing: clone(state.standing), place: t.place,
+    quiz, party, shared: party.length ? { overlay: isObj(f.shared) ? f.shared.overlay : {} } : undefined });
+  fitAnswers(trip.answers, tripNights(trip));
+  trip.party.forEach(p => fitAnswers(p.answers, tripNights(trip)));
+  state.trips.unshift(trip);
+  return trip;
+}
+// the file through the share sheet, the same way Back up works, else a download. Gives the line to show.
+async function s1_shareFile(text, name) {
+  let file = null;
+  try { file = new File([text], name, { type: 'application/json' }); } catch (e) { file = null; }
+  if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'Pack List trip' });
+      return 'Trip shared.';
+    } catch (e) {
+      if (e && e.name === 'AbortError') return null;
+    }
+  }
+  downloadFile(text, name);
+  return 'Saved as ' + name + '. Send that file to them.';
+}
+function tripActionsS1(trip) {
+  return partyOf(trip).length ? '<button class="btn s1-send-btn" data-act="s1Open" data-id="' + esc(trip.id) + '">' +
+    'Send this trip</button>' : '';
+}
+ACTIONS.s1Open = el => { s1_ui.msg = ''; s1_ui.bad = false; go('sendTrip', el.dataset.id); };
+SCREENS.sendTrip = function () {
+  const trip = curTrip();
+  if (!trip || !partyOf(trip).length) { state.view = { name: 'home', tripId: null }; return SCREENS.home(); }
+  const names = partyOf(trip).map(ps_name).concat(['you']);
+  return topbar('Send this trip', backBtn('openTrip', tripTitle(trip), trip.id)) + '<main class="wrap form s1-send">' +
+    '<div class="card"><p>A file for someone on this trip. They open it in Pack List (Settings, Open a trip someone ' +
+    'sent), pick who they are, and get the trip with their own list.</p>' +
+    '<p class="hint"><b>Goes:</b> the dates and answers, the trip questions, ' + esc(names.slice(0, -1).join(', ')) +
+    ' and you, each person\'s changes, and Shared.</p><p class="hint"><b>Stays here:</b> your own list and its ' +
+    'changes, medicine, every-trip items, notes, ticks and the forecast.</p></div>' +
+    '<div class="block"><label class="label" for="s1-name">Your name on their phone</label>' +
+    '<input id="s1-name" class="text-in" type="text" data-input="s1Name" data-enter="s1Send" maxlength="30" ' +
+    'autocomplete="off" placeholder="First name" value="' + esc(s1_ui.name) + '" style="margin-top:6px">' +
+    '<p class="hint">You show up on their trip under this name.</p></div>' +
+    '<button class="btn primary big" data-act="s1Send">Send</button>' +
+    (s1_ui.msg ? '<p class="msg' + (s1_ui.bad ? ' bad' : '') + '" role="status">' + esc(s1_ui.msg) + '</p>' : '') +
+    '</main>';
+};
+INPUTS.s1Name = el => { s1_ui.name = el.value; };
+ACTIONS.s1Send = async () => {
+  const trip = curTrip();
+  if (!trip || !partyOf(trip).length) return;
+  const name = s1_ui.name.trim().slice(0, 30);
+  if (!name) {
+    Object.assign(s1_ui, { msg: 'Add your name first.', bad: true });
+    ui.focus = '#s1-name';
+    render();
+    return;
+  }
+  const line = await s1_shareFile(JSON.stringify(s1_file(trip, name)), 'pack-list-trip-' + trip.start + '.json');
+  if (line === null) return;
+  Object.assign(s1_ui, { msg: line, bad: false });
+  render();
+};
+// Settings: "Open a trip someone sent". It asks "Which one is you?" and always adds a new trip.
+function s1_settingsHtml() {
+  const o = s1_ui.open;
+  let h = '<h2>Trips from others</h2><div class="card s1-open"><p>Someone sent you a trip? Open the file here. It is ' +
+    'added as a new trip; nothing is replaced.</p>';
+  if (o) {
+    h += '<p><b>Which one is you?</b></p><div class="s1-people">' + o.file.people.map((p, i) => {
+      const kind = oneOf(p.kind, PEOPLE_KINDS, 'him');
+      const label = kind === 'kid' ? 'Kid · ' + AGE_BANDS[oneOf(p.age, AGE_BANDS, 'child')] : PEOPLE_KINDS[kind] + ' list';
+      return '<button class="btn s1-who" data-act="s1Pick" data-arg="' + i + '"><b>' +
+        esc(str(p.name).trim().slice(0, 30) || 'Someone') + '</b><span>' + esc(label + (p.sender ? ' · sent it' : '')) +
+        '</span></button>';
+    }).join('') + '</div><p class="hint">Your list comes from your own answers on this phone. Everyone else joins ' +
+      'the trip with their own tab.</p><div class="btns"><button class="btn" data-act="s1Cancel">Cancel</button></div>';
+  } else {
+    h += '<div class="btns"><label class="btn file-label">Open a trip someone sent<input type="file" ' +
+      'accept="application/json,.json" data-change="s1File"></label></div>';
+  }
+  if (s1_ui.openMsg) h += '<p class="msg' + (s1_ui.openBad ? ' bad' : '') + '" role="status">' + esc(s1_ui.openMsg) + '</p>';
+  return h + '</div>';
+}
+INPUTS.s1File = async el => {
+  const file = el.files && el.files[0];
+  el.value = '';
+  if (!file) return;
+  const r = file.size > S1_MAX_BYTES ? { msg: 'That file is too big to be a trip from Pack List.' }
+    : s1_read(await file.text().catch(() => ''));
+  Object.assign(s1_ui, { open: r.file ? { file: r.file, name: file.name } : null, openMsg: r.msg || '',
+    openBad: !!r.msg });
+  render();
+};
+ACTIONS.s1Cancel = () => { Object.assign(s1_ui, { open: null, openMsg: '', openBad: false }); render(); };
+ACTIONS.s1Pick = el => {
+  const o = s1_ui.open, i = Number(el.dataset.arg);
+  if (!o || !o.file.people[i]) return;
+  Object.assign(s1_ui, { open: null, openMsg: '', openBad: false });
+  const trip = s1_import(o.file, i);
+  go('trip', trip.id);
 };
 //
 //

@@ -925,8 +925,21 @@ one-time file: there is no server and no sync.
 | 2 | K3 boy or girl on a kid's list | Sonnet, medium | J9 | merged at 124069c |
 | 3 | T2 kids' suggestions on the kid's tab | Sonnet, medium | J6 | merged at 57a3690 (t3-before.json rebuilt from T2 at the merge) |
 | 3 | T3 her trip questions on her tab | Opus, medium | J7 | merged at c2a85cc |
-| 4 | S1 send a family trip | Opus, high | J8 | merged at bdf7a12 |
+| 4 | S1 send a family trip | Opus, high | J8 | merged at bdf7a12; follow-up merged at d466feb |
 | 5 | none: buffer, end-to-end screenshots, advisor sign-off, the go-live question in the morning note | n/a | n/a | not started |
+
+Night 5 open items (written after night 4; the night-5 run reads them):
+- S1 follow-up merged: a phone that never chose its list takes the picked adult's kind. Her own trip answers travel
+  (never `period`), and a suggestion added only because of her period answer stays home.
+- For the owner (plain questions in the morning note, no change without his say): should her About-them answers on
+  the sender's phone seed her About-you when she opens a sent trip? (Today they don't, so her list lacks makeup and
+  hair-tool rows until she answers About you.) Should kids be left out of "Which one is you?" (picking one gives an
+  adult list)?
+- Say in the note: a Business or Both trip opens as Leisure for someone with no work days; the place travels;
+  items typed into Shared's First aid travel; phone-to-phone sending is untested on real phones (same file type and
+  share path as Back up).
+- Her tab has no ski, golf or camera questions of her own (the owner's answers no longer reach it, by design).
+- Suggestion lists run long on a family beach trip: You 34, her 29, kids 4 to 7.
 
 Each chat starts from the `claude/pack-v8` SHA its session prompt names (after the previous night's merges) and reads
 `CLAUDE.md`, SPEC Amendment 7 (I1–I11) and this Amendment. Its section below is its whole brief; J3 applies to all.

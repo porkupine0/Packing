@@ -5219,6 +5219,261 @@ test('x_ after a reload the selected tab is scrolled into view in the tab row', 
 });
 // ==== end X tests ====
 
+// ==== S1 tests ====
+// Amendment 8 (J8): send a family trip to another phone, open one someone sent. Made-up names only.
+const s1_TRIP_KEYS = ['intl', 'flight', 'drive', 'around', 'stay', 'pool', 'kind', 'event', 'vacation', 'sea',
+  'beachdays', 'beachsetup', 'beachact', 'portdays', 'excursions', 'cabin', 'formal', 'embark', 'snow', 'skidays',
+  'outdoors', 'bugs', 'altitude', 'tz', 'laundry'];
+// in-page: a 5-person beach trip (the owner, a Women's adult, a Men's adult, a teen and a toddler), with answers,
+// overlays, ticks and skipped suggestions on several tabs. Gives the trip.
+const s1_MAKE = `(function () {
+  __today('2027-01-20');
+  const t = __trip({ start: '2027-03-02', end: '2027-03-07', tripType: 'leisure', workDays: 0, transport: 'fly',
+    dressNights: ['bizcasual'], weather: ['hot'], workoutsThere: 2, leaveDayWorkout: true, bags: ['checked', 'backpack'] },
+    { name: 'Beach week', quiz: { sea: 'beach', beachdays: '4', beachsetup: 'public', beachact: ['snorkel'],
+      stay: 'rental', pool: 'yes', flight: 'long', outdoors: ['water'], bugs: 'yes', laundry: 'yes',
+      sleep: 'light', health: ['motion'], drinks: 'most', fitness: ['gym'], downtime: ['read'] },
+      place: { name: 'Testport', region: 'Somewhere', country: 'Nowhere', lat: 20.5, lon: -156.2 } });
+  const ppl = [{ name: 'Adult One', kind: 'her', me: { me_makeup: 'full', me_hair_tools: ['dryer'] } },
+    { name: 'Adult Two', kind: 'him' }, { name: 'Teen One', kind: 'kid', age: 'teen', me: { kd_gender: 'girl' } },
+    { name: 'Kid One', kind: 'kid', age: 'toddler', me: { kd_diapers: 'yes', kd_naps: 'yes' } }]
+    .map(p => partyJoin(t, personAdd(p).id));
+  const [her, him, teen, tod] = ppl;
+  her.quiz = { occasion: ['cocktail'], heels: 'flats', period: 'likely' };
+  her.overlay.counts.socks = 3;
+  her.overlay.extras.push({ id: 'x-sun-hat-big', name: 'Big sun hat', bag: 'checked', count: 1, last: false,
+    consumable: false, kit: null, schedule: null, spare: 0 });
+  him.answers.workoutsThere = 1;
+  teen.overlay.removed.push('k-tn-headphones');
+  tod.overlay.counts['k-td-socks'] = 9;
+  t.shared.overlay.extras.push({ id: 'x-beach-tent', name: 'Beach tent', bag: 'checked', count: 1, last: false,
+    consumable: false, kit: null, schedule: null, spare: 0 });
+  t.packed.socks = 6; her.packed.socks = 3; t.shared.packed.toothpaste = 1; teen.repacked['k-tn-shirts'] = 5;
+  t.suggestSkipped.push('sunscreen'); her.suggestSkipped = ['beach-bag'];
+  update();
+  return t;
+})`;
+const s1_ctx = ctx => ctx.browser().newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'America/Denver',
+  acceptDownloads: true });
+
+test('s1_ send on one page, open on another with the other profile: every tab builds', async ({ page, ctx }) => {
+  const fs = require('fs');
+  await page.evaluate(mk => { eval(mk)(); state.view.tab = undefined; }, s1_MAKE);
+  await page.evaluate(() => { navigator.share = undefined; go('trip', state.trips[0].id); });
+  await page.locator('[data-act="s1Open"]').first().click();
+  await page.locator('#s1-name').fill('Sam Test');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('[data-act="s1Send"]').click()]);
+  eq(dl.suggestedFilename(), 'pack-list-trip-2027-03-02.json');
+  const text = fs.readFileSync(await dl.path(), 'utf8'), file = JSON.parse(text);
+  assert((await textOf(page, '.msg')).includes('Saved as pack-list-trip-2027-03-02.json'), 'says where it went');
+  eq([file.kind, file.v, file.people.length], ['pack-list-trip', 1, 5]);
+  eq(file.people.map(p => [p.name, p.kind, p.age || null, !!p.sender]), [['Adult One', 'her', null, false],
+    ['Adult Two', 'him', null, false], ['Teen One', 'kid', 'teen', false], ['Kid One', 'kid', 'toddler', false],
+    ['Sam Test', 'him', null, true]]);
+  eq(file.trip.quiz, { flight: 'long', stay: 'rental', pool: 'yes', sea: 'beach', beachdays: '4',
+    beachsetup: 'public', beachact: ['snorkel'], outdoors: ['water'], bugs: 'yes', laundry: 'yes' });
+  eq(Object.keys(file.trip.quiz).filter(k => !s1_TRIP_KEYS.includes(k)), [], 'trip-wide keys only');
+  eq(file.people[0].quiz, { occasion: ['cocktail'], heels: 'flats' }, 'her answers travel, never period');
+  eq(file.people[4].answers, { workDays: 0, workoutsThere: 2, leaveDayWorkout: true }, 'the sender\'s own workouts');
+  assert(text.length < 8000, 'a small file: ' + text.length + ' bytes');
+
+  // the other phone: Women's, with a saved person and an every-trip item of its own
+  const ctx2 = await s1_ctx(ctx), p2 = await ctx2.newPage(), errs = [];
+  p2.on('pageerror', e => errs.push('pageerror: ' + e.message));
+  p2.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
+  await p2.goto(PAGE_URL);
+  await p2.evaluate(() => {
+    __reset(); __today('2027-01-21'); state.profile = 'her'; state.me = { me_makeup: 'light' };
+    personAdd({ name: 'Saved Friend', kind: 'him' });
+    state.standing.add.push(migrateExtra({ id: 'x-travel-pillow', name: 'Travel pillow', bag: 'carryon' }));
+    go('settings');
+  });
+  const before = await p2.evaluate(() => JSON.stringify(state.people));
+  await p2.setInputFiles('[data-change="s1File"]',
+    { name: 'pack-list-trip-2027-03-02.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+  await p2.waitForSelector('.s1-who');
+  eq((await p2.locator('.s1-who b').allTextContents()), ['Adult One', 'Adult Two', 'Teen One', 'Kid One', 'Sam Test']);
+  assert((await p2.locator('.s1-who').nth(4).textContent()).includes('sent it'), 'the sender is marked');
+  await p2.locator('.s1-who').nth(0).click();
+  await p2.waitForSelector('.ps-tabs');
+  const r = await p2.evaluate(() => {
+    const t = state.trips[0], tabs = tripTabs(t), built = {};
+    tabs.forEach(tab => { built[tab] = listItems(buildList(t, tab)).length; });
+    return { n: state.trips.length, view: state.view.name, names: partyOf(t).map(p => p.name), tabs: tabs.length, built,
+      kinds: partyOf(t).map(p => p.kind), quiz: t.quiz, a: t.answers, mine: listItems(buildList(t)).map(i => i.id),
+      packed: [t.packed, t.repacked].concat(tabs.map(tab => tabRec(t, tab).packed), tabs.map(tab => tabRec(t, tab).repacked)),
+      skipped: [t.suggestSkipped].concat(partyOf(t).map(p => p.suggestSkipped)),
+      shared: t.shared.overlay.extras.map(x => x.name), him: partyOf(t)[0].answers, teen: partyOf(t)[1].overlay.removed,
+      tod: partyOf(t)[2].overlay.counts, people: JSON.stringify(state.people), place: t.place && t.place.name,
+      fc: t.forecast, savedIds: state.people.map(p => p.id), partyIds: partyOf(t).map(p => p.id) };
+  });
+  eq([r.n, r.view, r.names, r.kinds, r.tabs], [1, 'trip', ['Adult Two', 'Teen One', 'Kid One', 'Sam Test'],
+    ['him', 'kid', 'kid', 'him'], 6]);
+  Object.keys(r.built).forEach(tab => assert(r.built[tab] > 0, 'tab ' + tab + ' builds'));
+  eq(r.quiz, Object.assign({}, file.trip.quiz, { occasion: ['cocktail'], heels: 'flats' }), 'her own answers are hers');
+  eq([r.a.workDays, r.a.workoutsThere, r.a.leaveDayWorkout, r.a.tripType, r.a.dressNights, r.a.transport],
+    [0, 0, false, 'leisure', ['bizcasual'], 'fly'], 'her own work days and workouts');
+  assert(r.mine.includes('x-travel-pillow'), 'her every-trip item is on her own list');
+  assert(r.mine.includes('x-sun-hat-big'), 'the change made on her tab comes along');
+  eq(r.packed.filter(p => Object.keys(p).length), [], 'ticks start empty');
+  eq(r.skipped.filter(s => s.length), [], 'no skipped suggestions');
+  eq(r.shared, ['Beach tent']);
+  eq([r.him.workoutsThere, r.teen, r.tod], [1, ['k-tn-headphones'], { 'k-td-socks': 9 }]);
+  eq([r.people, r.place, r.fc], [before, 'Testport', null], 'saved people untouched; place, no forecast');
+  eq(r.partyIds.filter(id => r.savedIds.includes(id)), [], 'trip snapshots, not saved people');
+  // every tab shows on screen
+  for (let i = 0; i < 6; i++) {
+    await p2.locator('.ps-tabs [role="tab"], .ps-tabs button').nth(i).click();
+    assert((await p2.locator('.trip-head .bar-label').textContent()).includes('of'), 'tab ' + i + ' shows');
+  }
+  await p2.reload();
+  eq(await p2.evaluate(() => [state.trips.length, partyOf(state.trips[0]).length]), [1, 4], 'kept after a reload');
+  await ctx2.close();
+  eq(errs, []);
+});
+
+test('s1_ privacy: the file holds nothing from the never-list', async ({ page }) => {
+  const r = await page.evaluate(mk => {
+    state.profile = 'her';
+    state.me = { me_makeup: 'full', me_nursing: 'yes' };
+    applySetupCode(readSetupCode(makeSetupCode([{ id: 'x-weekly-dose', name: 'Weekly dose', kit: 'meds' }])));
+    state.standing.add.push(migrateExtra({ id: 'x-allergy-spray', name: 'Allergy spray', kit: 'meds' }));
+    state.standing.add.push(migrateExtra({ id: 'x-lucky-socks', name: 'Lucky socks zz' }));
+    state.standing.remove.push('hat');
+    state.standing.never.push('floss');
+    state.standing.last.socks = 'in';
+    const t = eval(mk)();
+    t.quiz.period = 'likely'; t.quiz.workwear = 'suit'; t.quiz.occasion = ['gown'];
+    t.overlay.extras.push(migrateExtra({ id: 'x-daily-packs', name: 'Daily packs', kit: 'meds' }));
+    t.overlay.counts.underwear = 9;
+    t.notes.forgot.push({ id: 'f-1', text: 'Forgotten thing zz', bag: 'carryon', handled: false });
+    t.notes.unneeded.push({ itemId: 'jeans', handled: false });
+    t.forecast = { fetchedAt: 1, days: [{ date: '2027-03-02', hi: 90, lo: 70, pop: 10 }], suggests: [], declined: [] };
+    const her = partyOf(t)[0];
+    her.overlay.counts['period-products'] = 2;
+    her.overlay.removed.push('period-underwear');
+    her.overlay.bags['period-purse-kit'] = 'checked';
+    her.overlay.extras.push(migrateExtra({ id: 'x-her-pills', name: 'Her pills zz', kit: 'meds' }));
+    update();
+    const herIds = listItems(buildList(t, her.id)).concat(buildList(t, her.id).removed).map(i => i.id);
+    const text = JSON.stringify(s1_file(t, 'Sam Test'));
+    return { text, file: JSON.parse(text), herIds, ownerOnly: OWNER_ONLY, ownerKeys: OWNER_QUIZ_KEYS };
+  }, s1_MAKE);
+  assert(['period-products', 'period-underwear', 'period-purse-kit'].every(id => r.herIds.includes(id)),
+    'her period answer puts those rows on her tab');
+  const never = ['Weekly dose', 'x-weekly-dose', 'Allergy spray', 'Lucky socks zz', 'Daily packs', 'Forgotten thing zz',
+    'Her pills zz', 'me_nursing', 'period', '"packed"', '"repacked"', 'suggestSkipped', 'forecast', 'standing',
+    '"notes"', '"never"', 'Merrill', '"hat"', '"floss"', 'unneeded', '"underwear"', '"meds"']
+    .concat(r.ownerOnly.map(id => '"' + id + '"'), ['"gown"', '"suit"', '"light"', '"motion"', '"most"']);
+  eq(never.filter(s => r.text.includes(s)), [], 'none of the never-list');
+  // the owner's own quiz keys appear only as her own answers (occasion, heels), never anywhere else
+  eq(r.file.people[0].quiz, { occasion: ['cocktail'], heels: 'flats' });
+  const rest = JSON.stringify(Object.assign({}, r.file, { people: r.file.people.map(p => Object.assign({}, p, { quiz: undefined })) }));
+  eq(r.ownerKeys.filter(k => rest.includes('"' + k + '"')), [], 'no owner quiz key');
+  eq(r.file.people[0].overlay.counts, { socks: 3 }, 'her other changes stay');
+  eq(r.file.people[4], { name: 'Sam Test', kind: 'her', me: { me_makeup: 'full' }, answers: { workDays: 0, workoutsThere: 2,
+    leaveDayWorkout: true }, sender: true }, 'the sender: name, kind, About you without nursing, no overlay');
+  eq(Object.keys(r.file).sort(), ['kind', 'people', 'shared', 'trip', 'v']);
+  eq(Object.keys(r.file.trip).sort(), ['answers', 'end', 'name', 'place', 'quiz', 'start']);
+});
+
+test('s1_ malformed, newer and oversized files are refused with a plain line', async ({ page }) => {
+  await page.evaluate(cal => { __trip(cal, { name: 'Mine' }); go('settings'); }, CALIBRATION);
+  const ok = { kind: 'pack-list-trip', v: 1, trip: { start: '2027-03-02', end: '2027-03-05' },
+    people: [{ name: 'A', kind: 'him' }, { name: 'B', kind: 'her', sender: true }] };
+  const cases = [
+    ['not json', 'this is not json {', 'isn\'t a trip'],
+    ['a backup', JSON.stringify({ v: 1, trips: [] }), 'isn\'t a trip'],
+    ['bad dates', JSON.stringify(Object.assign({}, ok, { trip: { start: '2027-03-05', end: '2027-03-02' } })), 'isn\'t a trip'],
+    ['no people', JSON.stringify(Object.assign({}, ok, { people: [] })), 'isn\'t a trip'],
+    ['a person not an object', JSON.stringify(Object.assign({}, ok, { people: ['A'] })), 'isn\'t a trip'],
+    ['newer', JSON.stringify(Object.assign({}, ok, { v: 2 })), 'newer Pack List'],
+    ['too big', JSON.stringify(Object.assign({}, ok, { pad: 'x'.repeat(300 * 1024) })), 'too big'],
+  ];
+  for (const [label, body, line] of cases) {
+    await page.setInputFiles('[data-change="s1File"]',
+      { name: 'trip.json', mimeType: 'application/json', buffer: Buffer.from(body) });
+    await page.waitForSelector('.s1-open .msg.bad');
+    assert((await textOf(page, '.s1-open .msg')).includes(line), label + ': ' + await textOf(page, '.s1-open .msg'));
+    eq(await page.locator('.s1-who').count(), 0, label + ': nothing to pick');
+    await page.evaluate(() => { s1_ui.openMsg = ''; render(); });
+  }
+  eq(await page.evaluate(() => state.trips.map(t => t.name)), ['Mine'], 'nothing added');
+  // a good file asks, and Cancel adds nothing
+  await page.setInputFiles('[data-change="s1File"]',
+    { name: 'trip.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(ok)) });
+  await page.waitForSelector('.s1-who');
+  await page.locator('[data-act="s1Cancel"]').click();
+  eq(await page.evaluate(() => state.trips.length), 1);
+  eq(await page.evaluate(() => [s1_read('x'.repeat(300 * 1024)).msg.includes('too big'), !!s1_read(JSON.stringify(
+    { kind: 'pack-list-trip', v: 1, trip: { start: '2027-03-02', end: '2027-03-05' }, people: Array(31).fill({}) })).file]),
+    [true, false], 'too many people');
+});
+
+test('s1_ open: everyone goes through migrateParty; the receiver\'s saved people are untouched', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    __today('2027-01-20');
+    personAdd({ name: 'Saved One', kind: 'her', me: { me_makeup: 'full' } });
+    personAdd({ name: 'Saved Kid', kind: 'kid', age: 'child' });
+    const savedBefore = JSON.stringify(state.people);
+    const f = { kind: 'pack-list-trip', v: 1,
+      trip: { name: 'Lake', start: '2027-03-02', end: '2027-03-05', answers: { tripType: 'work', dressNights: ['business'],
+        transport: 'drive', weather: [], bags: ['carryon'], workDays: 9 },
+        quiz: { stay: 'hotel', sleep: 'light', period: 'likely', who: ['alone'], bogus: 'x', workwear: 'suit' } },
+      people: [
+        { name: 'Kid Q', kind: 'kid', age: 'teen', me: { kd_gender: 'boy', kd_bogus: 'x', me_makeup: 'full' },
+          quiz: { period: 'likely', occasion: ['gown'] }, answers: { workDays: 3, workoutsThere: 2 },
+          packed: { socks: 2 }, repacked: { socks: 2 }, suggestSkipped: ['x'], bogus: 1, id: 'p-taken' },
+        { name: 'Her Q', kind: 'her', me: { me_makeup: 'light', me_nursing: 'yes' },
+          quiz: { period: 'likely', heels: 'flats', bogus: 'x' }, overlay: { counts: { socks: 4 } } },
+        { name: 'Sender Q', kind: 'him', answers: { workDays: 2, workoutsThere: 1, leaveDayWorkout: true }, sender: true },
+      ] };
+    const a = s1_import(f, 2), b = s1_import(f, 1), c = s1_import(f, 0);
+    const pick = t => partyOf(t).map(p => ({ name: p.name, kind: p.kind, age: p.age, me: p.me, quiz: p.quiz,
+      answers: p.answers, packed: p.packed, repacked: p.repacked, skipped: p.suggestSkipped, keys: Object.keys(p).sort() }));
+    return { savedBefore, savedAfter: JSON.stringify(state.people), n: state.trips.length,
+      a: { answers: a.answers, quiz: a.quiz, party: pick(a), comp: listItems(buildList(a)).some(i => i.id === 'computer') },
+      b: { answers: b.answers, quiz: b.quiz, ov: b.overlay.counts, party: pick(b),
+        comp: listItems(buildList(b)).some(i => i.id === 'computer') },
+      c: { answers: c.answers, quiz: c.quiz }, keys: Object.keys(partyMember(a, partyOf(a)[0].id)).sort(),
+      ids: [a, b, c].map(t => t.id), pids: partyOf(a).map(p => p.id) };
+  });
+  eq(r.savedAfter, r.savedBefore, 'saved people untouched');
+  eq(r.n, 3, 'each open adds a new trip');
+  eq(new Set(r.ids).size, 3);
+  assert(!r.pids.includes('p-taken'), 'new ids');
+  // the sender chosen: their work days, Business kept with its dress nights
+  eq([r.a.answers.tripType, r.a.answers.workDays, r.a.answers.workoutsThere, r.a.answers.leaveDayWorkout,
+    r.a.answers.dressNights], ['work', 2, 1, true, ['business']]);
+  assert(r.a.comp, 'a working receiver gets the computer');
+  eq(r.a.quiz, { stay: 'hotel' }, 'trip-wide keys only; the sender\'s own never come in');
+  const kid = r.a.party[0], her = r.a.party[1];
+  eq([kid.me, kid.quiz, kid.answers.workDays, kid.answers.workoutsThere, kid.packed, kid.repacked, kid.skipped],
+    [{ kd_gender: 'boy', kd_bogus: 'x' }, {}, 0, 0, {}, {}, []], 'a kid: no quiz, no work, no ticks');
+  eq(r.keys, ['age', 'answers', 'id', 'kind', 'me', 'name', 'overlay', 'packed', 'quiz', 'repacked', 'suggestSkipped']);
+  eq([her.me, her.quiz], [{ me_makeup: 'light' }, { heels: 'flats' }], 'her: no nursing, no period, no unknown key');
+  // a non-working adult chosen on a Business trip: Leisure, without the sender's work dinners or the computer
+  eq([r.b.answers.tripType, r.b.answers.workDays, r.b.answers.dressNights, r.b.comp], ['leisure', 0, [], false]);
+  eq(r.b.quiz, { stay: 'hotel', heels: 'flats' }, 'her own answers are hers, never period');
+  eq(r.b.ov, { socks: 4 }, 'her tab\'s changes come with her');
+  eq(r.b.party.map(p => p.name), ['Kid Q', 'Sender Q']);
+  eq([r.c.answers.tripType, r.c.answers.workDays, r.c.quiz], ['leisure', 0, { stay: 'hotel' }], 'a kid chosen');
+});
+
+test('s1_ Send this trip shows on family trips only', async ({ page }) => {
+  await page.evaluate(cal => { __trip(cal, { name: 'Solo' }); go('trip', state.trips[0].id); }, CALIBRATION);
+  eq(await page.locator('[data-act="s1Open"]').count(), 0, 'no party, no Send');
+  await page.evaluate(() => { partyJoin(state.trips[0], personAdd({ name: 'Adult Two', kind: 'him' }).id); update(); });
+  eq(await page.locator('[data-act="s1Open"]').count(), 1);
+  await page.locator('[data-act="s1Open"]').click();
+  await page.locator('[data-act="s1Send"]').click();
+  assert((await textOf(page, '.msg.bad')).includes('Add your name first'), 'a name is needed');
+  eq(await page.evaluate(() => document.activeElement.id), 's1-name');
+  await page.locator('[data-act="openTrip"]').first().click();
+  eq(await page.evaluate(() => state.view.name), 'trip');
+});
+// ==== end S1 tests ====
+
 // ==== run ====
 (async () => {
   const only = process.argv[2];

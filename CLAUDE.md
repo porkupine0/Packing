@@ -257,3 +257,9 @@ Round 8 is built over several nights from SPEC Amendment 8 (J1 roadmap, J2 pins,
   answers. View `herTrip` (card "Her trip questions" on her tab). `heat-patch` is the one meds row a person can get.
 - `tests/fixtures/t3-before.json` is T3's matrix on the build just before T3 (T2's 56d0765); rebuild it the same way
   if a merge moves suggestions on purpose.
+- S1: "Send this trip" (family trips) and Settings' "Open a trip someone sent" live in B's `s1_` block (`s1_file`,
+  `s1_read`, `s1_import`, `SCREENS.sendTrip`; A's Settings calls `s1_settingsHtml()`). The file is
+  `{ kind: 'pack-list-trip', v: 1, trip, people, shared? }`: answers and overlays, never built rows or ids. The
+  trip-wide quiz is every trip question but `who`, `OWNER_QUIZ_KEYS` and `nocopy` ones. The place travels, the forecast
+  never does. On import the chosen person's overlay becomes the trip's; a chosen Women's adult's own trip answers
+  (never `period`) become the trip's quiz. With no work days of their own, a Business or Both trip opens as Leisure.

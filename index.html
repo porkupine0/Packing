@@ -2796,22 +2796,26 @@ function s1_tripQuiz(q) {
   QUIZ.forEach(x => { if (s1_tripKey(x) && has(q, x.key)) out[x.key] = clone(q[x.key]); });
   return out;
 }
-// the ids on her tab only because of her period answer: her tab built with it and without it
+// the ids on her tab only because of her period answer: her tab built with it and without it, and her added
+// suggestions ('r-' + key) whose entry shows on her tab with it and not without it
 function s1_periodOnly(trip, p) {
   if (p.kind !== 'her' || !has(p.quiz, 'period')) return [];
-  const t = clone(trip), ids = () => {
-    const l = buildList(t, p.id);
-    return listItems(l).concat(l.removed).map(i => i.id);
+  const t = clone(trip), adds = p.overlay.extras.map(x => x.id).filter(id => id.startsWith('r-'));
+  const look = () => {
+    const l = buildList(t, p.id), c = f_ctx(t, l, p.id);
+    return { ids: listItems(l).concat(l.removed).map(i => i.id),
+      sug: adds.filter(id => SUGGESTIONS.some(s => 'r-' + s.key === id && s.when(c))) };
   };
-  const withIt = ids();
+  const withIt = look();
   delete partyMember(t, p.id).quiz.period;
-  const without = ids();
-  return withIt.filter(id => !without.includes(id));
+  const without = look();
+  return withIt.ids.filter(id => !without.ids.includes(id))
+    .concat(withIt.sug.filter(id => !without.sug.includes(id)));
 }
 // a person's overlay for the file: no meds-kit extras, nothing about the ids in drop
 function s1_overlay(ov, drop) {
   const o = migrateOverlay(clone(ov));
-  o.extras = o.extras.filter(x => x.kit !== 'meds');
+  o.extras = o.extras.filter(x => x.kit !== 'meds' && !drop.includes(x.id));
   o.removed = o.removed.filter(id => !drop.includes(id));
   drop.forEach(id => { delete o.counts[id]; delete o.bags[id]; delete o.last[id]; });
   return cleanOverlay(o);
@@ -2853,6 +2857,8 @@ function s1_read(text) {
 // snapshot (never a saved person), each through migrateParty with a new id. Ticks start empty. Returns the trip.
 function s1_import(f, me) {
   const t = f.trip, people = f.people, mine = people[me], kind = oneOf(mine.kind, PEOPLE_KINDS, 'him');
+  // a phone that never chose its list takes the picked adult's (a kid pick changes nothing); a chosen one stays
+  if (!state.profile && kind !== 'kid') state.profile = kind;
   const own = migratePartyAnswers(mine.answers, kind, { dressNights: [] });
   const answers = Object.assign(isObj(t.answers) ? clone(t.answers) : {},
     { workDays: own.workDays, workoutsThere: own.workoutsThere, leaveDayWorkout: own.leaveDayWorkout });

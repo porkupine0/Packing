@@ -926,7 +926,7 @@ one-time file: there is no server and no sync.
 | 3 | T2 kids' suggestions on the kid's tab | Sonnet, medium | J6 | merged at 57a3690 (t3-before.json rebuilt from T2 at the merge) |
 | 3 | T3 her trip questions on her tab | Opus, medium | J7 | merged at c2a85cc |
 | 4 | S1 send a family trip | Opus, high | J8 | merged at bdf7a12; follow-up merged at d466feb |
-| 5 | none: buffer, end-to-end screenshots, advisor sign-off, the go-live question in the morning note | n/a | n/a | not started |
+| 5 | none: buffer, end-to-end screenshots, advisor sign-off, the go-live question in the morning note | n/a | n/a | checked Dec 12 (advisor signed off); waiting for the owner's OK to go live |
 
 Night 5 open items (written after night 4; the night-5 run reads them):
 - S1 follow-up merged: a phone that never chose its list takes the picked adult's kind. Her own trip answers travel
@@ -940,6 +940,9 @@ Night 5 open items (written after night 4; the night-5 run reads them):
   share path as Back up).
 - Her tab has no ski, golf or camera questions of her own (the owner's answers no longer reach it, by design).
 - Suggestion lists run long on a family beach trip: You 34, her 29, kids 4 to 7.
+- Night 5 found: after she opens a sent trip, her next new trip starts as Business with 0 work days (the opened trip
+  counts as an earlier trip, so her first-trip Leisure start no longer applies). Not fixed; for the owner.
+- Night 5 counts (Both trip, beach, pool, the owner's sleep and fitness answered): You 41, her 31, teen 4, toddler 7.
 
 Each chat starts from the `claude/pack-v8` SHA its session prompt names (after the previous night's merges) and reads
 `CLAUDE.md`, SPEC Amendment 7 (I1–I11) and this Amendment. Its section below is its whole brief; J3 applies to all.

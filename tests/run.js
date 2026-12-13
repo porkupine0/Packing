@@ -47,7 +47,7 @@ test('golden: calibration trip builds exactly the owner\'s list', async ({ page 
       items: g.items.map(i => [i.id, i.count, i.label, i.bag]) })).concat([{ removed: l.removed.length }]);
   }, CALIBRATION);
   eq(r, [
-    { key: 'last', title: 'Pack after the gym', items: [
+    { key: 'last', title: 'Backpack/purse', items: [
       ['toiletries', 1, 'Toiletry bag', 'carryon'], ['ipad', 1, 'iPad', 'backpack'],
       ['charging-station', 1, 'Charging station', 'backpack'], ['airpods', 1, 'AirPods', 'backpack']] },
     { key: 'toiletry', title: 'Toiletry bag', items: [
@@ -76,7 +76,7 @@ test('golden: calibration trip builds exactly the owner\'s list', async ({ page 
   eq((await page.evaluate(() => RULES.filter(r => r.beyond).map(r => r.id))).sort(), a_BEYOND.slice().sort());
   // and the checklist shows it, kit rows tagged with their bag, and no meds kit while it has nothing in it
   const text = await page.locator('main').textContent();
-  for (const s of ['Pack after the gym', '6 Socks', '3 Merrill shirts', 'Charging cable (USB-C)', '0 of 32 packed']) {
+  for (const s of ['Backpack/purse', '6 Socks', '3 Merrill shirts', 'Charging cable (USB-C)', '0 of 32 packed']) {
     assert(text.includes(s), 'checklist shows "' + s + '"');
   }
   eq(await page.locator('[data-group="toiletry"] .tag').allTextContents(), Array(6).fill('Carry-on'));
@@ -135,7 +135,7 @@ test('conditional: 0 nights (a day trip)', async ({ page }) => {
 
 test('pack-last group title both ways', async ({ page }) => {
   let l = await listOf(page, CALIBRATION);
-  eq(l.titles.last, 'Pack after the gym');
+  eq(l.titles.last, 'Backpack/purse');
   l = await listOf(page, Object.assign({}, CALIBRATION, { leaveDayWorkout: false }));
   eq(l.titles.last, 'Pack the morning you leave');
   eq(ids(l.last), ['toiletries', 'ipad', 'charging-station', 'airpods']);
@@ -782,7 +782,7 @@ test('pack last: move in and out for this trip only, kept on reload', async ({ p
   eq(await page.locator('[data-panel="mouse"] [data-act="lastPick"]').evaluateAll(b => b.map(x =>
     [x.textContent, x.getAttribute('aria-pressed')])), [['With the bags', 'true'], ['After the gym', 'false']]);
   await page.locator('[data-act="lastPick"][data-id="mouse"][data-arg="in"]').click();
-  assert((await textOf(page, '[data-panel="mouse"] .last-ask')).includes('Move to “Pack after the gym” for'));
+  assert((await textOf(page, '[data-panel="mouse"] .last-ask')).includes('Move to “Backpack/purse” for'));
   eq(await page.evaluate(() => state.trips[0].overlay.last), {}, 'nothing changes before the choice');
   // picking the current side again cancels the question
   await page.locator('[data-act="lastPick"][data-id="mouse"][data-arg="out"]').click();
@@ -1230,7 +1230,7 @@ test('her golden: the calibration trip builds exactly her list', async ({ page }
       .concat([{ removed: l.removed.length }]);
   }, CALIBRATION);
   eq(r, [
-    { key: 'last', title: 'Pack after the gym', items: [
+    { key: 'last', title: 'Backpack/purse', items: [
       ['toiletries', 1, 'Toiletry bag', 'carryon'], ['phone-charger', 1, 'Phone charger', 'backpack']] },
     { key: 'toiletry', title: 'Toiletry bag', items: [
       ['deodorant', 1, 'Deodorant', 'carryon'], ['toothpaste', 1, 'Toothpaste', 'carryon'],
@@ -1620,7 +1620,7 @@ test('pe: each person gets their own table; defaults on joining; their answers o
   assert(r.baby.includes('k-bb-diapers') && !r.baby.includes('toothbrush') && !r.baby.includes('underwear'), 'baby band');
   assert(r.teen.includes('k-tn-underwear') && r.teen.includes('k-tn-phone') && !r.teen.includes('k-bb-diapers'), 'teen band');
   eq(r.worked, ['men-work-shirts:2', 'computer:1']);
-  eq(r.lastTitle, 'Pack after the gym', 'the pack-last title follows the person\'s own answer');
+  eq(r.lastTitle, 'Backpack/purse', 'the pack-last title follows the person\'s own answer');
 });
 
 test('pe: no owner-only row, kit or standing change ever reaches another tab', async ({ page }) => {
@@ -2440,7 +2440,7 @@ test('ps: the adult card writes that person\'s answers; a kid gets no card', asy
   eq([r.m.workDays, r.m.workoutsThere, r.m.leaveDayWorkout], [2, 1, true]);
   eq(r.owner, [3, 3], 'your answers stay');
   assert(r.ids.includes('men-work-shirts') && r.ids.includes('gym-shirts'), 'their list follows');
-  eq(r.title, 'Pack after the gym');
+  eq(r.title, 'Backpack/purse');
   // Leisure: no work-days row
   await page.evaluate(() => { state.trips[0].answers.tripType = 'leisure'; render(); });
   eq(await page.locator('[data-act="psStep"][data-id="workDays"]').count(), 0);

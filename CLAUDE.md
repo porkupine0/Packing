@@ -263,3 +263,5 @@ Round 8 is built over several nights from SPEC Amendment 8 (J1 roadmap, J2 pins,
   trip-wide quiz is every trip question but `who`, `OWNER_QUIZ_KEYS` and `nocopy` ones. The place travels, the forecast
   never does. On import the chosen person's overlay becomes the trip's; a chosen Women's adult's own trip answers
   (never `period`) become the trip's quiz. With no work days of their own, a Business or Both trip opens as Leisure.
+- Owner, Dec 13: with a leave-day workout the pack-last group is titled "Backpack/purse" (was "Pack after the gym").
+  "Pack the morning you leave" and the Pack control's short label "After the gym" are unchanged.

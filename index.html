@@ -1542,7 +1542,7 @@ function buildShared(trip) {
   return finishList(items, {}, emptyStanding(), rec.overlay, a.bags, lastTitle(trip), SHARED_KITS);
 }
 function lastTitle(trip, tab) {
-  return tabAnswers(trip, tab).leaveDayWorkout ? 'Pack after the gym' : 'Pack the morning you leave';
+  return tabAnswers(trip, tab).leaveDayWorkout ? 'Backpack/purse' : 'Pack the morning you leave';
 }
 function listItems(list) { return list.groups.reduce((all, g) => all.concat(g.items), []); }
 function isPacked(map, it) { return (map[it.id] || 0) >= it.count; }
